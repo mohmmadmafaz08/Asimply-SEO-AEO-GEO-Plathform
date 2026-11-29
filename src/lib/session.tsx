@@ -8,8 +8,9 @@ import React, {
 } from 'react';
 import { useAuth, useUser } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Organization, Project, Role, UserProfile } from './types';
+import type { Organization, Project, UserProfile } from './types';
 import {
+  CLIENT_STATE_EVENT,
   type ClientAppState,
   loadClientState,
   updateClientState,
@@ -17,6 +18,7 @@ import {
 import { authApi } from './api/authApi';
 import {
   emptyWorkspaceSnapshot,
+  type OrganizationRole,
   type WorkspaceSnapshot,
 } from './api/workspaceDataApi';
 import { setClerkAccessTokenProvider } from './supabase/client';
@@ -24,21 +26,21 @@ import { setClerkAccessTokenProvider } from './supabase/client';
 type ClerkUser = NonNullable<ReturnType<typeof useUser>['user']>;
 
 interface SessionContextValue {
-  state: ClientAppState;
-  demoMode: boolean;
   darkMode: boolean;
   isLoading: boolean;
+  isSignedIn: boolean;
   loadError: string | null;
   user: UserProfile | null;
   organizations: Organization[];
   activeOrg: Organization | null;
+  /** Non-archived projects in every organization the user belongs to. */
   projects: Project[];
   activeProject: Project | null;
-  setDemoMode: (enabled: boolean) => void;
+  organizationRoles: Record<string, OrganizationRole>;
+  preferences: Pick<ClientAppState, 'activeOrgId' | 'activeProjectId'>;
   setDarkMode: (enabled: boolean) => void;
-  setActiveOrgId: (orgId: string) => void;
-  setActiveProjectId: (projectId: string) => void;
-  setUserRole: (role: Role) => void;
+  /** Remembers the organization (and optionally project) as the user's last selection. */
+  rememberSelection: (organizationId: string, projectId?: string | null) => void;
   refreshSession: () => Promise<WorkspaceSnapshot | null>;
 }
 
@@ -68,10 +70,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const refreshGeneration = useRef(0);
-  const activeSelection = useRef({
-    organizationId: state.activeOrgId,
-    projectId: state.activeProjectId,
-  });
+  const loadedUserId = useRef<string | null>(null);
 
   useEffect(() => {
     setClerkAccessTokenProvider(getToken);
@@ -80,26 +79,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSession = useCallback(async (): Promise<WorkspaceSnapshot | null> => {
     const generation = ++refreshGeneration.current;
-    if (loadClientState().demoMode) {
-      setWorkspace(emptyWorkspaceSnapshot);
-      setLoadError(null);
-      setIsLoading(false);
-      return null;
-    }
-
     if (!authLoaded || !profileLoaded) {
       setIsLoading(true);
       return null;
     }
-
     if (!isSignedIn || !userId) {
+      loadedUserId.current = null;
       setWorkspace(emptyWorkspaceSnapshot);
       setLoadError(null);
       setIsLoading(false);
       queryClient.clear();
       return null;
     }
-
     if (!clerkUser || !mapClerkUser(clerkUser)) {
       setWorkspace(emptyWorkspaceSnapshot);
       setLoadError('The signed-in Clerk account needs a primary email address.');
@@ -107,190 +98,85 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
 
-    setIsLoading(true);
+    // Only the first load for a user blocks the UI. Later refreshes (after a save) keep the
+    // current workspace mounted and swap in the new snapshot when it arrives.
+    if (loadedUserId.current !== userId) setIsLoading(true);
     const result = await authApi.loadCurrentWorkspace(userId);
     if (generation !== refreshGeneration.current) return null;
     if (!result.ok || !result.data) {
-      setWorkspace(emptyWorkspaceSnapshot);
-      setLoadError(result.error?.message ?? 'Could not load the signed-in workspace.');
+      if (loadedUserId.current !== userId) {
+        setWorkspace(emptyWorkspaceSnapshot);
+        setLoadError(result.error?.message ?? 'Could not load the signed-in workspace.');
+      }
       setIsLoading(false);
       return null;
     }
-
+    loadedUserId.current = userId;
     setWorkspace(result.data);
     setLoadError(null);
-    const organizations = result.data.organizations;
-    const activeOrgId = organizations.some(
-      (organization) => organization.id === activeSelection.current.organizationId
-    )
-      ? activeSelection.current.organizationId
-      : organizations[0]?.id ?? null;
-    const eligibleProjects = result.data.projects.filter(
-      (project) => project.organizationId === activeOrgId && !project.archived
-    );
-    const activeProjectId = eligibleProjects.some(
-      (project) => project.id === activeSelection.current.projectId
-    )
-      ? activeSelection.current.projectId
-      : eligibleProjects[0]?.id ?? null;
-    activeSelection.current = { organizationId: activeOrgId, projectId: activeProjectId };
-    updateClientState((previous) => ({
-      ...previous,
-      activeOrgId,
-      activeProjectId,
-    }));
     setIsLoading(false);
-    queryClient.invalidateQueries();
     return result.data;
-  }, [
-    authLoaded,
-    clerkUser,
-    isSignedIn,
-    profileLoaded,
-    queryClient,
-    userId,
-  ]);
+  }, [authLoaded, clerkUser, isSignedIn, profileLoaded, queryClient, userId]);
 
   useEffect(() => {
-    const onStateChange = () => {
-      setState(loadClientState());
-    };
-    window.addEventListener('searchos-state-changed', onStateChange);
-    return () => window.removeEventListener('searchos-state-changed', onStateChange);
+    const onStateChange = () => setState(loadClientState());
+    window.addEventListener(CLIENT_STATE_EVENT, onStateChange);
+    return () => window.removeEventListener(CLIENT_STATE_EVENT, onStateChange);
   }, []);
 
   useEffect(() => {
-    activeSelection.current = {
-      organizationId: state.activeOrgId,
-      projectId: state.activeProjectId,
-    };
-  }, [state.activeOrgId, state.activeProjectId]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (state.darkMode) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    document.documentElement.classList.toggle('dark', state.darkMode);
   }, [state.darkMode]);
 
   useEffect(() => {
     if (authLoaded && profileLoaded) void refreshSession();
   }, [authLoaded, profileLoaded, refreshSession]);
 
-  const demoSeed = authApi.getDemoSeed();
-  const demoMode = state.demoMode;
-  const organizations = demoMode
-    ? state.organizations.length
-      ? state.organizations
-      : demoSeed.orgs
-    : workspace.organizations;
+  const organizations = workspace.organizations;
+  const projects = workspace.projects.filter((project) => !project.archived);
   const activeOrg =
     organizations.find((organization) => organization.id === state.activeOrgId) ??
     organizations[0] ??
     null;
-  const projects = demoMode
-    ? state.projects.length
-      ? state.projects
-      : demoSeed.projects
-    : workspace.projects.filter((project) => !project.archived);
   const activeProject =
     projects.find(
-      (project) =>
-        project.id === state.activeProjectId &&
-        (demoMode || project.organizationId === activeOrg?.id)
-    ) ??
-    projects.find((project) => demoMode || project.organizationId === activeOrg?.id) ??
-    null;
+      (project) => project.id === state.activeProjectId && project.organizationId === activeOrg?.id,
+    ) ?? null;
   const baseUser = clerkUser ? mapClerkUser(clerkUser) : null;
-  const user = demoMode
-    ? state.user ?? demoSeed.user
-    : baseUser
-      ? {
-          ...baseUser,
-          role: activeOrg
-            ? workspace.organizationRoles[activeOrg.id] ?? 'viewer'
-            : 'viewer',
-        }
-      : null;
+  const user = baseUser
+    ? { ...baseUser, role: activeOrg ? workspace.organizationRoles[activeOrg.id] ?? 'viewer' : 'viewer' }
+    : null;
 
-  const setDemoMode = (enabled: boolean) => {
-    updateClientState((previous) =>
-      enabled
-        ? {
-            ...previous,
-            demoMode: true,
-            user: demoSeed.user,
-            organizations: demoSeed.orgs,
-            activeOrgId: demoSeed.orgs[0]?.id ?? null,
-            projects: demoSeed.projects,
-            activeProjectId: demoSeed.projects[0]?.id ?? null,
-          }
-        : {
-            ...previous,
-            demoMode: false,
-            user: null,
-            organizations: [],
-            projects: [],
-            activeProjectId: null,
-          }
-    );
-    void refreshSession();
-    queryClient.invalidateQueries();
-  };
-
-  const setDarkMode = (enabled: boolean) => {
+  const setDarkMode = useCallback((enabled: boolean) => {
     updateClientState((previous) => ({ ...previous, darkMode: enabled }));
-  };
+  }, []);
 
-  const setActiveOrgId = (orgId: string) => {
-    const nextProject = projects.find(
-      (project) => project.organizationId === orgId && !project.archived
-    );
-    activeSelection.current = { organizationId: orgId, projectId: nextProject?.id ?? null };
+  const rememberSelection = useCallback((organizationId: string, projectId: string | null = null) => {
+    const current = loadClientState();
+    if (current.activeOrgId === organizationId && current.activeProjectId === projectId) return;
     updateClientState((previous) => ({
       ...previous,
-      activeOrgId: orgId,
-      activeProjectId: nextProject?.id ?? null,
+      activeOrgId: organizationId,
+      activeProjectId: projectId,
     }));
-    queryClient.invalidateQueries();
-  };
-
-  const setActiveProjectId = (projectId: string) => {
-    activeSelection.current = {
-      organizationId: state.activeOrgId,
-      projectId,
-    };
-    updateClientState((previous) => ({ ...previous, activeProjectId: projectId }));
-    queryClient.invalidateQueries();
-  };
-
-  const setUserRole = (role: Role) => {
-    if (!demoMode) return;
-    updateClientState((previous) =>
-      previous.user ? { ...previous, user: { ...previous.user, role } } : previous
-    );
-  };
+  }, []);
 
   return (
     <SessionContext.Provider
       value={{
-        state,
-        demoMode,
         darkMode: state.darkMode,
         isLoading,
+        isSignedIn: Boolean(isSignedIn),
         loadError,
         user,
         organizations,
         activeOrg,
         projects,
         activeProject,
-        setDemoMode,
+        organizationRoles: workspace.organizationRoles,
+        preferences: { activeOrgId: state.activeOrgId, activeProjectId: state.activeProjectId },
         setDarkMode,
-        setActiveOrgId,
-        setActiveProjectId,
-        setUserRole,
+        rememberSelection,
         refreshSession,
       }}
     >

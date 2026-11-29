@@ -1,4 +1,4 @@
-import { z } from 'zod';
+﻿import { z } from 'zod';
 import type {
   ApiResult,
   BusinessContext,
@@ -6,8 +6,6 @@ import type {
   VerificationChallenge,
   VerificationMethod,
 } from '@/src/lib/types';
-import { getDemoMode, loadClientState, updateClientState } from '@/src/lib/app-state';
-import { DEMO_PROJECTS } from '@/src/mocks/demoData';
 import { getSupabaseClient } from '@/src/lib/supabase/client';
 import { isValidWebsiteUrl, normalizeWebsiteUrl } from '@/src/lib/utils';
 import { apiErr, ok } from './client';
@@ -61,38 +59,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'The Supabase request could not be completed.';
 }
 
-export async function getProjects(organizationId?: string): Promise<ApiResult<Project[]>> {
-  if (getDemoMode()) {
-    const stateProjects = loadClientState().projects;
-    const demoProjects = stateProjects.length ? stateProjects : DEMO_PROJECTS;
-    const list = organizationId
-      ? demoProjects.filter((project) => project.organizationId === organizationId)
-      : demoProjects;
-    return ok(list);
-  }
-  if (organizationId && !uuidSchema.safeParse(organizationId).success) {
-    return apiErr('INVALID_ORGANIZATION_ID', 'The organization ID is invalid.', false);
-  }
-
-  try {
-    let query = getSupabaseClient()
-      .from('projects')
-      .select(projectColumns)
-      .order('created_at', { ascending: false });
-    if (organizationId) query = query.eq('organization_id', organizationId);
-
-    const { data, error } = await query;
-    if (error) return apiErr('PROJECTS_LOAD_FAILED', error.message);
-    const parsed = z.array(projectRowSchema).safeParse(data ?? []);
-    if (!parsed.success) {
-      return apiErr('INVALID_PROJECT_DATA', 'Supabase returned invalid website project data.', false);
-    }
-    return ok(parsed.data.map(mapProject));
-  } catch (error) {
-    return apiErr('PROJECTS_LOAD_FAILED', errorMessage(error));
-  }
-}
-
 export async function createProject(payload: {
   organizationId: string;
   name: string;
@@ -112,29 +78,6 @@ export async function createProject(payload: {
   const normalizedUrl = normalizeWebsiteUrl(input.data.url);
   const domain = new URL(normalizedUrl).hostname;
   const method = input.data.verificationMethod ?? 'dns_txt';
-  if (getDemoMode()) {
-    const project: Project = {
-      id: `proj_${Date.now()}`,
-      organizationId: input.data.organizationId,
-      name: input.data.name,
-      domain,
-      normalizedUrl,
-      verificationStatus: 'pending',
-      verificationMethod: method,
-      verificationToken: '',
-      verifiedAt: null,
-      lastCrawlAt: null,
-      pagesAnalysed: null,
-      archived: false,
-      createdAt: new Date().toISOString(),
-    };
-    updateClientState((previous) => ({
-      ...previous,
-      projects: [...previous.projects, project],
-      activeProjectId: project.id,
-    }));
-    return ok(project);
-  }
 
   const organizationId = uuidSchema.safeParse(input.data.organizationId);
   if (!organizationId.success) {
@@ -171,13 +114,6 @@ export async function getBusinessContext(
   const id = uuidSchema.safeParse(projectId);
   if (!id.success) {
     return apiErr('INVALID_PROJECT_ID', 'The project ID is invalid.', false);
-  }
-  if (getDemoMode()) {
-    return apiErr(
-      'BUSINESS_CONTEXT_NOT_CONFIGURED',
-      'Business context persistence is unavailable in demo mode.',
-      false
-    );
   }
 
   try {
@@ -216,13 +152,6 @@ export async function updateBusinessContext(
   const input = businessContextInputSchema.safeParse(context);
   if (!input.success) {
     return apiErr('INVALID_BUSINESS_CONTEXT', 'The project or business context is invalid.', false);
-  }
-  if (getDemoMode()) {
-    return apiErr(
-      'BUSINESS_CONTEXT_NOT_CONFIGURED',
-      'Business context persistence is unavailable in demo mode.',
-      false
-    );
   }
 
   const id = uuidSchema.safeParse(projectId);
@@ -270,13 +199,6 @@ export async function startAnalysis(projectId: string): Promise<ApiResult<Homepa
   if (!id.success) {
     return apiErr('INVALID_PROJECT_ID', 'The project ID is invalid.', false);
   }
-  if (getDemoMode()) {
-    return apiErr(
-      'ANALYSIS_NOT_CONFIGURED',
-      'Live homepage analysis is unavailable in demo mode.',
-      false
-    );
-  }
 
   try {
     const { data, error } = await getSupabaseClient().functions.invoke('start-analysis', {
@@ -304,13 +226,6 @@ export async function verifyProjectOwnership(
 ): Promise<ApiResult<Project>> {
   if (!uuidSchema.safeParse(projectId).success) {
     return apiErr('INVALID_VERIFICATION_REQUEST', 'The project or verification method is invalid.', false);
-  }
-  if (getDemoMode()) {
-    return apiErr(
-      'DEMO_VERIFICATION_DISABLED',
-      'Demo mode does not perform live website ownership verification.',
-      false
-    );
   }
 
   try {
@@ -361,13 +276,6 @@ export async function createVerificationChallenge(
   if (!input.success) {
     return apiErr('INVALID_VERIFICATION_REQUEST', 'The project or verification method is invalid.', false);
   }
-  if (getDemoMode()) {
-    return apiErr(
-      'DEMO_VERIFICATION_DISABLED',
-      'Demo mode does not generate live verification challenges.',
-      false
-    );
-  }
 
   try {
     const { data, error } = await getSupabaseClient().functions.invoke('create-verification', {
@@ -395,89 +303,3 @@ export async function createVerificationChallenge(
   }
 }
 
-export async function getVerificationChallenge(
-  projectId: string
-): Promise<ApiResult<VerificationChallenge | null>> {
-  if (!uuidSchema.safeParse(projectId).success) {
-    return apiErr('INVALID_PROJECT_ID', 'The project ID is invalid.', false);
-  }
-  if (getDemoMode()) return ok(null);
-
-  try {
-    const { data, error } = await getSupabaseClient()
-      .from('site_verifications')
-      .select('id,project_id,method,status,attempts,last_error,last_checked_at,expires_at,created_at')
-      .eq('project_id', projectId)
-      .in('status', ['pending', 'failed'])
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) return apiErr('VERIFICATION_LOAD_FAILED', error.message);
-    if (!data) return ok(null);
-    const parsed = z.object({
-      id: z.string().uuid(),
-      project_id: z.string().uuid(),
-      method: verificationMethodSchema,
-      status: z.enum(['pending', 'failed', 'verified']),
-      attempts: z.number().int().nonnegative(),
-      expires_at: z.string(),
-      created_at: z.string(),
-    }).safeParse(data);
-    if (!parsed.success) {
-      return apiErr('INVALID_VERIFICATION_DATA', 'Supabase returned invalid verification data.', false);
-    }
-    return ok({
-      id: parsed.data.id,
-      projectId: parsed.data.project_id,
-      method: parsed.data.method,
-      token: '',
-      status: parsed.data.status,
-      attempts: parsed.data.attempts,
-      expiresAt: parsed.data.expires_at,
-      createdAt: parsed.data.created_at,
-    });
-  } catch (error) {
-    return apiErr('VERIFICATION_LOAD_FAILED', errorMessage(error));
-  }
-}
-
-export async function toggleArchiveProject(
-  projectId: string,
-  archived: boolean
-): Promise<ApiResult<{ archived: boolean }>> {
-  const input = z.object({
-    projectId: z.string().trim().min(1),
-    archived: z.boolean(),
-  }).safeParse({ projectId, archived });
-  if (!input.success) {
-    return apiErr('INVALID_ARCHIVE_REQUEST', 'The project or archive state is invalid.', false);
-  }
-  if (getDemoMode()) {
-    updateClientState((previous) => ({
-      ...previous,
-      projects: previous.projects.map((project) =>
-        project.id === input.data.projectId
-          ? { ...project, archived: input.data.archived }
-          : project
-      ),
-    }));
-    return ok({ archived: input.data.archived });
-  }
-
-  const id = uuidSchema.safeParse(input.data.projectId);
-  if (!id.success) return apiErr('INVALID_PROJECT_ID', 'The project ID is invalid.', false);
-
-  try {
-    const { data, error } = await getSupabaseClient()
-      .from('projects')
-      .update({ archived: input.data.archived })
-      .eq('id', id.data)
-      .select('id')
-      .maybeSingle();
-    if (error) return apiErr('PROJECT_ARCHIVE_FAILED', error.message);
-    if (!data) return apiErr('NOT_FOUND', 'Website project not found or access was denied.', false);
-    return ok({ archived: input.data.archived });
-  } catch (error) {
-    return apiErr('PROJECT_ARCHIVE_FAILED', errorMessage(error));
-  }
-}

@@ -22,7 +22,7 @@ export function PublicLayout() {
     { label: 'Features', to: '/features' },
     { label: 'How it works', to: '/how-it-works' },
     { label: 'Pricing', to: '/pricing' },
-    { label: user ? 'Workspace' : 'Sign in', to: user ? '/app/overview' : '/login' },
+    { label: user ? 'Workspace' : 'Sign in', to: user ? '/app' : '/login' },
   ];
 
   return (
@@ -63,7 +63,7 @@ export function PublicLayout() {
           {/* Zone 3: 1 primary action */}
           <div className="flex items-center gap-2 shrink-0">
             <Button asChild size="sm" className="hidden sm:inline-flex">
-              <Link to={user ? '/app/overview' : '/signup'}>
+              <Link to={user ? '/app' : '/signup'}>
                 {user ? 'Open App' : 'Start Free'}
               </Link>
             </Button>
@@ -97,7 +97,7 @@ export function PublicLayout() {
               </Link>
             ))}
             <Button asChild className="mt-2">
-              <Link to={user ? '/app/overview' : '/signup'} onClick={() => setMobileOpen(false)}>
+              <Link to={user ? '/app' : '/signup'} onClick={() => setMobileOpen(false)}>
                 {user ? 'Open App' : 'Start Free'}
               </Link>
             </Button>

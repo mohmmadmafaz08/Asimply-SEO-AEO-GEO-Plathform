@@ -1,7 +1,5 @@
 import { z } from 'zod';
 import type { ApiResult, CompanyType, Organization } from '@/src/lib/types';
-import { getDemoMode, loadClientState, updateClientState } from '@/src/lib/app-state';
-import { DEMO_ORGS } from '@/src/mocks/demoData';
 import { getSupabaseClient } from '@/src/lib/supabase/client';
 import { apiErr, ok } from './client';
 import {
@@ -26,37 +24,6 @@ export async function createOrganization(payload: {
   }).safeParse(payload);
   if (!input.success) {
     return apiErr('INVALID_ORGANIZATION', 'Enter a valid organization name and company type.', false);
-  }
-
-  if (getDemoMode()) {
-    const state = loadClientState();
-    const organization: Organization = {
-      id: `org_${Date.now()}`,
-      name: input.data.name,
-      companyType: input.data.companyType,
-      createdAt: new Date().toISOString(),
-      planId: 'starter',
-    };
-    updateClientState((previous) => ({
-      ...previous,
-      organizations: [...previous.organizations, organization],
-      activeOrgId: organization.id,
-      customTeamMembers: state.user
-        ? [
-            ...previous.customTeamMembers,
-            {
-              id: `tm_${Date.now()}`,
-              organizationId: organization.id,
-              name: state.user.fullName,
-              email: state.user.email,
-              role: 'owner',
-              joinedAt: new Date().toISOString(),
-              lastActiveAt: new Date().toISOString(),
-            },
-          ]
-        : previous.customTeamMembers,
-    }));
-    return ok(organization);
   }
 
   try {
@@ -99,22 +66,6 @@ export async function updateOrganization(
   }).safeParse({ organizationId, name });
   if (!input.success) {
     return apiErr('INVALID_ORGANIZATION', 'Enter a valid organization ID and name.', false);
-  }
-
-  if (getDemoMode()) {
-    const state = loadClientState();
-    const existing =
-      state.organizations.find((organization) => organization.id === input.data.organizationId) ??
-      DEMO_ORGS.find((organization) => organization.id === input.data.organizationId);
-    if (!existing) return apiErr('NOT_FOUND', 'Organization not found.', false);
-    const updated = { ...existing, name: input.data.name };
-    updateClientState((previous) => ({
-      ...previous,
-      organizations: previous.organizations.map((organization) =>
-        organization.id === updated.id ? updated : organization
-      ),
-    }));
-    return ok(updated);
   }
 
   const id = uuidSchema.safeParse(input.data.organizationId);

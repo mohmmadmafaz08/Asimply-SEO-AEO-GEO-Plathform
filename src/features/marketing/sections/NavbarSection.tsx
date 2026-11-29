@@ -53,13 +53,13 @@ export function NavbarSection() {
 
         <div className="flex items-center gap-3 shrink-0">
           <Link
-            to={user ? '/app/overview' : navbar.loginHref}
+            to={user ? '/app' : navbar.loginHref}
             className="hidden sm:inline-flex items-center px-3 py-1.5 text-[14px] font-medium text-[#5B606B] whitespace-nowrap shrink-0 transition-colors hover:text-[#16181D]"
           >
             {user ? 'Workspace' : navbar.loginLabel}
           </Link>
           <Link
-            to={user ? '/app/overview' : navbar.ctaHref}
+            to={user ? '/app' : navbar.ctaHref}
             className="hidden sm:inline-flex h-9 items-center justify-center rounded-[7px] bg-[#5B5BD6] px-4 text-[14px] font-medium text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#4F4FC4]"
           >
             {user ? 'Open App' : navbar.ctaLabel}
@@ -93,14 +93,14 @@ export function NavbarSection() {
             ))}
             <div className="mt-4 flex flex-col gap-2 border-t border-[#E7E8EC] pt-4">
               <Link
-                to={user ? '/app/overview' : navbar.loginHref}
+                to={user ? '/app' : navbar.loginHref}
                 onClick={() => setMobileOpen(false)}
                 className="inline-flex h-10 items-center justify-center rounded-[7px] border border-[#E7E8EC] bg-[#FFFFFF] px-4 text-[14px] font-medium text-[#16181D] hover:bg-[#FAFAFB]"
               >
                 {user ? 'Workspace' : navbar.loginLabel}
               </Link>
               <Link
-                to={user ? '/app/overview' : navbar.ctaHref}
+                to={user ? '/app' : navbar.ctaHref}
                 onClick={() => setMobileOpen(false)}
                 className="inline-flex h-10 items-center justify-center rounded-[7px] bg-[#5B5BD6] px-4 text-[14px] font-medium text-white hover:bg-[#4F4FC4]"
               >

@@ -15,13 +15,6 @@ export const planSchema = z.enum(['starter', 'growth', 'professional', 'agency']
 export const verificationMethodSchema = z.enum(['dns_txt', 'html_meta', 'file_upload']);
 export const verificationStatusSchema = z.enum(['pending', 'verified', 'failed']);
 export const uuidSchema = z.string().uuid();
-export const businessContextSchema = z.object({
-  industry: z.string(),
-  targetLocations: z.array(z.string()),
-  productsServices: z.array(z.string()),
-  competitorUrls: z.array(z.string()),
-  targetAudience: z.string(),
-});
 export const organizationRowSchema = z.object({
   id: uuidSchema,
   name: z.string(),
@@ -45,13 +38,12 @@ export const projectRowSchema = z.object({
   last_crawl_at: z.string().nullable(),
   pages_analysed: z.number().int().nonnegative().nullable(),
   archived: z.boolean(),
-  business_context: businessContextSchema.nullable(),
   created_at: z.string(),
 });
 
 export const organizationColumns = 'id,name,company_type,plan_id,created_at';
 export const projectColumns =
-  'id,organization_id,name,domain,normalized_url,verification_status,verification_method,verified_at,last_crawl_at,pages_analysed,archived,business_context,created_at';
+  'id,organization_id,name,domain,normalized_url,verification_status,verification_method,verified_at,last_crawl_at,pages_analysed,archived,created_at';
 
 export function mapOrganization(row: z.infer<typeof organizationRowSchema>): Organization {
   return {
@@ -63,7 +55,10 @@ export function mapOrganization(row: z.infer<typeof organizationRowSchema>): Org
   };
 }
 
-export function mapProject(row: z.infer<typeof projectRowSchema>): Project {
+export function mapProject(
+  row: z.infer<typeof projectRowSchema>,
+  hasBusinessContext = false,
+): Project {
   return {
     id: row.id,
     organizationId: row.organization_id,
@@ -77,7 +72,7 @@ export function mapProject(row: z.infer<typeof projectRowSchema>): Project {
     lastCrawlAt: row.last_crawl_at,
     pagesAnalysed: row.pages_analysed,
     archived: row.archived,
-    businessContext: row.business_context ?? undefined,
+    hasBusinessContext,
     createdAt: row.created_at,
   };
 }

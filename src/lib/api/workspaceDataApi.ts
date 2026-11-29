@@ -1,4 +1,3 @@
-import { DEMO_ORGS, DEMO_PROJECTS, DEMO_USER } from '@/src/mocks/demoData';
 import { createOrganization, updateOrganization } from './organizationApi';
 import * as projectApi from './projectApi';
 import {
@@ -14,9 +13,6 @@ export const workspaceDataApi = {
   createOrganization,
   updateOrganization,
   ...projectApi,
-  getDemoSeed() {
-    return { user: DEMO_USER, orgs: DEMO_ORGS, projects: DEMO_PROJECTS };
-  },
 };
 
 export type { OrganizationRole } from './workspaceDataSchema';

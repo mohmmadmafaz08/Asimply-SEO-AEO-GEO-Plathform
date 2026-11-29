@@ -8,7 +8,7 @@ export function LoginView() {
       <SignIn
         routing="hash"
         signUpUrl="/signup"
-        forceRedirectUrl="/app/overview"
+        forceRedirectUrl="/app"
       />
     </AuthFrame>
   );

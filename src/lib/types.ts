@@ -128,7 +128,8 @@ export interface Project {
   lastCrawlAt: string | null;
   pagesAnalysed: number | null;
   archived: boolean;
-  businessContext?: BusinessContext;
+  /** Whether a row exists in business_contexts for this project. */
+  hasBusinessContext: boolean;
   createdAt: string;
 }
 

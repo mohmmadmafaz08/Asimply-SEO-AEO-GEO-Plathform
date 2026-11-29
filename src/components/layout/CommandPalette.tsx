@@ -4,23 +4,11 @@ import { ArrowRight, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/src/components/ui/dialog';
 import { Input } from '@/src/components/ui/input';
 import { useAppSession } from '@/src/lib/session';
+import { useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
+import { isProjectConfigured, onboardingPath } from '@/src/features/workspace/progress';
+import { projectPath, SETTINGS_TABS, WORKSPACE_SECTIONS } from '@/src/features/workspace/sections';
 
-const ROUTE_COMMANDS = [
-  { label: 'Overview Dashboard', path: '/app/overview', group: 'Workspace' },
-  { label: 'Website Projects', path: '/app/projects', group: 'Workspace' },
-  { label: 'SEO Intelligence', path: '/app/seo', group: 'Optimization' },
-  { label: 'AEO Intelligence', path: '/app/aeo', group: 'Optimization' },
-  { label: 'GEO Intelligence', path: '/app/geo', group: 'Optimization' },
-  { label: 'Content Studio', path: '/app/content', group: 'Execution' },
-  { label: 'AI Autopilot', path: '/app/autopilot', group: 'Execution' },
-  { label: 'Execution Audit Log', path: '/app/audit-log', group: 'Execution' },
-  { label: 'Competitors', path: '/app/competitors', group: 'Intelligence' },
-  { label: 'Analytics & Reports', path: '/app/analytics', group: 'Intelligence' },
-  { label: 'Integrations Center', path: '/app/integrations', group: 'Configuration' },
-  { label: 'Team & Roles', path: '/app/team', group: 'Configuration' },
-  { label: 'Billing & Usage', path: '/app/billing', group: 'Configuration' },
-  { label: 'Settings & Developer', path: '/app/settings', group: 'Configuration' },
-];
+type CommandItem = { label: string; group: string; path: string };
 
 export function CommandPalette({
   open,
@@ -31,7 +19,8 @@ export function CommandPalette({
 }) {
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
-  const { projects, setActiveProjectId, user } = useAppSession();
+  const { projects } = useAppSession();
+  const { project, organization } = useWorkspace();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -45,40 +34,42 @@ export function CommandPalette({
   }, [open, onOpenChange]);
 
   const items = useMemo(() => {
-    type CommandItem = { label: string; path: string; group: string; projectId?: string };
-    const routes: CommandItem[] =
-      user?.role === 'platform_admin'
-        ? [...ROUTE_COMMANDS, { label: 'Platform Admin', path: '/admin', group: 'Platform' }]
-        : ROUTE_COMMANDS;
-
-    const projectCommands: CommandItem[] = projects.map((p) => ({
-      label: `Switch to ${p.name} (${p.domain})`,
-      path: '/app/overview',
-      group: 'Websites',
-      projectId: p.id,
+    const pages: CommandItem[] = WORKSPACE_SECTIONS
+      .filter((section) => section.id !== 'settings')
+      .map((section) => ({ label: section.label, group: 'Pages', path: projectPath(project.id, section.id) }));
+    const settings: CommandItem[] = SETTINGS_TABS.map((tab) => ({
+      label: `Settings: ${tab.label}`,
+      group: 'Settings',
+      path: projectPath(project.id, 'settings', tab.id),
     }));
-
-    const all: CommandItem[] = [...routes, ...projectCommands];
+    const websites: CommandItem[] = projects
+      .filter((candidate) => candidate.organizationId === organization.id && candidate.id !== project.id)
+      .map((candidate) => ({
+        label: `Switch to ${candidate.name} (${candidate.domain})`,
+        group: 'Websites',
+        path: isProjectConfigured(candidate)
+          ? projectPath(candidate.id)
+          : onboardingPath({ projectId: candidate.id }),
+      }));
+    const all = [...pages, ...settings, ...websites];
     const q = query.trim().toLowerCase();
-    if (!q) return all;
-    return all.filter(
-      (i) => i.label.toLowerCase().includes(q) || i.group.toLowerCase().includes(q)
-    );
-  }, [projects, query, user?.role]);
+    return q ? all.filter((item) => item.label.toLowerCase().includes(q)) : all;
+  }, [organization.id, project.id, projects, query]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg p-0 overflow-hidden">
         <DialogHeader className="sr-only">
-          <DialogTitle>Global Search</DialogTitle>
+          <DialogTitle>Jump to a page or website</DialogTitle>
         </DialogHeader>
         <div className="flex items-center border-b border-[var(--border)] px-3.5 py-2.5">
-          <Search className="mr-2.5 h-4 w-4 text-[var(--text-muted)]" />
+          <Search className="mr-2.5 h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
           <Input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to a page or switch website..."
+            aria-label="Search pages and websites"
             className="border-0 bg-transparent px-0 focus-visible:ring-0 focus-visible:border-0"
           />
         </div>
@@ -90,12 +81,9 @@ export function CommandPalette({
           ) : (
             items.map((item) => (
               <button
-                key={`${item.group}-${item.label}`}
+                key={item.path}
                 type="button"
                 onClick={() => {
-                  if ('projectId' in item && item.projectId) {
-                    setActiveProjectId(item.projectId);
-                  }
                   navigate(item.path);
                   onOpenChange(false);
                 }}
@@ -105,7 +93,7 @@ export function CommandPalette({
                   <span className="font-medium text-[var(--text-primary)]">{item.label}</span>
                   <span className="ml-2 text-[11px] text-[var(--text-muted)]">{item.group}</span>
                 </div>
-                <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
               </button>
             ))
           )}

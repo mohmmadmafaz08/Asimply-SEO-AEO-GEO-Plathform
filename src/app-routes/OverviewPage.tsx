@@ -1,4 +1,4 @@
-import { OverviewView } from '@/src/features/overview/OverviewView';
+import { ProjectOverview } from '@/src/features/overview/ProjectOverview';
 export default function OverviewPage() {
-  return <OverviewView />;
+  return <ProjectOverview />;
 }
