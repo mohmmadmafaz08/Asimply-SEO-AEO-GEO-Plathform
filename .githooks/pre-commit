@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses commits that contain credentials or secret files. Installed by `npm install`
+# (the "prepare" script sets core.hooksPath to .githooks).
+exec node scripts/check-secrets.mjs --staged

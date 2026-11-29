@@ -7,13 +7,16 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test tests/site-verification-meta.test.ts tests/outbound-redirect.test.ts tests/verify-site-handler.test.ts tests/function-error.test.ts tests/business-context.test.ts tests/firecrawl-url.test.ts tests/firecrawl-errors.test.ts tests/start-analysis.test.ts tests/workspace-navigation.test.ts tests/analysis-worker.test.ts tests/start-analysis-handler.test.ts tests/analysis-panel.test.tsx tests/audit-model.test.ts tests/audit-api.test.ts tests/audit-ui.test.tsx tests/audit-integration.test.tsx tests/audit-severity-model.test.ts",
+    "test": "tsx --test tests/site-verification-meta.test.ts tests/outbound-redirect.test.ts tests/verify-site-handler.test.ts tests/function-error.test.ts tests/business-context.test.ts tests/firecrawl-url.test.ts tests/firecrawl-errors.test.ts tests/start-analysis.test.ts tests/workspace-navigation.test.ts tests/analysis-worker.test.ts tests/start-analysis-handler.test.ts tests/analysis-panel.test.tsx tests/audit-model.test.ts tests/audit-api.test.ts tests/audit-ui.test.tsx tests/audit-integration.test.tsx tests/audit-severity-model.test.ts tests/secret-scan.test.ts",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:e2e": "playwright test",
     "test:db": "supabase test db",
     "test:e2e:preflight": "node scripts/e2e-preflight.mjs",
-    "test:e2e:user": "node scripts/e2e-test-user.mjs"
+    "test:e2e:user": "node scripts/e2e-test-user.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "check:secrets:history": "node scripts/check-secrets.mjs --history",
+    "prepare": "git config core.hooksPath .githooks || echo Git hooks not installed"
   },
   "dependencies": {
     "@clerk/react": "6.19.4",
