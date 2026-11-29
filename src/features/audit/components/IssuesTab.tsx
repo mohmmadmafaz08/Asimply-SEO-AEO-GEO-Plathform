@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { Input } from '@/src/components/ui/input';
@@ -8,6 +9,7 @@ import {
   applyFindingFilters, CATEGORIES, CATEGORY_LABELS, EMPTY_FILTERS, type FindingFilters, hasActiveFilters, paginate,
   SEVERITIES, SEVERITY_LABELS,
 } from '../model';
+import type { FiltersChange } from '../auditParams';
 import { SeverityPill } from './primitives';
 import { NoFilterResults, TruncationNotice, ZeroFindings } from './states';
 
@@ -17,7 +19,7 @@ type Props = {
   findings: BoundedList<AuditFinding>;
   filters: FindingFilters;
   pageNumber: number;
-  onFiltersChange: (filters: FindingFilters) => void;
+  onFiltersChange: (change: FiltersChange) => void;
   onPageChange: (page: number) => void;
   findingHref: (findingId: string) => string;
 };
@@ -37,24 +39,45 @@ function FilterChip({ label, pressed, onClick }: { label: string; pressed: boole
   );
 }
 
-function Filters({ filters, onChange }: { filters: FindingFilters; onChange: (filters: FindingFilters) => void }) {
+const resetFilters: FiltersChange = () => EMPTY_FILTERS;
+
+/**
+ * The search box keeps what was typed. The URL is updated in a React transition and can lag
+ * behind fast typing, so a box bound directly to it would drop keystrokes. Changes made
+ * elsewhere (Reset filters, back) are adopted whenever the box does not have focus.
+ */
+function SearchField({ query, onChange }: { query: string; onChange: (change: FiltersChange) => void }) {
+  const [text, setText] = useState(query);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (document.activeElement !== input.current) setText(query);
+  }, [query]);
+  return (
+    <div className="relative flex-1">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+      <Input ref={input} value={text}
+        onChange={(event) => { const typed = event.target.value; setText(typed); onChange((latest) => ({ ...latest, query: typed })); }}
+        placeholder="Search issue title or affected URL" aria-label="Search findings" className="h-8 pl-8 text-[13px]" />
+    </div>
+  );
+}
+
+// Each control describes its change as a function of the latest filters, so quick
+// successive changes compose instead of overwriting each other.
+function Filters({ filters, onChange }: { filters: FindingFilters; onChange: (change: FiltersChange) => void }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
-          <Input value={filters.query} onChange={(event) => onChange({ ...filters, query: event.target.value })}
-            placeholder="Search issue title or affected URL" aria-label="Search findings" className="h-8 pl-8 text-[13px]" />
-        </div>
+        <SearchField query={filters.query} onChange={onChange} />
         <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
           Sort by
-          <select value={filters.sort} onChange={(event) => onChange({ ...filters, sort: event.target.value === 'title' ? 'title' : 'severity' })}
+          <select value={filters.sort} onChange={(event) => { const sort = event.target.value === 'title' ? 'title' : 'severity'; onChange((latest) => ({ ...latest, sort })); }}
             className="h-8 rounded-[7px] border border-[var(--border)] bg-[var(--bg)] px-2 text-[13px] text-[var(--text-primary)]">
             <option value="severity">Severity</option>
             <option value="title">Issue title</option>
           </select>
         </label>
-        <Button size="sm" variant="ghost" onClick={() => onChange(EMPTY_FILTERS)} disabled={!hasActiveFilters(filters) && filters.sort === EMPTY_FILTERS.sort}>
+        <Button size="sm" variant="ghost" onClick={() => onChange(resetFilters)} disabled={!hasActiveFilters(filters) && filters.sort === EMPTY_FILTERS.sort}>
           Reset filters
         </Button>
       </div>
@@ -62,14 +85,14 @@ function Filters({ filters, onChange }: { filters: FindingFilters; onChange: (fi
         <span className="mr-1 text-[12px] text-[var(--text-muted)]">Severity</span>
         {SEVERITIES.map((severity) => (
           <FilterChip key={severity} label={SEVERITY_LABELS[severity]} pressed={filters.severities.includes(severity)}
-            onClick={() => onChange({ ...filters, severities: toggle<FindingSeverity>(filters.severities, severity) })} />
+            onClick={() => onChange((latest) => ({ ...latest, severities: toggle<FindingSeverity>(latest.severities, severity) }))} />
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by category">
         <span className="mr-1 text-[12px] text-[var(--text-muted)]">Category</span>
         {CATEGORIES.map((category) => (
           <FilterChip key={category} label={CATEGORY_LABELS[category]} pressed={filters.categories.includes(category)}
-            onClick={() => onChange({ ...filters, categories: toggle<FindingCategory>(filters.categories, category) })} />
+            onClick={() => onChange((latest) => ({ ...latest, categories: toggle<FindingCategory>(latest.categories, category) }))} />
         ))}
       </div>
     </div>
@@ -89,7 +112,7 @@ export function IssuesTab({ findings, filters, pageNumber, onFiltersChange, onPa
         {filtered.length} of {findings.items.length} findings
       </p>
       {filtered.length === 0 ? (
-        <NoFilterResults onReset={() => onFiltersChange(EMPTY_FILTERS)} />
+        <NoFilterResults onReset={() => onFiltersChange(resetFilters)} />
       ) : (
         <>
           <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] xl:block">

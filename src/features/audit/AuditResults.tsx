@@ -2,7 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { ErrorState } from '@/src/components/shared/States';
 import type { AnalysisRun } from '@/src/lib/api/analysisApi';
 import type { AuditFinding, AuditPage, BoundedList } from '@/src/lib/api/auditApi';
-import type { AuditSearch, AuditTabId } from './auditParams';
+import type { AuditSearch, AuditSearchChange, AuditTabId } from './auditParams';
 import { OverviewTab } from './components/OverviewTab';
 import { IssuesTab } from './components/IssuesTab';
 import { PagesTab } from './components/PagesTab';
@@ -17,7 +17,7 @@ type Props = {
   pages: UseQueryResult<BoundedList<AuditPage>>;
   search: AuditSearch;
   href: (tab: AuditTabId, state?: Partial<AuditSearch>) => string;
-  update: (state: Partial<AuditSearch>) => void;
+  update: (change: AuditSearchChange) => void;
 };
 
 /** Results of one successful run. Every number comes from that run's stored rows. */
@@ -46,7 +46,7 @@ export function AuditResults({ tab, run, findings, pages, search, href, update }
       )}
       {tab === 'issues' && (
         <IssuesTab findings={findings.data} filters={search.filters} pageNumber={search.pageNumber}
-          onFiltersChange={(filters) => update({ filters, pageNumber: 1, findingId: null })}
+          onFiltersChange={(change) => update((latest) => ({ filters: change(latest.filters), pageNumber: 1, findingId: null }))}
           onPageChange={(pageNumber) => update({ pageNumber })} findingHref={findingHref} />
       )}
       {tab === 'pages' && <PagesTab pages={pages.data} findings={findings.data.items} pageHref={pageHref} />}

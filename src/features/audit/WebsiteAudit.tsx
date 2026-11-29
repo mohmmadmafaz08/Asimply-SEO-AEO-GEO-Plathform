@@ -4,7 +4,7 @@ import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import { cn } from '@/src/lib/utils';
 import { canEditProject, useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { useAnalysisRuns, useStartAnalysis } from '@/src/features/analysis/useAnalysisRuns';
-import { AUDIT_TABS, type AuditSearch, auditPath, auditSearchParams, type AuditTabId, isAuditTab, parseAuditSearch } from './auditParams';
+import { applyAuditChange, AUDIT_TABS, type AuditSearch, type AuditSearchChange, auditPath, type AuditTabId, isAuditTab, parseAuditSearch } from './auditParams';
 import { selectRun } from './model';
 import { useAuditRun, useRefreshHistoryOnRunChange, useRunFindings, useRunPages } from './useAudit';
 import { AuditHeader } from './components/AuditHeader';
@@ -32,8 +32,11 @@ export function WebsiteAudit() {
 
   const href = (tabId: AuditTabId, state: Partial<AuditSearch> = {}) =>
     auditPath(project.id, tabId, { runId: search.runId, ...state });
-  const update = (state: Partial<AuditSearch>) =>
-    setParams(auditSearchParams({ ...search, ...state }), { replace: true });
+  // Changes apply to the current URL, not this render's copy: React Router re-renders in a
+  // transition, so a fast second change (clear search, then click a chip) would otherwise
+  // be computed from stale state and undo the first. BrowserRouter updates history synchronously.
+  const update = (change: AuditSearchChange) =>
+    setParams(applyAuditChange(new URLSearchParams(window.location.search), change), { replace: true });
 
   if (runs.isPending) return <AuditSkeleton />;
   if (runs.isError) {

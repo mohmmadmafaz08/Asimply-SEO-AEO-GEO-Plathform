@@ -8,7 +8,8 @@ import {
   findingsPerPage, flaggedHeadingIndexes, formatDuration, hasActiveFilters, headingOutline, paginate,
   prioritizedFindings, runDurationMs, runReference, selectRun, severityCounts,
 } from '../src/features/audit/model.ts';
-import { auditPath, auditSearchParams, parseAuditSearch } from '../src/features/audit/auditParams.ts';
+import { applyAuditChange, auditPath, auditSearchParams, parseAuditSearch } from '../src/features/audit/auditParams.ts';
+import type { FindingFilters } from '../src/features/audit/model.ts';
 import { RULE_CATALOG } from '../src/features/audit/ruleCatalog.ts';
 import { buildBreadcrumbs } from '../src/features/workspace/breadcrumb-trail.ts';
 
@@ -152,6 +153,22 @@ test('audit URL state round-trips and rejects malformed values', () => {
   });
   assert.equal(auditPath('p1'), '/app/p/p1/audit');
   assert.equal(auditPath('p1', 'issues', { runId: RUN_ID }), `/app/p/p1/audit/issues?run=${RUN_ID}`);
+});
+
+test('a typed search keeps its spaces in the URL so multi-word searches can be typed', () => {
+  const typed = { ...EMPTY_FILTERS, query: 'missing ' };
+  assert.equal(parseAuditSearch(auditSearchParams({ filters: typed })).filters.query, 'missing ');
+  assert.equal(auditSearchParams({ filters: { ...EMPTY_FILTERS, query: '   ' } }).has('q'), false);
+});
+
+test('filter changes apply to the latest URL, so fast successive changes do not undo each other', () => {
+  // The URL already has the search cleared; the click handler was rendered while q=missing.
+  const latest = new URLSearchParams('severity=high');
+  const clickMedium = (filters: FindingFilters): FindingFilters => ({ ...filters, severities: [...filters.severities, 'medium'] });
+  const next = parseAuditSearch(applyAuditChange(latest, (state) => ({ filters: clickMedium(state.filters), pageNumber: 1 })));
+  assert.deepEqual(next.filters, { ...EMPTY_FILTERS, severities: ['high', 'medium'] });
+  assert.deepEqual(parseAuditSearch(applyAuditChange(new URLSearchParams(`run=${RUN_ID}&p=3`), { pageNumber: 1 })),
+    { ...parseAuditSearch(new URLSearchParams(`run=${RUN_ID}`)) });
 });
 
 test('breadcrumbs include the audit tab', () => {

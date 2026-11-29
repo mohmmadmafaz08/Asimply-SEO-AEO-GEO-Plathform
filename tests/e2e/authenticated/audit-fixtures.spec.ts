@@ -18,6 +18,13 @@ test('search, severity and category filters, sorting and reset work together and
   await expect(counter(page)).toHaveText('2 of 6 findings');
   await expect(page).toHaveURL(/[?&]q=missing/);
 
+  // Typed key by key, like a person: the space must survive, so multi-word searches work.
+  const searchBox = page.getByRole('textbox', { name: 'Search findings' });
+  await searchBox.fill('');
+  await searchBox.pressSequentially('is missing');
+  await expect(searchBox).toHaveValue('is missing');
+  await expect(counter(page)).toHaveText('2 of 6 findings');
+
   await page.getByRole('textbox', { name: 'Search findings' }).fill('');
   const severity = page.getByRole('group', { name: 'Filter by severity' });
   await severity.getByRole('button', { name: 'Medium' }).click();
