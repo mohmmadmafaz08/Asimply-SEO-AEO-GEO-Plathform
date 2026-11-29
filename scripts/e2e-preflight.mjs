@@ -77,8 +77,10 @@ if (env.CLERK_PUBLISHABLE_KEY && env.CLERK_SECRET_KEY) {
         const hosts = (body.data ?? []).map((domain) => (domain.frontend_api_url ?? '').replace(/^https?:\/\//, ''));
         if (hosts.includes(frontendApi)) ok('Clerk keys belong to the same instance');
         else if (hosts.length === 0) warn('Clerk keys belong to the same instance', 'Could not confirm (no domains returned); the sign-in step will fail if they do not match.');
-        else fail('Clerk keys belong to the same instance', 'The secret key is from a different Clerk instance than the app\'s publishable key.');
-        if (env.E2E_CLERK_USER_EMAIL) {
+        else fail('Clerk keys belong to the same instance', `The secret key is from a different Clerk instance than the app's publishable key. In Clerk Dashboard open the instance whose Frontend API is ${frontendApi}, then copy its secret key.`);
+        const sameInstance = hosts.length === 0 || hosts.includes(frontendApi);
+        // A user found through another instance's key cannot sign in to this app, so do not report one.
+        if (env.E2E_CLERK_USER_EMAIL && sameInstance) {
           const users = await fetch(`https://api.clerk.com/v1/users?email_address=${encodeURIComponent(env.E2E_CLERK_USER_EMAIL)}`, { headers });
           const list = users.ok ? await users.json() : [];
           if (!Array.isArray(list) || list.length === 0) fail(`Clerk test user ${maskEmail(env.E2E_CLERK_USER_EMAIL)}`, 'Not found. Run: npm run test:e2e:user  (creates it in the development instance)');
@@ -102,7 +104,8 @@ if (env.CLERK_PUBLISHABLE_KEY && env.CLERK_SECRET_KEY) {
 if (clerkUserId && /^[0-9a-f-]{36}$/i.test(env.E2E_PROJECT_ID)) {
   const sql = `select coalesce((select m.role from public.organization_members m join public.projects p on p.organization_id = m.organization_id where p.id = '${env.E2E_PROJECT_ID}' and m.user_id = '${clerkUserId.replace(/[^A-Za-z0-9_]/g, '')}'), 'none') as role, (select count(*) from public.analysis_runs where project_id = '${env.E2E_PROJECT_ID}' and status = 'succeeded') as succeeded_runs`;
   try {
-    const out = execFileSync('supabase', ['db', 'query', '--linked', '--read-only', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' });
+    // No shell: the SQL is passed as one argument, unmodified (a shell would split and re-quote it).
+    const out = execFileSync('supabase', ['db', 'query', '--linked', '--read-only', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const role = /"role":\s*"([a-z]+)"/.exec(out)?.[1] ?? 'unknown';
     const runs = Number(/"succeeded_runs":\s*(\d+)/.exec(out)?.[1] ?? 0);
     if (role === 'viewer') ok('Test user can read the project', 'viewer');

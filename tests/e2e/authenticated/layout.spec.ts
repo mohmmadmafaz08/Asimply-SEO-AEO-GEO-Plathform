@@ -19,6 +19,8 @@ const SCREENS = [
 
 for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: workspace and audit screens fit the viewport`, async ({ page }) => {
+    // Seven full page loads in one test; the default budget is for a single screen.
+    test.slow();
     await serveAuditFixtures(page, projectId(), 'failed');
     await page.goto(`/app/p/${projectId()}/overview`);
     if (theme === 'dark') {

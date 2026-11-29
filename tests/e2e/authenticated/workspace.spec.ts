@@ -1,6 +1,6 @@
 import { clerk, setupClerkTestingToken } from '@clerk/testing/playwright';
 import { expect, test } from '@playwright/test';
-import { openSection, projectId, useSignedInWorkspace } from './support';
+import { openSection, primaryNavigation, projectId, useSignedInWorkspace } from './support';
 
 // Signed-in workspace navigation on real data. Read-only: see useSignedInWorkspace().
 useSignedInWorkspace();
@@ -12,10 +12,7 @@ const SECTIONS = [
 
 test('lands in the workspace with all sections and the active one marked', async ({ page }) => {
   await page.goto(`/app/p/${projectId()}/overview`);
-  if (!(await page.getByRole('navigation', { name: 'Primary navigation' }).isVisible())) {
-    await page.getByRole('button', { name: 'Open navigation menu' }).click();
-  }
-  const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+  const nav = await primaryNavigation(page);
   await expect(nav.getByRole('link')).toHaveText(SECTIONS);
   await expect(nav.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
 });

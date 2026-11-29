@@ -62,6 +62,14 @@ E2E_SCREENSHOTS=./test-results/shots npx playwright test --project=signed-in-mob
 
 PowerShell: `$env:E2E_SCREENSHOTS = "test-results\shots"; npx playwright test --project=signed-in-mobile`.
 
+Playwright builds the app (`vite build`) and serves the production bundle with `vite preview` on port 4173, so
+tests exercise what users get. If a server is already running on 4173 it is reused; stop it if it is a dev
+server, or rebuild after changing code. Signed-in projects allow 10 s for each expectation because their screens
+load in dependent steps from the remote Supabase project.
+
+Signed-in specs are skipped only when the credentials above are missing. If credentials are set but the
+`clerk-setup` project could not sign in, every signed-in test fails with that reason instead of being skipped.
+
 ## CI
 
 Store `CLERK_SECRET_KEY`, `E2E_CLERK_USER_EMAIL` and `E2E_PROJECT_ID` as encrypted secrets and expose them as

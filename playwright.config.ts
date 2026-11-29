@@ -12,6 +12,9 @@ const PORT = 4173;
 export const AUTH_STATE = 'playwright/.clerk/user.json';
 
 const signedIn = { storageState: AUTH_STATE };
+// Signed-in screens load in dependent steps from the remote Supabase project (workspace, runs,
+// selected run, then its results), which can take longer than the 5 s default to settle.
+const signedInExpect = { timeout: 10_000 };
 // Tablet uses Chromium with the iPad Mini viewport, touch and user agent: only Chromium is
 // installed, and these checks cover layout and behaviour, not Safari-specific rendering.
 
@@ -36,13 +39,15 @@ export default defineConfig({
     { name: 'clerk-setup', testMatch: /clerk\.setup\.ts/ },
 
     // Signed-in checks in the complete authenticated workspace.
-    { name: 'signed-in-desktop', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], use: { ...devices['Desktop Chrome'], ...signedIn } },
-    { name: 'signed-in-tablet', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], use: { ...devices['iPad Mini'], browserName: 'chromium', ...signedIn } },
-    { name: 'signed-in-mobile', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], use: { ...devices['Pixel 7'], ...signedIn } },
+    { name: 'signed-in-desktop', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Desktop Chrome'], ...signedIn } },
+    { name: 'signed-in-tablet', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['iPad Mini'], browserName: 'chromium', ...signedIn } },
+    { name: 'signed-in-mobile', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Pixel 7'], ...signedIn } },
   ],
   webServer: {
-    // The Vite dev server reads VITE_* settings from .env.local, like `npm run dev`.
-    command: `npx vite --port ${PORT} --strictPort`,
+    // Tests run against the production build (what users get), served by `vite preview`.
+    // The dev server's unbundled modules made parallel signed-in runs slow and timing-sensitive.
+    // VITE_* settings are read from .env.local at build time, like `npm run build`.
+    command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { expect, type Page, type Route, test } from '@playwright/test';
+import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
 
 export const AUTH_STATE = 'playwright/.clerk/user.json';
 
@@ -19,14 +19,17 @@ export function projectId(): string {
 }
 
 /**
- * Skips signed-in specs unless credentials and a saved session exist, and makes every test
+ * Skips signed-in specs only when credentials are not configured, and makes every test
  * read-only: any write to the database or any analysis/verification call fails the test.
+ * The saved session is checked at run time, not collection time: the clerk-setup project
+ * writes it after collection, and a missing session with credentials set is a failure.
  */
 export function useSignedInWorkspace() {
-  test.skip(!signedInConfigured() || !existsSync(AUTH_STATE), MISSING_CREDENTIALS);
+  test.skip(!signedInConfigured(), MISSING_CREDENTIALS);
   const violations: string[] = [];
 
   test.beforeEach(async ({ page }) => {
+    expect(existsSync(AUTH_STATE), `no saved session at ${AUTH_STATE}: the clerk-setup project did not sign in`).toBe(true);
     violations.length = 0;
     await page.route('**/rest/v1/**', (route: Route) => {
       const method = route.request().method();
@@ -45,10 +48,21 @@ export function useSignedInWorkspace() {
   });
 }
 
-export async function openSection(page: Page, label: string) {
+/**
+ * Returns the primary navigation, opening the mobile menu when the sidebar is collapsed.
+ * Waits for the workspace to render first: an immediate isVisible() check races page load.
+ */
+export async function primaryNavigation(page: Page): Promise<Locator> {
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
-  if (!(await nav.isVisible())) await page.getByRole('button', { name: 'Open navigation menu' }).click();
-  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: label, exact: true }).click();
+  const menuButton = page.getByRole('button', { name: 'Open navigation menu' });
+  await expect(nav.or(menuButton).first()).toBeVisible({ timeout: 15_000 });
+  if (!(await nav.isVisible())) await menuButton.click();
+  await expect(nav).toBeVisible();
+  return nav;
+}
+
+export async function openSection(page: Page, label: string) {
+  await (await primaryNavigation(page)).getByRole('link', { name: label, exact: true }).click();
 }
 
 export async function expectNoPageOverflow(page: Page, label: string) {

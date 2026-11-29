@@ -64,6 +64,7 @@ on conflict (organization_id, user_id) do nothing
 returning role;`;
 console.log('\nAdding viewer membership for the test user to the organization that owns E2E_PROJECT_ID.');
 console.log('The Supabase CLI targets the linked project and will ask you to confirm this write.\n');
-const result = spawnSync('supabase', ['db', 'query', '--linked', sql], { stdio: 'inherit', shell: process.platform === 'win32' });
+// No shell, so the SQL reaches the CLI as a single, unmodified argument.
+const result = spawnSync('supabase', ['db', 'query', '--linked', sql], { stdio: 'inherit' });
 if (result.status !== 0) stop('The membership was not added. Re-run and confirm the prompt, or run the SQL from docs/testing/authenticated-e2e.md in the Supabase SQL editor.');
 console.log('\n✓ Done. Check everything with: npm run test:e2e:preflight');
