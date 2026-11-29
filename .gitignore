@@ -13,6 +13,8 @@ coverage/
 .env*
 !.env.example
 !.env.e2e.example
+!.env.local
+!.env.e2e.local
 
 # Supabase
 supabase/.temp/
