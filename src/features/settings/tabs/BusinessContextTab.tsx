@@ -16,9 +16,8 @@ export function BusinessContextTab() {
       <CardHeader>
         <CardTitle>Business context</CardTitle>
         <CardDescription>
-          Industry, locations, products, audience and competitors for {project.domain}. To check your homepage
-          again after a change, run{' '}
-          <Link to={projectPath(project.id)} className="text-[var(--accent)] hover:underline">homepage extraction</Link>{' '}
+          Industry, locations, products, audience and competitors for {project.domain}. After a change, you can{' '}
+          <Link to={projectPath(project.id)} className="text-[var(--accent)] hover:underline">run the analysis again</Link>{' '}
           on Overview.
         </CardDescription>
       </CardHeader>

@@ -38,23 +38,6 @@ const businessContextInputSchema = z.object({
   })).max(5),
 });
 
-const homepageAnalysisSchema = z.object({
-  success: z.literal(true),
-  projectId: uuidSchema,
-  websiteUrl: z.string().url(),
-  title: z.string().nullable(),
-  metaDescription: z.string().nullable(),
-  pageContent: z.string(),
-  headings: z.array(z.object({
-    level: z.enum(['H1', 'H2', 'H3', 'H4', 'H5', 'H6']),
-    text: z.string(),
-  })),
-  links: z.array(z.string().url()),
-  httpStatus: z.number().int().min(100).max(599).nullable(),
-}).strict();
-
-export type HomepageAnalysis = z.infer<typeof homepageAnalysisSchema>;
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'The Supabase request could not be completed.';
 }
@@ -194,31 +177,6 @@ export async function updateBusinessContext(
   }
 }
 
-export async function startAnalysis(projectId: string): Promise<ApiResult<HomepageAnalysis>> {
-  const id = uuidSchema.safeParse(projectId);
-  if (!id.success) {
-    return apiErr('INVALID_PROJECT_ID', 'The project ID is invalid.', false);
-  }
-
-  try {
-    const { data, error } = await getSupabaseClient().functions.invoke('start-analysis', {
-      body: { projectId: id.data },
-    });
-    if (error) return apiErr('START_ANALYSIS_FAILED', await getFunctionErrorMessage(error));
-
-    const parsed = homepageAnalysisSchema.safeParse(data);
-    if (!parsed.success || parsed.data.projectId !== id.data) {
-      return apiErr(
-        'INVALID_START_ANALYSIS_RESPONSE',
-        'The homepage analysis service returned an invalid response.',
-        false
-      );
-    }
-    return ok(parsed.data);
-  } catch (error) {
-    return apiErr('START_ANALYSIS_FAILED', errorMessage(error));
-  }
-}
 
 export async function verifyProjectOwnership(
   projectId: string,

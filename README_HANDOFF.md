@@ -28,7 +28,10 @@ Every method returns `Promise<ApiResult<T>>` and validates responses with zod.
 | `authApi.getBusinessContext` / `updateBusinessContext` | RLS read / upsert of `business_contexts` |
 | `authApi.createVerificationChallenge` | `create-verification` Edge Function (reuses the current pending token) |
 | `authApi.verifyProjectOwnership` | `verify-site` Edge Function; only marks a project verified after a real check |
-| `authApi.startAnalysis` | `start-analysis` Edge Function: synchronous homepage extraction through Firecrawl. The result is not stored. |
+| `startAnalysisRun` | `start-analysis` Edge Function: creates or recovers the project's active run (`create_analysis_run`) and dispatches it to Inngest |
+| `getAnalysisRuns` | RLS read of `analysis_runs`, summarized into active run, latest success and latest failure |
 | `getVerificationAuditLog` | RLS read of `verification_audit_log` |
 
-Not built yet: saved analysis runs and findings, integrations, team invitations, billing, notifications, AI visibility tests.
+Background analysis: see `docs/adr/0002-background-analysis-runs.md` and `docs/runbook/inngest-setup.md`.
+
+Not built yet: findings view (M3), full-site crawling, integrations, team invitations, billing, notifications, AI visibility tests.

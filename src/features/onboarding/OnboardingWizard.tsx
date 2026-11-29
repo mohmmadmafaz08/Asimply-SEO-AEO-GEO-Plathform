@@ -12,6 +12,9 @@ import {
 } from '@/src/features/workspace/progress';
 import { projectPath } from '@/src/features/workspace/sections';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
+import { startAnalysisRun } from '@/src/lib/api/analysisApi';
+import { queryKeys } from '@/src/lib/api/queryKeys';
 import { BusinessContextForm } from './BusinessContextForm';
 import { RELOAD_FAILED } from './steps/messages';
 import { OrganizationStep } from './steps/OrganizationStep';
@@ -58,6 +61,7 @@ export function OnboardingWizard() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const {
     isLoading, isSignedIn, loadError, organizations, organizationRoles, projects, refreshSession,
   } = useAppSession();
@@ -116,12 +120,18 @@ export function OnboardingWizard() {
               <BusinessContextForm
                 projectId={project.id}
                 canEdit={(organizationRoles[project.organizationId] ?? 'viewer') !== 'viewer'}
-                submitLabel="Save and open workspace"
+                submitLabel="Save and start analysis"
                 onSaved={async () => {
                   if (!(await refreshSession())) {
                     toast.error(RELOAD_FAILED);
                     return;
                   }
+                  // Creates the run (or recovers an active one); progress is shown on Overview.
+                  const started = await startAnalysisRun(project.id);
+                  if (!started.ok) {
+                    toast.error(started.error?.message ?? 'Could not start the analysis. You can retry from Overview.');
+                  }
+                  await queryClient.invalidateQueries({ queryKey: queryKeys.analysisRuns(project.id) });
                   navigate(projectPath(project.id), { replace: true });
                 }}
               />

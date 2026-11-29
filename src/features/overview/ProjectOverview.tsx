@@ -4,10 +4,10 @@ import { PageHeader } from '@/src/components/layout/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { StatusBadge } from '@/src/components/shared/Badges';
 import { formatDate } from '@/src/lib/utils';
-import { useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
+import { canEditProject, useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { projectPath } from '@/src/features/workspace/sections';
 import { verificationMethodLabel } from '@/src/lib/verificationMethods';
-import { HomepageExtractionCard } from './HomepageExtractionCard';
+import { AnalysisPanel } from '@/src/features/analysis/AnalysisPanel';
 
 function SetupItem({ label, detail, to }: { label: string; detail: string; to?: string }) {
   return (
@@ -30,7 +30,7 @@ function SetupItem({ label, detail, to }: { label: string; detail: string; to?: 
 }
 
 export function ProjectOverview() {
-  const { project, organization } = useWorkspace();
+  const { project, organization, role } = useWorkspace();
 
   return (
     <div className="space-y-6">
@@ -53,19 +53,7 @@ export function ProjectOverview() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
-          <HomepageExtractionCard projectId={project.id} domain={project.domain} />
-          <Card>
-            <CardHeader>
-              <CardTitle>Saved analysis</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-[13px] text-[var(--text-secondary)]">
-              <p>
-                No analysis results are stored for this website yet. Saved analysis runs, findings and
-                recommended actions are not available yet, so Website Audit, the intelligence modules and
-                the Action Plan are empty.
-              </p>
-            </CardContent>
-          </Card>
+          <AnalysisPanel projectId={project.id} canStart={canEditProject(role)} />
         </div>
 
         <Card className="h-fit">

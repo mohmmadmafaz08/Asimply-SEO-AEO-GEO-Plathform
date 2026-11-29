@@ -439,3 +439,8 @@ verify_jwt = false
 
 [functions.start-analysis]
 verify_jwt = false
+
+# Called only by Inngest, which cannot present a Supabase JWT. inngest serve()
+# verifies every request's signature with INNGEST_SIGNING_KEY and rejects the rest.
+[functions.inngest]
+verify_jwt = false

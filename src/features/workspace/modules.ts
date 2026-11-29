@@ -21,7 +21,7 @@ export const UNAVAILABLE_MODULES: Record<UnavailableModuleId, UnavailableModule>
       'The affected page for every finding, with a recommended fix',
       'Results saved per analysis run, so changes can be compared over time',
     ],
-    action: { label: 'Extract homepage on Overview', section: 'overview' },
+    action: { label: 'Run analysis on Overview', section: 'overview' },
   },
   seo: {
     title: 'SEO Intelligence',

@@ -1,5 +1,6 @@
 import { z } from 'npm:zod@4.6.7';
 import { FirecrawlApiError, firecrawlHttpError } from './firecrawl-errors.ts';
+import { reportedCredits } from './firecrawl-usage.ts';
 
 const FIRECRAWL_SCRAPE_URL = 'https://api.firecrawl.dev/v2/scrape';
 const FIRECRAWL_TIMEOUT_MS = 45_000;
@@ -24,6 +25,8 @@ export interface FirecrawlScrapeResult {
   metaDescription: string | null;
   httpStatus: number | null;
   finalUrl: string | null;
+  /** Credits Firecrawl reported for this request, or null when the response did not say. */
+  creditsUsed: number | null;
 }
 
 function metadataString(
@@ -165,6 +168,7 @@ export class FirecrawlClient {
         ),
         httpStatus: metadataHttpStatus(metadata),
         finalUrl: metadataString(metadata, 'url', 'sourceURL'),
+        creditsUsed: reportedCredits(payload),
       };
     } finally {
       clearTimeout(timeout);
