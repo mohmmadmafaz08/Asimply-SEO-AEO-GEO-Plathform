@@ -5,14 +5,14 @@ import { createElement as h, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { WebsiteAudit } from '../../src/features/audit/WebsiteAudit';
-import { FindingInspection } from '../../src/features/audit/components/FindingDetail';
-import { PageInspection } from '../../src/features/audit/components/PageDetail';
-import { WorkspaceContext } from '../../src/features/workspace/ProjectWorkspace';
-import { queryKeys } from '../../src/lib/api/queryKeys';
+import { WebsiteAudit } from '../../../src/features/audit/WebsiteAudit';
+import { FindingInspection } from '../../../src/features/audit/components/FindingDetail';
+import { PageInspection } from '../../../src/features/audit/components/PageDetail';
+import { WorkspaceContext } from '../../../src/features/workspace/ProjectWorkspace';
+import { queryKeys } from '../../../src/lib/api/queryKeys';
 import {
   bounded, historyRuns, LATEST_RUN, latestFindings, latestPages, PROJECT_ID, runs, summaries, workspace,
-} from '../fixtures/audit-fixtures';
+} from '../../fixtures/audit-fixtures';
 
 // Layout harness: the real Website Audit markup with the production CSS build and synthetic
 // fixtures. It checks layout only; data access and auth are covered by other suites.

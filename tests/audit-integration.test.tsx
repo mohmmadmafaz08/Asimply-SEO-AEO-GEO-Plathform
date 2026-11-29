@@ -86,7 +86,9 @@ test('Analysis History lists every lifecycle state with durations and only offer
   assert.match(text, /#bbbbbbbb Latest Homepage only Completed/);
   assert.match(text, /6\.0 s/);
   assert.match(text, /No results/);
-  assert.equal((text.match(/View results/g) ?? []).length, 1, 'latest is "Viewing", older offers View results');
+  // Table (xl and up) and cards (below xl) are both in the markup; CSS shows one. Each offers it once.
+  assert.equal((text.match(/View results of #cccccccc/g) ?? []).length, 2, 'only the older success offers View results');
+  assert.doesNotMatch(text, /View results of #(bbbbbbbb|dddddddd)/, 'not for the viewed run or the failed run');
 });
 
 test('selecting a previous run shows its own immutable results with a way back', () => {

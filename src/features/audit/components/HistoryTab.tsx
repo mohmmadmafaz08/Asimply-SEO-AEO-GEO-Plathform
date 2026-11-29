@@ -45,7 +45,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-x-auto rounded-[8px] border border-[var(--border)]">
+      <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] xl:block">
         <table className="w-full min-w-[860px] text-left text-[13px]">
           <caption className="sr-only">Analysis runs, newest first</caption>
           <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-muted)]">
@@ -87,6 +87,30 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
           </tbody>
         </table>
       </div>
+      <ul className="space-y-2 xl:hidden" aria-label="Analysis runs, newest first">
+        {runs.map((run) => (
+          <li key={run.id} aria-current={run.id === viewedRunId ? 'true' : undefined}
+            className={`space-y-2.5 rounded-[8px] border p-3 text-[12px] ${run.id === viewedRunId ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/40' : 'border-[var(--border)]'}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[12px] text-[var(--text-primary)]">{runReference(run.id)}</span>
+                {run.id === latestSucceededId && <span className="rounded-[4px] border border-[var(--border)] px-1 text-[10px] text-[var(--text-secondary)]">Latest</span>}
+                <RunStatus run={run} />
+              </div>
+              <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
+            </div>
+            {run.status === 'failed' && run.errorCode && <div className="font-mono text-[10px] text-[var(--text-muted)]">{run.errorCode}</div>}
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">
+              <div><dt className="text-[var(--text-muted)]">Requested</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.createdAt)}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Completed</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.finishedAt)}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Duration</dt><dd className="tabular-nums text-[var(--text-primary)]">{formatDuration(runDurationMs(run))}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[run.scope]}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Pages</dt><dd className="tabular-nums text-[var(--text-primary)]">{run.status === 'succeeded' ? run.pagesDone : '—'}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Findings</dt><dd className="tabular-nums text-[var(--text-primary)]">{run.status === 'succeeded' ? run.findingsCount : '—'}</dd></div>
+            </dl>
+          </li>
+        ))}
+      </ul>
       {history.hasNextPage && (
         <Button size="sm" variant="outline" onClick={() => void history.fetchNextPage()} disabled={history.isFetchingNextPage}>
           {history.isFetchingNextPage ? 'Loading…' : 'Load older runs'}

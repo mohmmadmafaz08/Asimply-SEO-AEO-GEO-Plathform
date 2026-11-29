@@ -12,6 +12,7 @@ coverage/
 # Environment variables
 .env*
 !.env.example
+!.env.e2e.example
 
 # Supabase
 supabase/.temp/
@@ -43,3 +44,5 @@ Thumbs.db
 test-results/
 playwright-report/
 playwright/.cache/
+# Saved Clerk test-user session (signed-in E2E). Never commit.
+playwright/.clerk/

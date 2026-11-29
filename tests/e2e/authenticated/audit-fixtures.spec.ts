@@ -1,0 +1,111 @@
+import { expect, type Page, test } from '@playwright/test';
+import { runs, serveAuditFixtures } from './fixture-routes';
+import { projectId, useSignedInWorkspace } from './support';
+
+// Browser interaction tests in the real signed-in app, with this project's analysis reads
+// answered by synthetic fixtures (positive findings in all four severities). Nothing is
+// written to the database; see fixture-routes.ts.
+useSignedInWorkspace();
+
+const counter = (page: Page) => page.getByText(/^\d+ of \d+ findings$/);
+
+test('search, severity and category filters, sorting and reset work together and update the URL', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/issues`);
+  await expect(counter(page)).toHaveText('6 of 6 findings');
+
+  await page.getByRole('textbox', { name: 'Search findings' }).fill('missing');
+  await expect(counter(page)).toHaveText('2 of 6 findings');
+  await expect(page).toHaveURL(/[?&]q=missing/);
+
+  await page.getByRole('textbox', { name: 'Search findings' }).fill('');
+  const severity = page.getByRole('group', { name: 'Filter by severity' });
+  await severity.getByRole('button', { name: 'Medium' }).click();
+  await expect(severity.getByRole('button', { name: 'Medium' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(counter(page)).toHaveText('2 of 6 findings');
+  await page.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'Internal linking' }).click();
+  await expect(counter(page)).toHaveText('1 of 6 findings');
+  await expect(page).toHaveURL(/severity=medium/);
+  await expect(page).toHaveURL(/category=links/);
+
+  await severity.getByRole('button', { name: 'Critical' }).click();
+  await page.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'Internal linking' }).click();
+  await expect(counter(page)).toHaveText('3 of 6 findings');
+
+  await page.getByLabel('Sort by').selectOption('title');
+  await expect(page).toHaveURL(/sort=title/);
+  const titles = page.getByRole('table', { name: 'Findings' }).locator('tbody tr td:first-child').or(
+    page.getByRole('list', { name: 'Findings' }).getByRole('link'),
+  );
+  await expect(titles.first()).toContainText(/Meta description is missing|No internal links found/);
+
+  await page.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(counter(page)).toHaveText('6 of 6 findings');
+  await expect(page).toHaveURL(new RegExp(`/audit/issues$`));
+});
+
+test('no matches shows a reset action', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/issues?severity=critical&category=headings`);
+  await expect(page.getByText('No findings match the selected filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset filters' }).last().click();
+  await expect(counter(page)).toHaveText('6 of 6 findings');
+});
+
+test('finding details show evidence and recommendation, and close with Escape and back', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/issues`);
+  await page.getByRole('link', { name: /Page returned HTTP 503/ }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Page returned HTTP 503' })).toBeVisible();
+  await expect(dialog.getByRole('region', { name: 'Observed' })).toContainText('503');
+  await expect(dialog.getByRole('region', { name: 'Recommended action' })).toContainText('Make the page return HTTP 200');
+  await expect(dialog.getByText('availability.http_error')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/finding=/);
+
+  await page.getByRole('link', { name: /Page title is missing/ }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('page details link to the findings on that page', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/pages`);
+  await page.getByRole('link', { name: /Inspect|fixture\.example/ }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Skipped level')).toBeVisible();
+  await expect(dialog.getByText('Findings on this page (6)')).toBeVisible();
+  await dialog.getByRole('link', { name: /Heading levels are skipped/ }).click();
+  await expect(page).toHaveURL(/[?&]finding=/);
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Heading levels are skipped' })).toBeVisible();
+});
+
+test('while a new analysis runs, the previous results stay and starting again is disabled', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'active');
+  await page.goto(`/app/p/${projectId()}/audit`);
+  await expect(page.getByText(/A new analysis is running\. The results below are from the previous successful analysis/)).toBeVisible();
+  await expect(page.locator('li[data-state="current"]')).toHaveCount(1);
+  const runAgain = page.getByRole('button', { name: 'Run again' });
+  if (await runAgain.count()) await expect(runAgain).toBeDisabled();
+  await expect(page.getByText('Total findings')).toBeVisible();
+});
+
+test('after a failed analysis, the error and retry show and previous results stay', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'failed');
+  await page.goto(`/app/p/${projectId()}/audit`);
+  await expect(page.getByText('The latest analysis failed')).toBeVisible();
+  await expect(page.getByText(runs.failed.errorCode ?? '')).toBeVisible();
+  await expect(page.getByText('Previous successful results are still shown below.')).toBeVisible();
+  await expect(page.getByText('Total findings')).toBeVisible();
+});
+
+test('Overview summarises severities and links to the audit', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/overview`);
+  await expect(page.getByRole('list', { name: 'Issues by severity' })).toContainText('Critical 1');
+  await page.getByRole('link', { name: 'View Website Audit' }).click();
+  await expect(page).toHaveURL(`/app/p/${projectId()}/audit`);
+});
