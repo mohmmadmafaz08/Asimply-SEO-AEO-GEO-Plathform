@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { AnalysisPanelView, type AnalysisPanelViewProps } from '../src/features/analysis/AnalysisPanel.tsx';
 import { analysisView } from '../src/features/analysis/stages.ts';
 import { pollInterval } from '../src/features/analysis/useAnalysisRuns.ts';
@@ -9,6 +10,8 @@ import { type AnalysisRun, summarizeRuns } from '../src/lib/api/analysisApi.ts';
 // The three production runs for mafazstudios.netlify.app looked exactly like this.
 const SUCCEEDED: AnalysisRun = {
   id: 'c14ac915-efc6-4aab-9017-e95d3a9e37fd',
+  scope: 'homepage',
+  pageLimit: 1,
   status: 'succeeded',
   stage: 'completed',
   pagesDone: 1,
@@ -26,14 +29,18 @@ function run(overrides: Partial<AnalysisRun>): AnalysisRun {
 
 function render(runs: AnalysisRun[], overrides: Partial<AnalysisPanelViewProps> = {}) {
   return renderToStaticMarkup(
-    <AnalysisPanelView
-      summary={summarizeRuns(runs)}
-      canStart
-      starting={false}
-      startError={null}
-      onStart={() => undefined}
-      {...overrides}
-    />,
+    <MemoryRouter>
+      <AnalysisPanelView
+        summary={summarizeRuns(runs)}
+        canStart
+        starting={false}
+        startError={null}
+        onStart={() => undefined}
+        auditHref="/app/p/project/audit"
+        severity={{ critical: 0, high: 0, medium: 0, low: 0, total: 0 }}
+        {...overrides}
+      />
+    </MemoryRouter>,
   );
 }
 
@@ -137,4 +144,18 @@ test('polling runs only while a run is active and stops on the final state', () 
   assert.equal(pollInterval(summarizeRuns([SUCCEEDED])), false);
   assert.equal(pollInterval(summarizeRuns([run({ status: 'failed', stage: 'failed', errorCode: 'X' })])), false);
   assert.equal(pollInterval(undefined), false);
+});
+
+test('a successful run links to the Website Audit and summarises severities when there are issues', () => {
+  const html = render([run({ findingsCount: 3 })], { severity: { critical: 1, high: 0, medium: 1, low: 1, total: 3 } });
+  assert.match(html, /href="\/app\/p\/project\/audit"[^>]*>View Website Audit</);
+  assert.match(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /Critical 1 High 0 Medium 1 Low 1/);
+  assert.doesNotMatch(html, /detailed findings view is not available/);
+});
+
+test('zero findings shows no severity summary, and an unavailable summary is simply omitted', () => {
+  assert.doesNotMatch(render([SUCCEEDED]), /Issues by severity/);
+  const unavailable = render([SUCCEEDED], { severity: undefined });
+  assert.doesNotMatch(unavailable, /Issues by severity|Loading severity summary/);
+  assert.match(render([SUCCEEDED], { severity: null }), /Loading severity summary/);
 });

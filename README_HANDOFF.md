@@ -31,7 +31,11 @@ Every method returns `Promise<ApiResult<T>>` and validates responses with zod.
 | `startAnalysisRun` | `start-analysis` Edge Function: creates or recovers the project's active run (`create_analysis_run`) and dispatches it to Inngest |
 | `getAnalysisRuns` | RLS read of `analysis_runs`, summarized into active run, latest success and latest failure |
 | `getVerificationAuditLog` | RLS read of `verification_audit_log` |
+| `getRun` / `getRunHistory` | RLS reads of `analysis_runs`, always filtered by `project_id`; history paged 20 at a time |
+| `getRunFindings` / `getRunPages` | RLS reads of one run's findings (with their page, one request) and pages; bounded at 1000 / 500 |
 
 Background analysis: see `docs/adr/0002-background-analysis-runs.md` and `docs/runbook/inngest-setup.md`.
 
-Not built yet: findings view (M3), full-site crawling, integrations, team invitations, billing, notifications, AI visibility tests.
+Website Audit: see `docs/adr/0003-website-audit.md`.
+
+Not built yet: full-site crawling, integrations, team invitations, billing, notifications, AI visibility tests.

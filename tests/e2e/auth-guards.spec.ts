@@ -5,6 +5,7 @@ const PROTECTED_PATHS = [
   '/app',
   '/app/p/11111111-1111-4111-8111-111111111111/overview',
   '/app/p/11111111-1111-4111-8111-111111111111/settings/team',
+  '/app/p/11111111-1111-4111-8111-111111111111/audit/issues?run=22222222-2222-4222-8222-222222222222',
   '/app/seo',
   '/onboarding',
   '/onboarding?mode=new-project',

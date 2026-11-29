@@ -1,31 +1,17 @@
-import { AlertCircle, CheckCircle2, Circle, Loader2, Play, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, Play, RefreshCw } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { Button } from '@/src/components/ui/button';
 import { Skeleton } from '@/src/components/ui/skeleton';
 import { ErrorState } from '@/src/components/shared/States';
 import type { AnalysisRun, AnalysisRunsSummary } from '@/src/lib/api/analysisApi';
 import { formatDateTime } from '@/src/lib/utils';
-import { analysisView, STAGE_LABELS, stageItems } from './stages';
+import { SEVERITIES, SEVERITY_LABELS, type SeverityCounts, severityCounts } from '@/src/features/audit/model';
+import { auditPath } from '@/src/features/audit/auditParams';
+import { useRunFindings } from '@/src/features/audit/useAudit';
+import { analysisView, STAGE_LABELS } from './stages';
+import { StageList } from './StageList';
 import { useAnalysisRuns, useStartAnalysis } from './useAnalysisRuns';
-
-function StageList({ run }: { run: AnalysisRun }) {
-  return (
-    <ol className="space-y-2" aria-label="Analysis progress">
-      {stageItems(run).map((item) => (
-        <li key={item.stage} data-state={item.state} aria-current={item.state === 'current' ? 'step' : undefined}
-          className="flex items-center gap-2.5 text-[13px]">
-          {item.state === 'done' && <CheckCircle2 className="h-4 w-4 text-[var(--success)]" aria-hidden="true" />}
-          {item.state === 'current' && <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" aria-hidden="true" />}
-          {item.state === 'pending' && <Circle className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />}
-          <span className={item.state === 'current' ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}>
-            {item.label}
-          </span>
-          <span className="sr-only">({item.state === 'done' ? 'done' : item.state === 'current' ? 'in progress' : 'not started'})</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 function issuesText(count: number): string {
   return count === 0 ? 'None detected by the homepage checks' : String(count);
@@ -61,16 +47,37 @@ function PreviousSuccess({ run }: { run: AnalysisRun }) {
   );
 }
 
+function SeveritySummary({ counts }: { counts: SeverityCounts | null | undefined }) {
+  if (counts === undefined) return null;
+  if (counts === null) return <p className="text-[12px] text-[var(--text-muted)]" role="status">Loading severity summary…</p>;
+  if (counts.total === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]" aria-label="Issues by severity">
+      {SEVERITIES.map((severity) => (
+        <li key={severity} className="text-[var(--text-secondary)]">
+          {SEVERITY_LABELS[severity]} <span className="font-medium tabular-nums text-[var(--text-primary)]">{counts[severity]}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export type AnalysisPanelViewProps = {
   summary: AnalysisRunsSummary;
   canStart: boolean;
   starting: boolean;
   startError: string | null;
   onStart: () => void;
+  /** Link to the Website Audit for the latest result. */
+  auditHref: string;
+  /** Severity counts of the latest successful run; null while loading, undefined if unavailable. */
+  severity: SeverityCounts | null | undefined;
 };
 
 /** Renders one primary state from persisted run data. Exported for tests. */
-export function AnalysisPanelView({ summary, canStart, starting, startError, onStart }: AnalysisPanelViewProps) {
+export function AnalysisPanelView({
+  summary, canStart, starting, startError, onStart, auditHref, severity,
+}: AnalysisPanelViewProps) {
   const view = analysisView(summary);
   return (
     <div className="space-y-4">
@@ -98,6 +105,9 @@ export function AnalysisPanelView({ summary, canStart, starting, startError, onS
             Started {formatDateTime(view.run.startedAt ?? view.run.createdAt)}. Progress is saved, so you can leave this page.
           </p>
           {view.previousSuccess && <PreviousSuccess run={view.previousSuccess} />}
+          {view.previousSuccess && (
+            <Button asChild size="sm" variant="outline"><Link to={auditHref}>View Website Audit</Link></Button>
+          )}
         </>
       )}
 
@@ -110,14 +120,18 @@ export function AnalysisPanelView({ summary, canStart, starting, startError, onS
               Analysis completed successfully
             </p>
             <RunFacts run={view.run} />
+            <SeveritySummary counts={severity} />
           </div>
-          <p className="text-[12px] text-[var(--text-muted)]">Homepage only. A detailed findings view is not available yet.</p>
-          {canStart && (
-            <Button size="sm" variant="outline" onClick={onStart} disabled={starting}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              {starting ? 'Starting...' : 'Run again'}
-            </Button>
-          )}
+          <p className="text-[12px] text-[var(--text-muted)]">Homepage only. Other pages are not crawled yet.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm"><Link to={auditHref}>View Website Audit</Link></Button>
+            {canStart && (
+              <Button size="sm" variant="outline" onClick={onStart} disabled={starting}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                {starting ? 'Starting...' : 'Run again'}
+              </Button>
+            )}
+          </div>
         </section>
       )}
 
@@ -151,6 +165,9 @@ export function AnalysisPanelView({ summary, canStart, starting, startError, onS
 export function AnalysisPanel({ projectId, canStart }: { projectId: string; canStart: boolean }) {
   const runs = useAnalysisRuns(projectId);
   const start = useStartAnalysis(projectId);
+  // Same project-scoped, cached query the Website Audit uses, so no duplicate request.
+  const findings = useRunFindings(projectId, runs.data?.latestSucceeded?.id ?? null);
+  const severity = findings.isError ? undefined : findings.data ? severityCounts(findings.data.items) : null;
 
   return (
     <Card>
@@ -180,6 +197,8 @@ export function AnalysisPanel({ projectId, canStart }: { projectId: string; canS
             starting={start.isPending}
             startError={start.error instanceof Error ? start.error.message : null}
             onStart={() => start.mutate()}
+            auditHref={auditPath(projectId)}
+            severity={severity}
           />
         )}
       </CardContent>

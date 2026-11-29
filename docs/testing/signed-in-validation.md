@@ -29,6 +29,11 @@ Run: `npm run test:e2e`
 - A completed analysis shows all five stages done, "Analysis completed successfully", pages analysed, issues
   detected and "Run again", after refresh, navigation and signing out and in again (needs at least one succeeded run).
 
+`tests/e2e/website-audit.spec.ts` (6 tests × 2 viewports) also needs the test user's project to have at least two
+succeeded analysis runs. It covers: Overview → Website Audit, refresh, page inspection (metadata, headings, link
+counts), zero-findings wording, selecting a previous run and returning to the latest, a foreign run ID, and no
+horizontal overflow on mobile. It never starts an analysis.
+
 ## Manual visual checks (also pending)
 
 Check signed in, in light and dark mode, at 1440 px (desktop), 820 px (tablet) and 390 px (mobile):
@@ -36,5 +41,7 @@ Check signed in, in light and dark mode, at 1440 px (desktop), 820 px (tablet) a
 - Sidebar collapse on desktop; drawer on tablet and mobile closes after navigation.
 - Top bar: organization switcher, project switcher, search, notifications, theme, account menu fit without overlap.
 - Overview, a "Not available yet" module, Competitors, every Settings tab.
+- Website Audit: all four tabs, the finding and page drawers, filters on mobile, the history table scrolling
+  horizontally inside its frame, light and dark severity swatches.
 - Onboarding steps for a new organization and a new website.
 - Keyboard: tab through sidebar, switchers and settings navigation with a visible focus ring.

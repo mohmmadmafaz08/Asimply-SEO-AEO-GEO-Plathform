@@ -10,19 +10,9 @@ export type UnavailableModule = {
 };
 
 export type UnavailableModuleId =
-  | 'audit' | 'seo' | 'aeo' | 'geo' | 'ai-visibility' | 'content' | 'action-plan' | 'reports';
+  | 'seo' | 'aeo' | 'geo' | 'ai-visibility' | 'content' | 'action-plan' | 'reports';
 
 export const UNAVAILABLE_MODULES: Record<UnavailableModuleId, UnavailableModule> = {
-  audit: {
-    title: 'Website Audit',
-    description: 'Technical and on-page checks of your verified website.',
-    willShow: [
-      'Checks for status codes, titles, meta descriptions, headings and links',
-      'The affected page for every finding, with a recommended fix',
-      'Results saved per analysis run, so changes can be compared over time',
-    ],
-    action: { label: 'Run analysis on Overview', section: 'overview' },
-  },
   seo: {
     title: 'SEO Intelligence',
     description: 'Search performance and on-page SEO findings for this website.',
