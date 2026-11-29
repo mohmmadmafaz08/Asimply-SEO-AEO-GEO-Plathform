@@ -1,28 +1,29 @@
 import { lookup } from 'node:dns/promises';
 import { isIPv4, isIPv6 } from 'node:net';
+import {
+  concatChunks,
+  InvalidHttpResponseError,
+  messageFraming,
+  parseHttpResponse,
+} from './http-response.ts';
 
 const MAX_RESPONSE_BYTES = 512 * 1024;
-const REQUEST_TIMEOUT_MS = 8_000;
+const TOTAL_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 
+export type OutboundSocket = {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+  close: () => void;
+  handshake?: () => Promise<unknown>;
+};
+
+// Deno.connectTls has no SNI/server-name option: given an IP it validates the
+// certificate against that IP and the handshake fails. To pin the validated IP and
+// still verify the real hostname, open TCP to the IP and upgrade with startTls.
 export type OutboundSocketRuntime = {
-  connect: (options: {
-    hostname: string;
-    port: number;
-  }) => Promise<{
-    readable: ReadableStream<Uint8Array>;
-    writable: WritableStream<Uint8Array>;
-    close: () => void;
-  }>;
-  connectTls: (options: {
-    hostname: string;
-    port: number;
-    serverName: string;
-  }) => Promise<{
-    readable: ReadableStream<Uint8Array>;
-    writable: WritableStream<Uint8Array>;
-    close: () => void;
-  }>;
+  connect: (options: { hostname: string; port: number }) => Promise<OutboundSocket>;
+  startTls: (conn: OutboundSocket, options: { hostname: string }) => Promise<OutboundSocket>;
 };
 
 export type OutboundDiagnostic = (
@@ -38,14 +39,37 @@ export type OutboundTransport = {
 export type FetchVerifiedTextOptions = {
   onDiagnostic?: OutboundDiagnostic;
   transport?: OutboundTransport;
+  timeoutMs?: number;
 };
 
-function emitDiagnostic(
-  options: FetchVerifiedTextOptions,
-  event: string,
-  details: Record<string, string | number | boolean> = {},
-): void {
-  options.onDiagnostic?.(event, details);
+export type VerifiedTextResponse = {
+  status: number;
+  finalUrl: string;
+  contentType: string;
+  text: string;
+};
+
+export type OutboundErrorCode =
+  | 'INVALID_WEBSITE_URL'
+  | 'UNSAFE_DESTINATION'
+  | 'DNS_RESOLUTION_FAILED'
+  | 'WEBSITE_UNREACHABLE'
+  | 'WEBSITE_TIMEOUT'
+  | 'TOO_MANY_REDIRECTS'
+  | 'RESPONSE_TOO_LARGE'
+  | 'RESPONSE_READ_FAILED'
+  | 'INVALID_HTTP_RESPONSE'
+  | 'HTTP_ERROR_STATUS';
+
+export class OutboundError extends Error {
+  constructor(
+    readonly code: OutboundErrorCode,
+    message: string,
+    readonly httpStatus?: number,
+  ) {
+    super(message);
+    this.name = 'OutboundError';
+  }
 }
 
 function isPrivateIPv4(address: string): boolean {
@@ -55,15 +79,13 @@ function isPrivateIPv4(address: string): boolean {
   }
   const [a, b, c] = parts;
   return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
+    a === 0 || a === 10 || a === 127 ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 198 && (b === 18 || b === 19)) ||
-    (a >= 224) ||
+    a >= 224 ||
     (a === 192 && b === 0 && c === 0) ||
     (a === 192 && b === 0 && c === 2) ||
     (a === 198 && b === 51 && c === 100) ||
@@ -72,43 +94,28 @@ function isPrivateIPv4(address: string): boolean {
 }
 
 function expandIPv6(address: string): string[] {
-  const lower = address.toLowerCase();
-  const parts = lower.split('::');
+  const parts = address.toLowerCase().split('::');
   const left = parts[0] ? parts[0].split(':').filter(Boolean) : [];
   const right = parts.length > 1 && parts[1] ? parts[1].split(':').filter(Boolean) : [];
   const missing = 8 - left.length - right.length;
   if (missing < 0) return [];
-  return [
-    ...left,
-    ...Array.from({ length: missing }, () => '0'),
-    ...right,
-  ].map((part) => part.padStart(4, '0'));
+  return [...left, ...Array.from({ length: missing }, () => '0'), ...right]
+    .map((part) => part.padStart(4, '0'));
 }
 
 function isPrivateIPv6(address: string): boolean {
   if (!isIPv6(address)) return true;
   const lower = address.toLowerCase();
   if (
-    lower === '::' ||
-    lower === '::1' ||
-    lower.startsWith('fc') ||
-    lower.startsWith('fd') ||
-    lower.startsWith('fe8') ||
-    lower.startsWith('fe9') ||
-    lower.startsWith('fea') ||
-    lower.startsWith('feb') ||
-    lower.startsWith('ff') ||
-    lower.startsWith('2001:db8') ||
-    lower.startsWith('64:ff9b')
+    lower === '::' || lower === '::1' ||
+    ['fc', 'fd', 'fe8', 'fe9', 'fea', 'feb', 'ff', '2001:db8', '64:ff9b']
+      .some((prefix) => lower.startsWith(prefix))
   ) {
     return true;
   }
-
   const expanded = expandIPv6(address);
   if (expanded.length !== 8) return true;
-  if (expanded[0] === '0000' && expanded[1] === '0000' && expanded[2] === '0000' &&
-      expanded[3] === '0000' && expanded[4] === '0000' &&
-      expanded[5] === 'ffff') {
+  if (expanded.slice(0, 5).every((part) => part === '0000') && expanded[5] === 'ffff') {
     const a = parseInt(expanded[6].slice(0, 2), 16);
     const b = parseInt(expanded[6].slice(2, 4), 16);
     const c = parseInt(expanded[7].slice(0, 2), 16);
@@ -124,247 +131,325 @@ export function isUnsafeIp(address: string): boolean {
   return true;
 }
 
-async function resolvePublicAddresses(hostname: string): Promise<string[]> {
+async function resolveSystemAddresses(hostname: string): Promise<string[]> {
   const resolved = await lookup(hostname, { all: true, verbatim: true });
   return [...new Set(resolved.map((entry) => entry.address))];
 }
 
-function filterPublicAddresses(addresses: string[]): string[] {
-  const publicAddresses = [...new Set(addresses)].filter((address) => !isUnsafeIp(address));
-  if (publicAddresses.length === 0) {
-    throw new Error('Website resolved only to unsafe or unavailable addresses');
-  }
-  return publicAddresses;
+type Deadline = {
+  race: <T>(work: Promise<T>) => Promise<T>;
+  expired: () => boolean;
+  clear: () => void;
+};
+
+function createDeadline(ms: number): Deadline {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let didExpire = false;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      didExpire = true;
+      reject(new OutboundError('WEBSITE_TIMEOUT', 'The website did not respond in time'));
+    }, ms);
+  });
+  // The deadline may fire while no race is pending; never leave it unhandled.
+  timeout.catch(() => undefined);
+  return {
+    race: (work) => Promise.race([work, timeout]),
+    expired: () => didExpire,
+    clear: () => clearTimeout(timer),
+  };
 }
 
-function decodeChunked(body: Uint8Array): Uint8Array {
-  const chunks: Uint8Array[] = [];
-  let offset = 0;
-  while (offset < body.length) {
-    let lineEnd = -1;
-    for (let index = offset; index + 1 < body.length; index += 1) {
-      if (body[index] === 13 && body[index + 1] === 10) {
-        lineEnd = index;
-        break;
-      }
-    }
-    if (lineEnd < 0) break;
-    const sizeText = new TextDecoder().decode(body.slice(offset, lineEnd));
-    const size = Number.parseInt(sizeText.split(';')[0], 16);
-    if (!Number.isFinite(size) || size < 0) break;
-    if (size === 0) break;
-    const dataStart = lineEnd + 2;
-    const dataEnd = dataStart + size;
-    if (dataEnd > body.length) break;
-    chunks.push(body.slice(dataStart, dataEnd));
-    offset = dataEnd + 2;
+// Deno closes a connection's resource itself once its readable side reaches EOF,
+// so a later explicit close() throws "BadResource: Bad resource ID". Closing is
+// cleanup only: it must never replace the outcome of the request.
+function closeQuietly(socket: OutboundSocket, options: FetchVerifiedTextOptions): void {
+  try {
+    socket.close();
+    options.onDiagnostic?.('socket_closed', { already_released: false });
+  } catch (error) {
+    options.onDiagnostic?.('socket_closed', {
+      already_released: true,
+      error_name: error instanceof Error ? error.name : 'UnknownError',
+    });
   }
-  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-  const output = new Uint8Array(total);
-  let destination = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, destination);
-    destination += chunk.length;
-  }
-  return output;
 }
 
-async function readSocket(
-  socket: { readable: ReadableStream<Uint8Array> },
+function parseTargetUrl(raw: string | URL): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new OutboundError('INVALID_WEBSITE_URL', 'The website URL is invalid');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new OutboundError('INVALID_WEBSITE_URL', 'Only HTTP and HTTPS URLs are allowed');
+  }
+  if (url.username || url.password) {
+    throw new OutboundError('INVALID_WEBSITE_URL', 'URLs with credentials are not allowed');
+  }
+  const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new OutboundError('INVALID_WEBSITE_URL', 'The website port is invalid');
+  }
+  return url;
+}
+
+function bareHostname(url: URL): string {
+  return url.hostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '').replace(/\.$/, '');
+}
+
+function stripWww(hostname: string): string {
+  return hostname.startsWith('www.') ? hostname.slice(4) : hostname;
+}
+
+// A redirect may switch scheme or add/remove "www.", but never leave the site:
+// following an open redirect to another host would let a third party prove ownership.
+function assertSameSite(origin: URL, next: URL): void {
+  if (stripWww(bareHostname(origin)) !== stripWww(bareHostname(next))) {
+    throw new OutboundError(
+      'UNSAFE_DESTINATION',
+      'The website redirected to a different domain',
+    );
+  }
+}
+
+async function resolveSafeAddresses(
+  hostname: string,
   options: FetchVerifiedTextOptions,
+  deadline: Deadline,
+): Promise<string[]> {
+  options.onDiagnostic?.('dns_resolution_started', { hostname });
+  const resolve = options.transport?.resolveAddresses ?? resolveSystemAddresses;
+  let resolved: string[];
+  try {
+    resolved = await deadline.race(resolve(hostname));
+  } catch (error) {
+    if (error instanceof OutboundError) throw error;
+    throw new OutboundError('DNS_RESOLUTION_FAILED', 'The website hostname could not be resolved');
+  }
+  const safe = [...new Set(resolved)].filter((address) => !isUnsafeIp(address));
+  options.onDiagnostic?.('dns_resolution_completed', {
+    hostname,
+    resolved_count: resolved.length,
+    public_address_count: safe.length,
+  });
+  if (resolved.length === 0) {
+    throw new OutboundError('DNS_RESOLUTION_FAILED', 'The website hostname could not be resolved');
+  }
+  if (safe.length === 0) {
+    throw new OutboundError('UNSAFE_DESTINATION', 'The website resolved only to non-public addresses');
+  }
+  return safe;
+}
+
+async function connectPinned(
+  url: URL,
+  addresses: string[],
+  options: FetchVerifiedTextOptions,
+  deadline: Deadline,
+): Promise<OutboundSocket> {
+  const runtime = options.transport?.runtime ?? getSocketRuntime();
+  const hostname = bareHostname(url);
+  const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
+  let tlsFailure: unknown;
+  for (const [index, address] of addresses.entries()) {
+    const attempt = openConnection(runtime, address, hostname, port, url.protocol === 'https:', options);
+    // If the deadline wins, release a connection that completes afterwards.
+    attempt.then((late) => { if (deadline.expired()) closeQuietly(late, options); }, () => undefined);
+    try {
+      const socket = await deadline.race(attempt);
+      options.onDiagnostic?.('connection_established', { attempt: index + 1, tls: url.protocol === 'https:' });
+      return socket;
+    } catch (error) {
+      if (error instanceof OutboundError) throw error;
+      if (error instanceof TlsHandshakeError) tlsFailure = error;
+      options.onDiagnostic?.('connection_attempt_failed', { attempt: index + 1, ...errorDetails(error) });
+    }
+  }
+  throw new OutboundError(
+    'WEBSITE_UNREACHABLE',
+    tlsFailure
+      ? 'A secure (TLS) connection to the website could not be established'
+      : 'Could not connect to the website',
+  );
+}
+
+class TlsHandshakeError extends Error {
+  constructor(readonly cause: unknown) {
+    super('TLS handshake failed');
+    this.name = 'TlsHandshakeError';
+  }
+}
+
+export function errorDetails(error: unknown): Record<string, string> {
+  const inner = error instanceof TlsHandshakeError ? error.cause : error;
+  if (!(inner instanceof Error)) return { error_name: 'UnknownError' };
+  // Runtime network/TLS messages carry no secrets; cap their length for the logs.
+  return { error_name: inner.name, error_message: inner.message.slice(0, 200) };
+}
+
+async function openConnection(
+  runtime: OutboundSocketRuntime,
+  address: string,
+  hostname: string,
+  port: number,
+  secure: boolean,
+  options: FetchVerifiedTextOptions,
+): Promise<OutboundSocket> {
+  const tcp = await runtime.connect({ hostname: address, port });
+  if (!secure) return tcp;
+  let tls: OutboundSocket | undefined;
+  try {
+    tls = await runtime.startTls(tcp, { hostname });
+    // Complete the handshake now, so certificate errors are reported as TLS failures
+    // instead of surfacing later as an unreadable response.
+    await tls.handshake?.();
+    return tls;
+  } catch (error) {
+    closeQuietly(tls ?? tcp, options);
+    throw new TlsHandshakeError(error);
+  }
+}
+
+async function readAll(
+  socket: OutboundSocket,
+  options: FetchVerifiedTextOptions,
+  deadline: Deadline,
 ): Promise<Uint8Array> {
   const reader = socket.readable.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timeout = setTimeout(
-      () => reject(new Error('Outbound website request timed out')),
-      REQUEST_TIMEOUT_MS,
-    );
-  });
-
+  let failure: unknown;
+  let endedBy = 'eof';
   try {
     while (true) {
-      const { done, value } = await Promise.race([reader.read(), deadline]);
+      const { done, value } = await deadline.race(reader.read());
       if (done) break;
-      if (!value) continue;
       total += value.length;
       if (total > MAX_RESPONSE_BYTES) {
-        throw new Error('Outbound website response exceeded the size limit');
+        throw new OutboundError('RESPONSE_TOO_LARGE', 'The website response exceeded the size limit');
       }
       chunks.push(value);
+      // Stop at the end of the message rather than waiting for the peer to close.
+      if (messageFraming(concatChunks(chunks)) === 'complete') {
+        endedBy = 'framing';
+        break;
+      }
+    }
+  } catch (error) {
+    if (error instanceof OutboundError) {
+      failure = error;
+    } else if (total > 0 && messageFraming(concatChunks(chunks)) === 'close-delimited') {
+      // A close-delimited body ends when the peer closes. Servers that close without a
+      // TLS close_notify make the runtime raise an error here; the body is still whole.
+      endedBy = 'peer_close_error';
+      options.onDiagnostic?.('response_read_ended_by_error', { bytes: total, ...errorDetails(error) });
+    } else {
+      options.onDiagnostic?.('response_read_failed', { bytes: total, ...errorDetails(error) });
+      failure = new OutboundError('RESPONSE_READ_FAILED', 'The website response could not be read');
     }
   } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
-    reader.releaseLock();
+    await reader.cancel().catch(() => undefined);
+    try {
+      reader.releaseLock();
+    } catch {
+      // The stream is already released or errored; nothing left to clean up.
+    }
   }
-  const result = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-  emitDiagnostic(options, 'response_body_read', { bytes: total });
-  return result;
+  if (failure) throw failure;
+  options.onDiagnostic?.('response_body_read', { bytes: total, ended_by: endedBy });
+  return concatChunks(chunks);
 }
 
 function getSocketRuntime(): OutboundSocketRuntime {
   const runtime = globalThis as unknown as { Deno?: OutboundSocketRuntime };
   if (!runtime.Deno) {
-    throw new Error('Pinned outbound connections are not supported by this runtime');
+    throw new OutboundError('WEBSITE_UNREACHABLE', 'Pinned outbound connections are not supported');
   }
   return runtime.Deno;
 }
 
-async function socketFetch(
-  rawUrl: string,
+async function fetchOnce(
+  url: URL,
   options: FetchVerifiedTextOptions,
-  redirectCount = 0,
-): Promise<{
-  status: number;
-  headers: Map<string, string>;
-  body: Uint8Array;
-}> {
-  if (redirectCount > MAX_REDIRECTS) {
-    throw new Error('Too many redirects');
-  }
-
-  const url = new URL(rawUrl);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('Only HTTP and HTTPS redirects are allowed');
-  }
-  if (url.username || url.password || url.hostname.includes(':')) {
-    if (!isIPv6(url.hostname)) throw new Error('Invalid website URL');
-  }
-
-  const hostname = url.hostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
-  if (hostname.includes('/') || hostname.includes('@')) {
-    throw new Error('Invalid website URL');
-  }
-  emitDiagnostic(options, 'dns_resolution_started', { hostname });
-  const resolveAddresses = options.transport?.resolveAddresses ?? resolvePublicAddresses;
-  const resolvedAddresses = await resolveAddresses(hostname);
-  const addresses = filterPublicAddresses(resolvedAddresses);
-  emitDiagnostic(options, 'dns_resolution_completed', {
-    hostname,
-    resolved_count: resolvedAddresses.length,
-    public_address_count: addresses.length,
-  });
-  const port = url.port
-    ? Number(url.port)
-    : url.protocol === 'https:' ? 443 : 80;
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('Invalid website port');
-  }
-
-  const runtime = options.transport?.runtime ?? getSocketRuntime();
-
-  let socket:
-    | Awaited<ReturnType<OutboundSocketRuntime['connect']>>
-    | Awaited<ReturnType<OutboundSocketRuntime['connectTls']>>
-    | undefined;
-  let connectedAddress: string | undefined;
-  let lastError: unknown;
-  for (const [index, address] of addresses.entries()) {
-    try {
-      socket = url.protocol === 'https:'
-        ? await runtime.connectTls({
-            hostname: address,
-            port,
-            serverName: hostname,
-          })
-        : await runtime.connect({ hostname: address, port });
-      connectedAddress = address;
-      emitDiagnostic(options, 'connection_established', { attempt: index + 1 });
-      break;
-    } catch (error) {
-      lastError = error;
-      emitDiagnostic(options, 'connection_attempt_failed', {
-        attempt: index + 1,
-        error_name: error instanceof Error ? error.name : 'UnknownError',
-      });
-    }
-  }
-  if (!socket || !connectedAddress) {
-    throw new Error(lastError instanceof Error ? lastError.message : 'Could not connect to website');
-  }
-
+  deadline: Deadline,
+) {
+  const addresses = await resolveSafeAddresses(bareHostname(url), options, deadline);
+  const socket = await connectPinned(url, addresses, options, deadline);
   try {
-    const requestTarget = `${url.pathname || '/'}${url.search}`;
+    // URL.host omits the scheme's default port, as the Host header requires.
     const request = [
-      `GET ${requestTarget} HTTP/1.1`,
-      `Host: ${hostname}${port === 80 || port === 443 ? '' : `:${port}`}`,
+      `GET ${url.pathname || '/'}${url.search} HTTP/1.1`,
+      `Host: ${url.host}`,
       'User-Agent: Asimply-Site-Verification/1.0',
-      'Accept: text/html,text/plain,*/*',
+      'Accept: text/html,text/plain;q=0.9,*/*;q=0.1',
+      'Accept-Encoding: identity',
       'Connection: close',
       '',
       '',
     ].join('\r\n');
     const writer = socket.writable.getWriter();
     try {
-      await writer.write(new TextEncoder().encode(request));
+      await deadline.race(writer.write(new TextEncoder().encode(request)));
+    } catch (error) {
+      if (error instanceof OutboundError) throw error;
+      options.onDiagnostic?.('request_write_failed', errorDetails(error));
+      throw new OutboundError('WEBSITE_UNREACHABLE', 'Could not send the request to the website');
     } finally {
       writer.releaseLock();
     }
-    emitDiagnostic(options, 'request_sent', { protocol: url.protocol });
-    const responseBytes = await readSocket(socket, options);
-    let separator = -1;
-    for (let index = 0; index + 3 < responseBytes.length; index += 1) {
-      if (
-        responseBytes[index] === 13 &&
-        responseBytes[index + 1] === 10 &&
-        responseBytes[index + 2] === 13 &&
-        responseBytes[index + 3] === 10
-      ) {
-        separator = index;
-        break;
+    options.onDiagnostic?.('request_sent', { protocol: url.protocol });
+    const bytes = await readAll(socket, options, deadline);
+    try {
+      return parseHttpResponse(bytes);
+    } catch (error) {
+      if (error instanceof InvalidHttpResponseError) {
+        throw new OutboundError('INVALID_HTTP_RESPONSE', 'The website returned an invalid HTTP response');
       }
+      throw error;
     }
-    if (separator < 0) throw new Error('Invalid HTTP response');
-    const headerText = new TextDecoder('ascii', { fatal: false })
-      .decode(responseBytes.slice(0, separator));
-    const headerLines = headerText.split('\r\n');
-    const statusMatch = /^HTTP\/1\.[01]\s+(\d{3})/.exec(headerLines[0] ?? '');
-    if (!statusMatch) throw new Error('Invalid HTTP status');
-    const status = Number(statusMatch[1]);
-    emitDiagnostic(options, 'http_response_received', { status });
-    const headers = new Map<string, string>();
-    for (const line of headerLines.slice(1)) {
-      const colon = line.indexOf(':');
-      if (colon > 0) {
-        headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
-      }
-    }
-    let body = responseBytes.slice(separator + 4);
-    if (headers.get('transfer-encoding')?.toLowerCase().includes('chunked')) {
-      body = new Uint8Array(decodeChunked(body));
-    }
-
-    if (status >= 300 && status < 400) {
-      const location = headers.get('location');
-      if (!location) throw new Error('Redirect response has no Location header');
-      const redirectUrl = new URL(location, url).toString();
-      emitDiagnostic(options, 'redirect_received', {
-        status,
-        redirect_count: redirectCount + 1,
-      });
-      return socketFetch(redirectUrl, options, redirectCount + 1);
-    }
-    if (status < 200 || status >= 300) {
-      throw new Error(`Website returned HTTP ${status}`);
-    }
-    return { status, headers, body };
   } finally {
-    socket.close();
-    emitDiagnostic(options, 'socket_closed', { redirect_count: redirectCount });
+    closeQuietly(socket, options);
   }
 }
 
 export async function fetchVerifiedText(
   rawUrl: string,
   options: FetchVerifiedTextOptions = {},
-): Promise<string> {
-  const response = await socketFetch(rawUrl, options);
-  return new TextDecoder().decode(response.body);
+): Promise<VerifiedTextResponse> {
+  const origin = parseTargetUrl(rawUrl);
+  const deadline = createDeadline(options.timeoutMs ?? TOTAL_TIMEOUT_MS);
+  try {
+    let url = origin;
+    for (let redirects = 0; ; redirects += 1) {
+      const response = await fetchOnce(url, options, deadline);
+      options.onDiagnostic?.('http_response_received', { status: response.status });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location) {
+          throw new OutboundError('INVALID_HTTP_RESPONSE', 'Redirect response has no Location header');
+        }
+        if (redirects >= MAX_REDIRECTS) {
+          throw new OutboundError('TOO_MANY_REDIRECTS', 'The website redirected too many times');
+        }
+        const next = parseTargetUrl(new URL(location, url));
+        assertSameSite(origin, next);
+        options.onDiagnostic?.('redirect_received', { status: response.status, redirect_count: redirects + 1 });
+        url = next;
+        continue;
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new OutboundError('HTTP_ERROR_STATUS', `The website returned HTTP ${response.status}`, response.status);
+      }
+      return {
+        status: response.status,
+        finalUrl: url.toString(),
+        contentType: response.headers.get('content-type') ?? '',
+        text: new TextDecoder().decode(response.body),
+      };
+    }
+  } finally {
+    deadline.clear();
+  }
 }

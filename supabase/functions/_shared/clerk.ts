@@ -4,6 +4,14 @@ export interface ClerkIdentity {
   subject: string;
 }
 
+/** The server is missing Clerk settings: a server fault, not a client authentication failure. */
+export class ClerkConfigurationError extends Error {
+  constructor() {
+    super('Clerk verification is not configured');
+    this.name = 'ClerkConfigurationError';
+  }
+}
+
 export async function verifyClerkRequest(request: Request): Promise<ClerkIdentity> {
   const authorization = request.headers.get('authorization');
   if (!authorization?.startsWith('Bearer ')) {
@@ -13,7 +21,7 @@ export async function verifyClerkRequest(request: Request): Promise<ClerkIdentit
   const issuer = Deno.env.get('CLERK_JWT_ISSUER');
   const jwksUrl = Deno.env.get('CLERK_JWKS_URL');
   if (!issuer || !jwksUrl) {
-    throw new Error('Clerk verification is not configured');
+    throw new ClerkConfigurationError();
   }
 
   const token = authorization.slice('Bearer '.length).trim();

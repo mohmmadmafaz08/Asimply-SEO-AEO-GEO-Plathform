@@ -19,8 +19,11 @@ export async function getFunctionErrorMessage(error: unknown): Promise<string> {
     const body: unknown = await response.clone().json();
     if (typeof body === 'object' && body !== null && 'error' in body) {
       const functionError = body.error;
+      const requestId = 'requestId' in body && typeof body.requestId === 'string'
+        ? ` (Request ID: ${body.requestId})`
+        : '';
       if (typeof functionError === 'string') {
-        return `HTTP ${response.status}: ${functionError}`;
+        return `HTTP ${response.status}: ${functionError}${requestId}`;
       }
       if (
         typeof functionError === 'object' &&
@@ -28,7 +31,7 @@ export async function getFunctionErrorMessage(error: unknown): Promise<string> {
         'message' in functionError &&
         typeof functionError.message === 'string'
       ) {
-        return `HTTP ${response.status}: ${functionError.message}`;
+        return `HTTP ${response.status}: ${functionError.message}${requestId}`;
       }
     }
   } catch {

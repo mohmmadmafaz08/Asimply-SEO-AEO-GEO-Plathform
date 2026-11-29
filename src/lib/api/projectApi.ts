@@ -320,7 +320,12 @@ export async function verifyProjectOwnership(
     if (error) {
       return apiErr('VERIFICATION_CHECK_FAILED', await getFunctionErrorMessage(error));
     }
-    if (!data || data.status !== 'verified') {
+    const verified = z.object({
+      verified: z.literal(true),
+      status: z.literal('verified'),
+      projectId: z.literal(projectId),
+    }).safeParse(data);
+    if (!verified.success) {
       return apiErr(
         'VERIFICATION_NOT_FOUND',
         typeof data?.error === 'string' ? data.error : 'Website ownership could not be verified.',

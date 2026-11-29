@@ -101,6 +101,7 @@ export function OnboardingWizard() {
   const [analysisResult, setAnalysisResult] = useState<HomepageAnalysis | null>(null);
   const [analysisStage, setAnalysisStage] = useState<'saving' | 'scraping' | null>(null);
   const contextSaveInProgress = useRef(false);
+  const verifyInProgress = useRef(false);
   const challengeCreationAttempted = useRef(new Set<string>());
 
   useEffect(() => {
@@ -257,10 +258,12 @@ export function OnboardingWizard() {
   };
 
   const handleVerify = async () => {
-    if (!targetProject) return;
+    if (!targetProject || verifyInProgress.current) return;
+    verifyInProgress.current = true;
     setVerifying(true);
     setVerifyError(null);
     const res = await authApi.verifyProjectOwnership(targetProject.id, method);
+    verifyInProgress.current = false;
     setVerifying(false);
     if (!res.ok || !res.data) {
       setVerifyError(res.error?.message ?? 'Verification failed');

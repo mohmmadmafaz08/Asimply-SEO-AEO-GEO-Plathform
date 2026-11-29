@@ -11,6 +11,33 @@ const corsHeaders = {
   vary: 'Origin, Access-Control-Request-Headers',
 };
 
+// A pending challenge is reused only if it stays valid long enough to publish the token.
+const REUSE_MIN_REMAINING_MS = 60 * 60 * 1000;
+
+type ChallengeRecord = {
+  id: string;
+  project_id: string;
+  method: string;
+  token: string;
+  status: string;
+  attempts: number;
+  expires_at: string;
+  created_at: string;
+};
+
+function toChallengeResponse(challenge: ChallengeRecord) {
+  return {
+    id: challenge.id,
+    projectId: challenge.project_id,
+    method: challenge.method,
+    token: challenge.token,
+    status: challenge.status,
+    attempts: challenge.attempts,
+    expiresAt: challenge.expires_at,
+    createdAt: challenge.created_at,
+  };
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -71,6 +98,53 @@ Deno.serve(async (request) => {
     }
     normalizeWebsiteDomain(project.domain);
 
+    // Reuse the current challenge so reloading the page does not invalidate a token the
+    // user has already published. Owner/admin is checked here because this path returns
+    // a token without going through create_verification_challenge.
+    const { data: membership, error: membershipError } = await supabase
+      .from('organization_members')
+      .select('role')
+      .eq('organization_id', project.organization_id)
+      .eq('user_id', identity.subject)
+      .maybeSingle();
+    if (membershipError) {
+      return Response.json({ error: 'Could not validate project membership' }, {
+        status: 503,
+        headers: corsHeaders,
+      });
+    }
+    if (!membership) {
+      return Response.json({ error: 'Project not found or access denied' }, {
+        status: 404,
+        headers: corsHeaders,
+      });
+    }
+    if (membership.role !== 'owner' && membership.role !== 'admin') {
+      return Response.json({ error: 'Only organization owners and admins can initiate verification' }, {
+        status: 403,
+        headers: corsHeaders,
+      });
+    }
+
+    const reuseUntil = new Date(Date.now() + REUSE_MIN_REMAINING_MS).toISOString();
+    const { data: current, error: currentError } = await supabase
+      .from('site_verifications')
+      .select('id,project_id,method,token,status,attempts,expires_at,created_at')
+      .eq('project_id', project.id)
+      .eq('status', 'pending')
+      .eq('method', payload.data.method)
+      .gt('expires_at', reuseUntil)
+      .maybeSingle();
+    if (currentError) {
+      return Response.json({ error: 'Could not load the verification challenge' }, {
+        status: 503,
+        headers: corsHeaders,
+      });
+    }
+    if (current) {
+      return Response.json({ challenge: toChallengeResponse(current) }, { headers: corsHeaders });
+    }
+
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     const token = `asimply-verification-${Array.from(bytes, (byte) =>
       byte.toString(16).padStart(2, '0')
@@ -99,18 +173,7 @@ Deno.serve(async (request) => {
       });
     }
 
-    return Response.json({
-      challenge: {
-        id: challenge.id,
-        projectId: challenge.project_id,
-        method: challenge.method,
-        token: challenge.token,
-        status: challenge.status,
-        attempts: challenge.attempts,
-        expiresAt: challenge.expires_at,
-        createdAt: challenge.created_at,
-      },
-    }, { headers: corsHeaders });
+    return Response.json({ challenge: toChallengeResponse(challenge) }, { headers: corsHeaders });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Verification request failed';
     const status = message.includes('Clerk') ? 401 : 400;

@@ -48,6 +48,25 @@ test('shows a structured Edge Function error response', async () => {
   );
 });
 
+test('appends the request ID so a failure can be traced in the function logs', async () => {
+  const error = Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+    context: new Response(
+      JSON.stringify({
+        success: false,
+        code: 'META_TAG_NOT_FOUND',
+        error: 'The verification meta tag was not found.',
+        requestId: 'req-123',
+      }),
+      { status: 422 },
+    ),
+  });
+
+  assert.equal(
+    await getFunctionErrorMessage(error),
+    'HTTP 422: The verification meta tag was not found. (Request ID: req-123)',
+  );
+});
+
 test('retains the HTTP status when the error body is not JSON', async () => {
   const error = Object.assign(new Error('Edge Function returned a non-2xx status code'), {
     context: new Response('upstream failure', { status: 502 }),
