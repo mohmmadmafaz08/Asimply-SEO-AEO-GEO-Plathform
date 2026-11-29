@@ -1,0 +1,1 @@
+grant insert, update on table public.business_contexts to authenticated;

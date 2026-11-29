@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+build/
+dist/
+.output/
+coverage/
+.vite/
+.tanstack/
+
+# Environment variables
+.env*
+!.env.example
+
+# Supabase
+supabase/.temp/
+supabase/.branches/
+
+# Deployment
+.netlify/
+.vercel/
+.wrangler/
+
+# Logs
+*.log
+npm-debug.log*
+bun-debug.log*
+
+# Credentials
+*.pem
+*.key
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+
+# TypeScript
+*.tsbuildinfo
