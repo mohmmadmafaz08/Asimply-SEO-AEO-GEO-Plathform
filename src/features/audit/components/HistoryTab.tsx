@@ -45,7 +45,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-[8px] border border-[var(--border)]">
+      <div className="relative overflow-x-auto rounded-[8px] border border-[var(--border)]">
         <table className="w-full min-w-[860px] text-left text-[13px]">
           <caption className="sr-only">Analysis runs, newest first</caption>
           <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-muted)]">

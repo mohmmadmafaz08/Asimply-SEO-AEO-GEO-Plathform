@@ -13,7 +13,8 @@ export type WorkspaceContextValue = {
   role: OrganizationRole;
 };
 
-const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+/** Exported so tests can render workspace pages without a signed-in session. */
+export const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 /** The project, organization and role for the current /app/p/:projectId route. */
 export function useWorkspace(): WorkspaceContextValue {

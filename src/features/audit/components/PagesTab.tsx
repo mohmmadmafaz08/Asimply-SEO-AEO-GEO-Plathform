@@ -55,7 +55,8 @@ export function PagesTab({ pages, findings, pageHref }: Props) {
       {shown.length === 0 && filtered ? (
         <NoFilterResults what="pages" onReset={() => setFilters(EMPTY_PAGE_FILTERS)} />
       ) : (
-        <div className="overflow-x-auto rounded-[8px] border border-[var(--border)]">
+        <>
+        <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] lg:block">
           <table className="w-full min-w-[760px] text-left text-[13px]">
             <caption className="sr-only">Analysed pages</caption>
             <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-muted)]">
@@ -91,6 +92,27 @@ export function PagesTab({ pages, findings, pageHref }: Props) {
             </tbody>
           </table>
         </div>
+        <ul className="space-y-2 lg:hidden" aria-label="Analysed pages">
+          {shown.map((page) => (
+            <li key={page.id}>
+              <Link to={pageHref(page.id)} className="block space-y-2 rounded-[8px] border border-[var(--border)] p-3 hover:bg-[var(--surface-subtle)]">
+                <div className="min-w-0">
+                  <div className="break-all font-mono text-[12px] text-[var(--text-primary)]">{page.url}</div>
+                  <div className="text-[12px] text-[var(--text-muted)]">{page.title ?? 'No title found'}</div>
+                </div>
+                <dl className="grid grid-cols-3 gap-2 text-[12px]">
+                  <div><dt className="text-[var(--text-muted)]">HTTP</dt><dd className="tabular-nums text-[var(--text-primary)]">{status(page)}</dd></div>
+                  <div><dt className="text-[var(--text-muted)]">Words</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.wordCount}</dd></div>
+                  <div><dt className="text-[var(--text-muted)]">Findings</dt><dd className="tabular-nums text-[var(--text-primary)]">{counts.get(page.id) ?? 0}</dd></div>
+                  <div><dt className="text-[var(--text-muted)]">Internal links</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.internalLinkCount}</dd></div>
+                  <div><dt className="text-[var(--text-muted)]">External links</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.externalLinkCount}</dd></div>
+                  <div><dt className="text-[var(--text-muted)]">Fetched</dt><dd className="text-[var(--text-primary)]">{formatDateTime(page.fetchedAt)}</dd></div>
+                </dl>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        </>
       )}
     </div>
   );

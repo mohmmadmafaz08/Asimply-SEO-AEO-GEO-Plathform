@@ -92,7 +92,7 @@ export function IssuesTab({ findings, filters, pageNumber, onFiltersChange, onPa
         <NoFilterResults onReset={() => onFiltersChange(EMPTY_FILTERS)} />
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-[8px] border border-[var(--border)] md:block">
+          <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] xl:block">
             <table className="w-full text-left text-[13px]">
               <caption className="sr-only">Findings</caption>
               <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-muted)]">
@@ -123,7 +123,7 @@ export function IssuesTab({ findings, filters, pageNumber, onFiltersChange, onPa
               </tbody>
             </table>
           </div>
-          <ul className="space-y-2 md:hidden" aria-label="Findings">
+          <ul className="space-y-2 xl:hidden" aria-label="Findings">
             {slice.items.map((finding) => (
               <li key={finding.id}>
                 <Link to={findingHref(finding.id)} className="block space-y-1.5 rounded-[8px] border border-[var(--border)] p-3 hover:bg-[var(--surface-subtle)]">
