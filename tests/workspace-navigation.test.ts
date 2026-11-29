@@ -189,9 +189,9 @@ test('builds and parses project-scoped workspace paths', () => {
   assert.equal(projectPath('p1'), '/app/p/p1/overview');
   assert.equal(projectPath('p1', 'settings', 'billing'), '/app/p/p1/settings/billing');
   assert.equal(projectPath('p1', 'seo', 'billing'), '/app/p/p1/seo');
-  assert.deepEqual(parseWorkspacePath('/app/p/p1/settings/team'), { projectId: 'p1', section: 'settings', settingsTab: 'team' });
-  assert.deepEqual(parseWorkspacePath('/app/p/p1/unknown'), { projectId: 'p1', section: null, settingsTab: null });
-  assert.deepEqual(parseWorkspacePath('/login'), { projectId: null, section: null, settingsTab: null });
+  assert.deepEqual(parseWorkspacePath('/app/p/p1/settings/team'), { projectId: 'p1', section: 'settings', settingsTab: 'team', subPath: 'team' });
+  assert.deepEqual(parseWorkspacePath('/app/p/p1/unknown'), { projectId: 'p1', section: null, settingsTab: null, subPath: null });
+  assert.deepEqual(parseWorkspacePath('/login'), { projectId: null, section: null, settingsTab: null, subPath: null });
 });
 
 test('has the eleven approved sidebar sections in order', () => {

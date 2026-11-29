@@ -62,12 +62,14 @@ export function parseWorkspacePath(pathname: string): {
   projectId: string | null;
   section: WorkspaceSectionId | null;
   settingsTab: SettingsTabId | null;
+  /** The segment after the section (a settings or audit tab), unvalidated. */
+  subPath: string | null;
 } {
   const match = /^\/app\/p\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?/.exec(pathname);
-  if (!match) return { projectId: null, section: null, settingsTab: null };
+  if (!match) return { projectId: null, section: null, settingsTab: null, subPath: null };
   const section = isWorkspaceSection(match[2]) ? match[2] : null;
   const settingsTab = section === 'settings' && isSettingsTab(match[3]) ? match[3] : null;
-  return { projectId: decodeURIComponent(match[1]), section, settingsTab };
+  return { projectId: decodeURIComponent(match[1]), section, settingsTab, subPath: match[3] ?? null };
 }
 
 /** Paths from before project-scoped URLs, mapped to their new section and settings tab. */

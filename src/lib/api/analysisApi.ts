@@ -8,8 +8,10 @@ import { uuidSchema } from './workspaceDataSchema';
 export const runStatusSchema = z.enum(['queued', 'running', 'succeeded', 'failed']);
 export const runStageSchema = z.enum(['queued', 'fetching', 'analysing', 'saving', 'completed', 'failed']);
 
-const runRowSchema = z.object({
+export const runRowSchema = z.object({
   id: uuidSchema,
+  scope: z.enum(['homepage', 'site']),
+  page_limit: z.number().int().positive(),
   status: runStatusSchema,
   stage: runStageSchema,
   pages_done: z.number().int().nonnegative(),
@@ -23,6 +25,8 @@ const runRowSchema = z.object({
 
 export type AnalysisRun = {
   id: string;
+  scope: 'homepage' | 'site';
+  pageLimit: number;
   status: z.infer<typeof runStatusSchema>;
   stage: z.infer<typeof runStageSchema>;
   pagesDone: number;
@@ -43,12 +47,14 @@ export type AnalysisRunsSummary = {
   latestFailed: AnalysisRun | null;
 };
 
-const RUN_COLUMNS =
-  'id,status,stage,pages_done,findings_count,error_code,error_message,created_at,started_at,finished_at';
+export const RUN_COLUMNS =
+  'id,scope,page_limit,status,stage,pages_done,findings_count,error_code,error_message,created_at,started_at,finished_at';
 
-function mapRun(row: z.infer<typeof runRowSchema>): AnalysisRun {
+export function mapRun(row: z.infer<typeof runRowSchema>): AnalysisRun {
   return {
     id: row.id,
+    scope: row.scope,
+    pageLimit: row.page_limit,
     status: row.status,
     stage: row.stage,
     pagesDone: row.pages_done,

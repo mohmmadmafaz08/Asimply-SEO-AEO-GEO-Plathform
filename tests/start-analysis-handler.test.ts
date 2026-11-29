@@ -117,7 +117,7 @@ test('maps server-side limits and database checks to stable errors', async () =>
 
 function run(overrides: Partial<AnalysisRun>): AnalysisRun {
   return {
-    id: 'r', status: 'succeeded', stage: 'completed', pagesDone: 1, findingsCount: 2, errorCode: null,
+    id: 'r', scope: 'homepage', pageLimit: 1, status: 'succeeded', stage: 'completed', pagesDone: 1, findingsCount: 2, errorCode: null,
     errorMessage: null, createdAt: '2026-11-29T10:00:00Z', startedAt: null, finishedAt: null, ...overrides,
   };
 }
