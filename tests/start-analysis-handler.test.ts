@@ -138,10 +138,19 @@ test('shows a failure only when it is the newest finished run', () => {
   assert.equal(summarizeRuns([run({ id: 'g' }), run({ id: 'f', status: 'failed', stage: 'failed' })]).latestFailed, null);
 });
 
-test('stage items reflect only the persisted stage', () => {
-  assert.deepEqual(stageItems('analysing').map((item) => item.state), ['done', 'done', 'current', 'pending', 'pending']);
-  assert.deepEqual(stageItems('completed').map((item) => item.state), ['done', 'done', 'done', 'done', 'done']);
-  assert.deepEqual(stageItems('analysing').map((item) => item.label), [
+test('stage items reflect only the persisted stage of an active run', () => {
+  const states = (stage: AnalysisRun['stage']) =>
+    stageItems({ status: stage === 'queued' ? 'queued' : 'running', stage }).map((item) => item.state);
+  assert.deepEqual(states('queued'), ['current', 'pending', 'pending', 'pending', 'pending']);
+  assert.deepEqual(states('fetching'), ['done', 'current', 'pending', 'pending', 'pending']);
+  assert.deepEqual(states('analysing'), ['done', 'done', 'current', 'pending', 'pending']);
+  assert.deepEqual(states('saving'), ['done', 'done', 'done', 'current', 'pending']);
+  assert.deepEqual(stageItems({ status: 'running', stage: 'analysing' }).map((item) => item.label), [
     'Analysis queued', 'Fetching website', 'Analysing website', 'Saving results', 'Analysis completed',
   ]);
+});
+
+test('a succeeded run shows every stage done, derived from its status alone', () => {
+  assert.deepEqual(stageItems({ status: 'succeeded', stage: 'completed' }).map((item) => item.state),
+    ['done', 'done', 'done', 'done', 'done']);
 });

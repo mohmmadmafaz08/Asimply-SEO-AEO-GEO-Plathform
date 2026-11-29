@@ -85,6 +85,36 @@ test('a project the user cannot access is not shown', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
 });
 
+// Requires the test user's project to have at least one succeeded analysis run.
+async function expectCompletedAnalysis(page: Page) {
+  const progress = page.getByRole('list', { name: 'Analysis progress' });
+  await expect(page.getByText('Analysis completed successfully')).toBeVisible({ timeout: 20_000 });
+  await expect(progress.locator('li[data-state="done"]')).toHaveCount(5);
+  await expect(progress.locator('li[data-state="current"], li[data-state="pending"]')).toHaveCount(0);
+  await expect(page.getByText('Pages analysed')).toBeVisible();
+  await expect(page.getByText('Issues detected')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run again' })).toBeVisible();
+}
+
+test('a completed analysis shows all stages done after refresh, navigation and sign-in again', async ({ page }) => {
+  const projectId = await signIn(page);
+  await expectCompletedAnalysis(page);
+
+  await page.reload();
+  await expectCompletedAnalysis(page);
+
+  await openSection(page, 'Competitors');
+  await expect(page).toHaveURL(`/app/p/${projectId}/competitors`);
+  await openSection(page, 'Overview');
+  await expectCompletedAnalysis(page);
+
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await signIn(page);
+  await expectCompletedAnalysis(page);
+});
+
 test('completed onboarding is not shown again', async ({ page }) => {
   const projectId = await signIn(page);
   await page.goto(`/onboarding?project=${projectId}`);

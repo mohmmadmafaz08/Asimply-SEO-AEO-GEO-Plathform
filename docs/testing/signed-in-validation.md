@@ -26,6 +26,8 @@ Run: `npm run test:e2e`
 - Legacy URLs (`/app/team`, `/app/autopilot`) redirect into the project.
 - An inaccessible project ID shows "Website project not available".
 - `/onboarding?project=<configured id>` redirects to the workspace.
+- A completed analysis shows all five stages done, "Analysis completed successfully", pages analysed, issues
+  detected and "Run again", after refresh, navigation and signing out and in again (needs at least one succeeded run).
 
 ## Manual visual checks (also pending)
 
