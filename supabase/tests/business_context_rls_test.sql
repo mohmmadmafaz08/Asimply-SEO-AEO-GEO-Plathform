@@ -20,16 +20,14 @@ WITH inserted AS (
     name,
     domain,
     normalized_url,
-    verification_method,
-    verification_token
+    verification_method
   )
   VALUES (
     current_setting('test.business_org_one')::uuid,
     'Business Context Website One',
     'context-one.example',
     'https://context-one.example',
-    'dns_txt',
-    'business-context-test-token-one'
+    'dns_txt'
   )
   RETURNING id
 )
@@ -56,16 +54,14 @@ WITH inserted AS (
     name,
     domain,
     normalized_url,
-    verification_method,
-    verification_token
+    verification_method
   )
   VALUES (
     current_setting('test.business_org_two')::uuid,
     'Business Context Website Two',
     'context-two.example',
     'https://context-two.example',
-    'dns_txt',
-    'business-context-test-token-two'
+    'dns_txt'
   )
   RETURNING id
 )
@@ -205,17 +201,13 @@ SELECT throws_ok(
   'new row violates row-level security policy for table "business_contexts"',
   'a member cannot create another organization business context'
 );
-SELECT is(
-  (
-    WITH updated AS (
+SELECT is_empty(
+  $$
       UPDATE public.business_contexts
       SET industry = 'Unauthorized update'
       WHERE project_id = current_setting('test.business_project_two')::uuid
       RETURNING id
-    )
-    SELECT count(*)::integer FROM updated
-  ),
-  0,
+  $$,
   'a member cannot update another organization business context'
 );
 
@@ -242,17 +234,13 @@ SELECT is(
   1,
   'a viewer can read their organization business context'
 );
-SELECT is(
-  (
-    WITH updated AS (
+SELECT is_empty(
+  $$
       UPDATE public.business_contexts
       SET industry = 'Viewer update'
       WHERE project_id = current_setting('test.business_project_one')::uuid
       RETURNING id
-    )
-    SELECT count(*)::integer FROM updated
-  ),
-  0,
+  $$,
   'a viewer cannot update business context'
 );
 SELECT throws_ok(

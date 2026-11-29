@@ -20,16 +20,14 @@ WITH inserted AS (
     name,
     domain,
     normalized_url,
-    verification_method,
-    verification_token
+    verification_method
   )
   VALUES (
     current_setting('test.clerk_organization_one')::uuid,
     'Website One',
     'one.example',
     'https://one.example',
-    'dns_txt',
-    'test-verification-one'
+    'dns_txt'
   )
   RETURNING id
 )
@@ -56,16 +54,14 @@ WITH inserted AS (
     name,
     domain,
     normalized_url,
-    verification_method,
-    verification_token
+    verification_method
   )
   VALUES (
     current_setting('test.clerk_organization_two')::uuid,
     'Website Two',
     'two.example',
     'https://two.example',
-    'dns_txt',
-    'test-verification-two'
+    'dns_txt'
   )
   RETURNING id
 )
@@ -135,17 +131,13 @@ SELECT throws_ok(
   'new row violates row-level security policy for table "organization_members"',
   'a Clerk user cannot claim ownership of another organization'
 );
-SELECT is(
-  (
-    WITH updated AS (
+SELECT is_empty(
+  $$
       UPDATE public.projects
       SET archived = true
       WHERE id = current_setting('test.clerk_project_two')::uuid
       RETURNING id
-    )
-    SELECT count(*)::integer FROM updated
-  ),
-  0,
+  $$,
   'a Clerk user cannot update another organization project'
 );
 

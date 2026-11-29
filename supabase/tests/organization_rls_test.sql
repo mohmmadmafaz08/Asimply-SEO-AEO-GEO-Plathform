@@ -25,16 +25,14 @@ WITH inserted AS (
     name,
     domain,
     normalized_url,
-    verification_method,
-    verification_token
+    verification_method
   )
   VALUES (
     current_setting('test.organization_one')::uuid,
     'Website One',
     'one.example',
     'https://one.example',
-    'dns_txt',
-    'test-verification-one'
+    'dns_txt'
   )
   RETURNING id
 )
@@ -57,16 +55,14 @@ WITH inserted AS (
     name,
     domain,
     normalized_url,
-    verification_method,
-    verification_token
+    verification_method
   )
   VALUES (
     current_setting('test.organization_two')::uuid,
     'Website Two',
     'two.example',
     'https://two.example',
-    'dns_txt',
-    'test-verification-two'
+    'dns_txt'
   )
   RETURNING id
 )
@@ -99,30 +95,22 @@ SELECT is(
   0,
   'a member cannot read another organization project'
 );
-SELECT is(
-  (
-    WITH updated AS (
+SELECT is_empty(
+  $$
       UPDATE public.projects
       SET archived = true
       WHERE id = current_setting('test.project_two')::uuid
       RETURNING id
-    )
-    SELECT count(*)::integer FROM updated
-  ),
-  0,
+  $$,
   'a member cannot update another organization project'
 );
-SELECT is(
-  (
-    WITH updated AS (
+SELECT is_empty(
+  $$
       UPDATE public.organizations
       SET name = 'Changed by another organization'
       WHERE id = current_setting('test.organization_two')::uuid
       RETURNING id
-    )
-    SELECT count(*)::integer FROM updated
-  ),
-  0,
+  $$,
   'a member cannot update another organization'
 );
 

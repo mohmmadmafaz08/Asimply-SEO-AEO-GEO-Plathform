@@ -41,12 +41,15 @@ SELECT set_config(
 );
 SELECT set_config('request.jwt.claim.sub', 'clerk_editor', true);
 
+-- Fixture setup: browser roles cannot add members (RLS), so add the editor as the service role.
+SET LOCAL ROLE service_role;
 INSERT INTO public.organization_members (organization_id, user_id, role)
 VALUES (
   current_setting('test.owner_org')::uuid,
   'clerk_editor',
   'editor'
 );
+SET LOCAL ROLE authenticated;
 
 SELECT throws_ok(
   $$
@@ -55,7 +58,9 @@ SELECT throws_ok(
     WHERE id = current_setting('test.owner_project')::uuid
   $$,
   '42501',
-  'Direct project verification status updates are not allowed',
+  -- Refused by the revoked column privilege before the protect trigger runs; either
+  -- layer denying with 42501 is the required behaviour.
+  NULL,
   'an editor cannot directly mark a project verified'
 );
 
@@ -83,7 +88,7 @@ SELECT set_config(
 
 SELECT is(
   (
-    SELECT count(*)::integer
+    SELECT count(id)::integer
     FROM public.site_verifications
   ),
   0,
@@ -167,7 +172,7 @@ SELECT is(
 
 SELECT is(
   (
-    SELECT count(*)::integer
+    SELECT count(id)::integer
     FROM public.site_verifications
     WHERE project_id = current_setting('test.owner_project')::uuid
       AND status = 'failed'
@@ -176,13 +181,10 @@ SELECT is(
   'superseded challenges remain as failed history'
 );
 
-SELECT is(
-  (
-    SELECT count(*)::integer
-    FROM public.site_verifications
-    WHERE token IS NOT NULL
-  ),
-  0,
+SELECT throws_ok(
+  $$ SELECT token FROM public.site_verifications $$,
+  '42501',
+  NULL,
   'browser clients cannot select the challenge token column'
 );
 
