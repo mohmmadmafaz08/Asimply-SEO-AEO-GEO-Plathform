@@ -11,7 +11,9 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test:db": "supabase test db"
+    "test:db": "supabase test db",
+    "test:e2e:preflight": "node scripts/e2e-preflight.mjs",
+    "test:e2e:user": "node scripts/e2e-test-user.mjs"
   },
   "dependencies": {
     "@clerk/react": "6.19.4",

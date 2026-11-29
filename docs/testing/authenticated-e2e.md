@@ -19,39 +19,42 @@ pass by default.
   interception (`fixture-routes.ts`). Nothing is written to Supabase; app code is unchanged.
 - The test user should be a **viewer**: the database then refuses writes and analysis starts even if a test misbehaves.
 
-## One-time setup
+## One-time setup (about 3 minutes)
 
-1. **Clerk (development instance used by the app)**
-   - Dashboard → Users → Create user. Use a test address, e.g. `asimply-e2e+clerk_test@example.com`
-     (`+clerk_test` addresses never receive email in development instances).
-   - Do not enable MFA for this user (sign-in tokens do not satisfy MFA).
-   - Copy the user's ID (`user_…`) and the instance's **Secret key** (Dashboard → API keys).
-   - Do not use a personal account or a production instance.
+Run everything from the repository root (the folder containing `package.json`).
+`.env.e2e.local` already exists with the test email and project ID filled in; only the secret key is missing.
 
-2. **Workspace access** (run once in the Supabase SQL editor; this is a deliberate data change you make):
-
-   ```sql
-   -- Read-only access for the dedicated test user to the organization that owns the E2E project.
-   insert into public.organization_members (organization_id, user_id, role)
-   select p.organization_id, '<clerk test user id>', 'viewer'
-   from public.projects p
-   where p.id = '<E2E project id>'
-   on conflict (organization_id, user_id) do nothing;
+1. **Add the Clerk development secret key** (never paste it into chat or a commit):
+   Clerk Dashboard → select the app's **Development** instance → **API keys** → copy the **Secret key**
+   (it starts with `sk_test_`). Open `.env.e2e.local` in your editor and set `CLERK_SECRET_KEY=` to it. Save.
+2. **Create or reuse the test user** (development instance only; refuses `sk_live_` keys; no password is created):
+   ```bash
+   npm run test:e2e:user
+   ```
+3. **Give it read-only access** (adds one `viewer` membership row; the Supabase CLI asks you to confirm):
+   ```bash
+   npm run test:e2e:user -- --grant-viewer
+   ```
+   Undo at any time in the Supabase SQL editor:
+   `delete from public.organization_members where user_id = '<clerk test user id>';`
+4. **Check everything** (prints no secret values):
+   ```bash
+   npm run test:e2e:preflight
    ```
 
-   Remove it later with:
+Manual alternative to steps 2–3: create the user in Clerk Dashboard → Users (email
+`asimply-e2e+clerk_test@example.com`, no MFA), then run in the Supabase SQL editor:
 
-   ```sql
-   delete from public.organization_members where user_id = '<clerk test user id>';
-   ```
-
-3. **Local variables**: copy `.env.e2e.example` to `.env.e2e.local` and fill in `CLERK_SECRET_KEY`,
-   `E2E_CLERK_USER_EMAIL` and `E2E_PROJECT_ID` (optionally the second and foreign project IDs).
-   `.env.e2e.local` is ignored by git (`.env*`). Never paste these values into issues, chats or logs.
-
+```sql
+insert into public.organization_members (organization_id, user_id, role)
+select p.organization_id, '<clerk test user id>', 'viewer'
+from public.projects p where p.id = 'e31d67be-7c89-468f-a97c-7eeefba15a3b'
+on conflict (organization_id, user_id) do nothing;
+```
 ## Run
 
 ```bash
+npm run test:e2e:preflight                        # configuration check
 npm run test:e2e                                  # everything: signed-out, layout, signed-in
 npx playwright test --project=signed-in-desktop   # one signed-in viewport
 E2E_SCREENSHOTS=./test-results/shots npx playwright test --project=signed-in-mobile  # with screenshots
