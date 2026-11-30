@@ -1,113 +1,451 @@
-# M4 — Full-site crawl: architecture notes (proposal, not implemented)
+# M4: Full-site crawl and website intelligence engine
 
-Status: proposal for review. Nothing here is built. Builds on M2 (runs, outbox, Inngest worker, usage, limits)
-and M3 (Website Audit). Crawler, RLS and approval logic follow the repo rule: failing tests first.
+**Status: phase 4.0 (spike) done on 2026-11-30; phases 4.1 onward are planned, not implemented.** It replaces the earlier M4 notes. It builds on M2
+(runs, outbox, Inngest worker, usage, limits) and M3 (Website Audit). Per `CLAUDE.md`, crawler, RLS, encryption
+and approval logic are built test-first, and every phase below is a separate change, reviewed before the next starts.
 
-## 1. Remove the browser-side bounds (1000 findings / 500 pages per run)
+Decisions already made (from the M4 brief): Firecrawl per-page `scrape` for page content; Inngest for orchestration;
+Supabase Postgres for storage; Clerk unchanged; default limit 10 pages; budgets enforced on the backend; real link
+relationships stored; filtering and aggregation in the database; existing homepage runs preserved; backward-compatible
+migrations; no new paid APIs.
 
-Today the audit loads up to 1000 findings and 500 pages per run and filters, sorts and aggregates in the browser.
-For site crawls this moves to the database:
+---
 
-- **Schema** (new migration, backward compatible):
-  - `analysis_findings.severity_rank smallint generated always as (case severity when 'critical' then 0 when 'high'
-    then 1 when 'medium' then 2 else 3 end) stored` — text severity does not sort correctly.
-  - Indexes: `(run_id, severity_rank, title, id)`, `(run_id, category)`, `(run_id, page_id)`;
-    `analysis_pages (run_id, url)` exists; add `(run_id, http_status)` and `(run_id, word_count)` if filtered.
-  - Optional `pg_trgm` GIN indexes on `analysis_findings.title` and `analysis_pages.url` for substring search.
-- **Reads** (still RLS-protected, still always filtered by `project_id`):
-  - Findings and pages: server-side filters (severity, category, status), search (`ilike` on title/URL with trigram
-    index), sort, and **keyset pagination** (`(severity_rank, title, id) > cursor`), page size 50.
-  - Summary RPC `analysis_run_summary(run_id)` (security invoker, so RLS applies): counts by severity, by category,
-    pages by HTTP class, pages with findings. Replaces client-side aggregation; Overview and Audit Overview use it.
-  - URL state stays the same (`q`, `severity`, `category`, `sort`), plus a `cursor`.
-- **Migration path**: keep the current functions for homepage runs until the new endpoints are live; switch the
-  hooks behind the same `auditApi` interface; remove the bounds and the truncation notice afterwards.
+## 1. Architecture
 
-## 2. URL discovery
+```
+Browser (React, Clerk session)
+  │  reads: PostgREST views/RPCs (RLS, security invoker)      writes: none
+  │  start: POST /functions/v1/start-analysis {projectId, scope:'site'}
+  ▼
+Edge Function start-analysis ── create_analysis_run() (auth, role, verification, plan limits, budget) ─┐
+                                                                                                        │ same transaction
+                                                                     analysis_dispatch_outbox ◄─────────┘
+Inngest (signed) ──► analysis-run coordinator (one per run, concurrency 1 per project)
+   1. discover   robots.txt + sitemaps + seed          ── own pinned fetcher (outbound.ts), no provider cost
+   2. crawl loop claim N frontier URLs → scrape each   ── Firecrawl /v2/scrape (1 request per page)
+                 → extract → save page + links + page findings + usage (one RPC per page)
+                 → enqueue newly discovered in-scope links
+   3. verify     status of linked-but-not-crawled internal URLs (bounded) ── own fetcher, verified host only
+   4. site rules duplicates, broken links, orphans, canonical/indexability conflicts (SQL over stored rows)
+   5. summarize  write analysis_run_summaries; transition to succeeded / failed
+Reconciler cron (existing, every 5 min): stale runs, pending outbox, expired frontier leases
+```
 
-- Seed: the verified homepage (`buildVerifiedHomepageUrl`).
-- `robots.txt` first: fetch via the pinned outbound client, honour `Disallow`/`Allow` for our user agent and
-  `Crawl-delay`; read `Sitemap:` entries. If `robots.txt` cannot be fetched (non-404 error), stop the crawl
-  (fail closed); 404 means no restrictions.
-- Sitemaps: `/sitemap.xml` and those from `robots.txt`; follow sitemap indexes up to depth 2; cap entries read
-  (e.g. 50 000) and response size; ignore entries outside scope.
-- Link discovery: from fetched pages (requires storing outbound link URLs per page, see §8), breadth-first.
-- Firecrawl `map`/`crawl` endpoints are an option, but any URL they return is re-validated against scope before it
-  is fetched or stored; we do not hand scope decisions to a third party.
+Principles:
+- **The AI proposes nothing in M4.** Every finding comes from deterministic, versioned rules over stored evidence.
+- **Two fetchers, clear roles.** Firecrawl renders and extracts pages. Our own SSRF-safe client fetches robots.txt,
+  sitemaps, response headers, redirect chains and link status, only on the verified host.
+- **The database is the source of truth** for progress, results and aggregates. The browser never aggregates M4 data.
+- **Immutable runs.** A finished run never changes; comparison reads two runs.
 
-## 3. Crawl scope restrictions
+## 2. Database schema (new migration files only)
 
-- Only hosts equal to the verified domain or its `www.` variant (same rule as M2 redirects). No subdomains unless
-  separately verified.
-- Only `http`/`https`, default ports; no credentials in URLs.
-- Exclude by default: non-HTML extensions (pdf, images, archives), `mailto:`/`tel:`, fragments, known session/tracking
-  parameters; respect `robots.txt` and `noindex`/`nofollow` meta for discovery.
-- Optional include/exclude path prefixes per project (validated, stored server-side).
+All tables carry `run_id, project_id, organization_id` with the composite foreign key to `analysis_runs`, `ENABLE`
+and `FORCE` RLS, select-only policy for organization members, no browser writes, and service-role-only write RPCs,
+the same model as M2.
 
-## 4. Page limits, budgets and cost controls
+### 2.1 Changes to existing tables (additive, defaults keep old rows valid)
 
-- `analysis_runs.page_limit` (already exists, 1–500 check) set from plan + project setting; `scope = 'site'`.
-- Per-organization limits in `organization_usage_limits`: max pages per run, max site runs per day, max provider
-  requests per 30 days (already enforced for requests). Checked in `create_analysis_run` **and** before each batch in
-  the worker (a run stops at the budget with status `succeeded` + `partial = true`, or `failed` with
-  `BUDGET_EXHAUSTED` if nothing was fetched).
-- Provider usage recorded per request (existing `provider_usage`, idempotent keys `run:url:attempt`); credits stored
-  only when the provider reports them (M2 confirmed Firecrawl reports `creditsUsed` for scrapes).
-- Concurrency per domain = 1–2 requests, with delay ≥ `Crawl-delay` (rate limit per domain, Inngest `throttle`).
+| Table | Change |
+|---|---|
+| `analysis_runs` | `pages_total int null` (known after discovery), `pages_failed int default 0`, `pages_skipped int default 0`, `partial boolean default false`, `engine_version text default 'v1'`, `robots_status text null` (`found`,`not_found`,`error`), `sitemap_urls_found int null`. Stage check extended with `discovering`, `verifying_links`, `aggregating`. The transition function (§4) gains the new edges. |
+| `analysis_pages` | `normalized_url text`, `url_hash bytea` (sha-256 of normalized URL), `depth smallint`, `source text` (`seed`,`sitemap`,`link`), `fetch_status text` (`fetched`,`failed`), `fetch_error_code text`, `redirect_chain jsonb` (≤10 hops), `canonical_url text`, `canonical_kind text` (`self`,`other`,`missing`,`multiple`,`invalid`), `meta_robots text`, `x_robots_tag text`, `indexability text` (`indexable`,`non_indexable`,`unknown`), `indexability_reasons text[]`, `lang text`, `hreflang jsonb`, `h1_count smallint`, `content_hash bytea`, `simhash bigint`, `structured_data_types text[]`, `inlinks_internal int default 0`. Old rows: new columns null and shown as "not collected for this run". |
+| `analysis_findings` | `scope text default 'page'` (`page`,`site`), `page_id` nullable when `scope='site'` (check constraint), `fingerprint bytea` (rule + subject; for comparison), `subject text` (e.g. the duplicated title, the broken target URL), `severity_rank smallint generated always as (…) stored`. Unique `(run_id, page_id, rule_id)` is replaced by unique `(run_id, fingerprint)`, because one page can have several broken links. Existing rows are backfilled with `fingerprint = sha256(rule_id || page url)` in the same migration. |
 
-## 5. URL normalization and deduplication
+### 2.2 New tables
 
-- Normalize: lowercase scheme and host, strip default port and fragment, resolve `.`/`..`, remove known tracking
-  params, sort remaining query params, keep trailing-slash policy consistent per site.
-- Store `normalized_url` and a hash; unique `(run_id, normalized_url)` (pages are already unique on `(run_id, url)`).
-- Record redirects: requested URL, final URL; dedupe on final URL; canonical tags recorded as observed data only.
+| Table | Purpose | Key columns |
+|---|---|---|
+| `analysis_crawl_urls` | Persistent frontier and per-URL decision log | `url`, `normalized_url`, `url_hash`, `source`, `depth`, `status` (`pending`,`leased`,`fetched`,`failed`,`skipped`), `skip_reason` (`robots`,`out_of_scope`,`limit`,`non_html`,`duplicate_redirect`), `attempts`, `lease_until`, `discovered_from_page_id`, `page_id`; unique `(run_id, url_hash)` |
+| `analysis_page_links` | Link graph | `from_page_id`, `to_url`, `to_url_hash`, `is_internal`, `rel` (`nofollow`,`sponsored`,`ugc` flags), `anchor_text` (≤200 chars), `occurrences`; unique `(from_page_id, to_url_hash)`; ≤500 rows per page |
+| `analysis_url_checks` | Status of link targets that were not crawled | `url_hash`, `url`, `http_status`, `final_url`, `method` (`crawl`,`head`,`get`), `attempts`, `error_code`, `checked_at`; unique `(run_id, url_hash)` |
+| `analysis_structured_data` | What structured data a page declares | `page_id`, `format` (`json-ld`,`microdata`,`rdfa`), `types text[]`, `parse_ok boolean`, `error text`, `item_count`, `property_keys text[]` (no full payload) |
+| `analysis_finding_pages` | Pages affected by a site-level finding | `finding_id`, `page_id`; primary key on both |
+| `analysis_run_summaries` | Aggregates written once at completion | `run_id` PK, counts by severity, by category, pages by HTTP class, by indexability, pages with findings, broken links, duplicate groups |
 
-## 6. Multi-page orchestration (Inngest)
+No page body, markdown or HTML is stored, only derived fields, hashes and bounded excerpts (titles, headings, anchor
+text), consistent with "do not log full page content" (decision of 2026-11-30: option A, no raw HTML storage).
 
-- `analysis-run` becomes a coordinator: discover → enqueue page batches (fan-out events
-  `analysis/page.batch.requested` with stable IDs `run:batch-n`) → each batch fetches and evaluates N pages
-  (steps per page so retries skip completed pages) → coordinator waits for batches (`step.waitForEvent` or counters)
-  → site-level rules → complete.
-- Progress persisted as `pages_total` (known after discovery) and `pages_done`; the UI shows "x of y pages" only from
-  these stored numbers, plus the existing stage names.
-- Idempotency as in M2: pages keyed by `(run_id, normalized_url)`, findings replaced per page, outbox for
-  dispatch, reconciler for stuck runs (stale threshold scaled with page count).
+### 2.2a Extended page intelligence (added 2026-11-30, from the M4.0 brief and spike)
 
-## 7. Partial failure handling
+Everything below is extracted deterministically from the HTML during the page step. It is stored bounded, and each
+value records which observation it came from (`rendered` = Firecrawl `rawHtml`, `source` = own fetch).
 
-- A page that fails (timeout, 5xx from the site, provider error) is stored as a page row with its error and no
-  findings; it does not fail the run.
-- The run fails only when discovery fails, the budget is exhausted before any page succeeds, or the failure ratio
-  exceeds a threshold (e.g. > 50 % of attempted pages); otherwise it succeeds with `pages_failed` recorded and shown.
-- Provider-wide errors (invalid key, credits exhausted) stop the run early as non-retryable.
+| Table / columns | Content | Bounds |
+|---|---|---|
+| `analysis_pages` + `meta_title`, `meta_description` (from `<head>`, not Firecrawl metadata), `social jsonb` | Open Graph (`og:title/description/image/url/type/site_name/locale`) and Twitter (`card/title/description/image/site`) | strings ≤ 500 chars; URLs http(s) only |
+| `analysis_pages` + `head_source jsonb` | Canonical, robots meta, hreflang and title as seen in the **source** HTML, when they differ from the rendered DOM | same bounds |
+| `analysis_pages` + `content_stats jsonb` | word count, paragraph, list, table, image, form and landmark counts, external-link count, reading-order position of the first h1 | integers |
+| `analysis_page_headings` | Full outline: `position`, `level` 1–6, `text`, `in_landmark` (`header`,`nav`,`main`,`aside`,`footer`,`none`), `is_question` | ≤ 200 rows per page, text ≤ 300 chars |
+| `analysis_page_images` | `src`, `alt` (null = attribute missing, '' = decorative), `width`, `height`, `loading`, `in_landmark`, `is_external` | ≤ 200 rows per page |
+| `analysis_page_questions` | Question-form text from headings, `<summary>`, buttons, `dt` and FAQ/QAPage JSON-LD: `source_kind`, `question`, `answer_present` (an answer element exists in the DOM), `answer_words`, `in_faq_section` | ≤ 100 rows per page, question ≤ 300 chars; answers are **not** stored, only their length |
+| `analysis_page_links` (from §2.2) + `target_blank`, `in_landmark`, `is_fragment` | as before, from our parse, not Firecrawl `links` | ≤ 500 rows per page |
+| `analysis_entity_observations` | Brand and entity facts **as declared** on a page: `kind` (`site_name`,`organization_name`,`logo`,`same_as`,`contact_email_domain`,`telephone_present`,`address_present`,`author`,`date_published`,`date_modified`), `value`, `source` (`og`,`json-ld`,`microdata`,`title_suffix`,`footer_copyright`) | ≤ 50 rows per page, value ≤ 300 chars; e-mail stored as domain only, telephone and address as presence only |
 
-## 8. Site-wide findings aggregation
+AEO and GEO foundational signals are computed over these stored rows and are labelled observations, not scores:
+question headings and FAQ blocks with and without answers in the HTML, `FAQPage`/`HowTo`/`QAPage`/`Organization`/`Article`
+types present, heading-outline gaps, answer length after question headings, entity consistency across pages (same
+organization name and `sameAs` set), author and date presence, `lang`. None of them is presented as a predictor of
+rankings or AI citations, and no composite score is produced.
 
-- Page-level rules stay as they are. New site-level rules run after all pages (e.g. duplicate titles/descriptions
-  across pages, orphan pages from sitemap not linked internally, broken internal links) and write findings attached
-  to a site-level pseudo-page or with `page_id` null plus an `affected_pages` relation table.
-- Requires storing outbound internal link targets per page (`analysis_page_links(run_id, from_page_id, to_url,
-  to_normalized_url)`), bounded per page.
-- Aggregation via the summary RPC (§1), not in the browser.
+### 2.3 Entity relationship diagram
 
-## 9. Historical crawl comparison
+```mermaid
+erDiagram
+  organizations ||--o{ projects : owns
+  projects ||--o{ analysis_runs : has
+  analysis_runs ||--|| analysis_dispatch_outbox : dispatches
+  analysis_runs ||--o{ analysis_crawl_urls : frontier
+  analysis_runs ||--o{ analysis_pages : fetched
+  analysis_runs ||--o| analysis_run_summaries : summarized
+  analysis_runs ||--o{ provider_usage : costs
+  analysis_crawl_urls |o--o| analysis_pages : becomes
+  analysis_pages ||--o{ analysis_page_links : links_out
+  analysis_pages ||--o{ analysis_structured_data : declares
+  analysis_runs ||--o{ analysis_url_checks : checks
+  analysis_runs ||--o{ analysis_findings : produces
+  analysis_pages |o--o{ analysis_findings : page_finding
+  analysis_findings ||--o{ analysis_finding_pages : affects
+  analysis_pages ||--o{ analysis_finding_pages : affected
+```
 
-- Compare two succeeded runs of the same project: findings matched by `(rule_id, normalized_url)` →
-  new / resolved / persisting; page counts and severity counts per run. Computed by an RPC over indexed columns,
-  never by loading both runs into the browser. Runs stay immutable.
+### 2.4 Indexes
 
-## 10. SSRF protection and safe URL handling (applies to every fetch we make)
+`analysis_findings (run_id, severity_rank, title, id)`, `(run_id, category, severity_rank, id)`, `(run_id, page_id)`,
+`(project_id, fingerprint)`; `analysis_pages (run_id, normalized_url)`, `(run_id, http_status)`,
+`(run_id, indexability)`, `(run_id, content_hash)`, `(run_id, title)`, `(run_id, meta_description)`;
+`analysis_page_links (run_id, to_url_hash)`; `analysis_crawl_urls (run_id, status, depth, id)`.
+`pg_trgm` GIN on `analysis_findings.title` and `analysis_pages.normalized_url` for substring search. `pg_trgm` is a
+Postgres extension that ships with Supabase, so no new service or cost.
 
-Per `CLAUDE.md`: http/https only; resolve the hostname and block private, loopback, link-local and reserved ranges
-(IPv4 and IPv6, including 169.254.169.254); connect to the validated IP (existing `outbound.ts`: `Deno.connect`
-to the IP + `Deno.startTls` with the hostname); follow redirects manually with a cap and re-validate every hop;
-cap response size, time, depth and page count; crawl only verified domains; respect `robots.txt` and rate-limit per
-domain. URLs submitted to Firecrawl are validated the same way first, and every URL Firecrawl returns is re-checked
-against scope before storage.
+## 3. Crawl lifecycle
 
-## Open questions for approval
+```mermaid
+stateDiagram-v2
+  [*] --> queued
+  queued --> discovering : worker starts
+  discovering --> fetching : frontier seeded
+  fetching --> fetching : page saved / skipped / failed
+  fetching --> verifying_links : frontier empty or page budget reached
+  verifying_links --> aggregating
+  aggregating --> saving : summary written
+  saving --> completed : succeeded (partial flag if pages failed or budget hit)
+  queued --> failed
+  discovering --> failed : robots.txt error (fail closed), seed unreachable
+  fetching --> failed : provider-wide error, budget exhausted with 0 pages, failure ratio > 50 %
+  verifying_links --> failed
+  aggregating --> failed
+  completed --> [*]
+  failed --> [*]
+```
 
-1. Fetcher for site crawls: Firecrawl `scrape` per page (current, simple, cost per page) vs Firecrawl `crawl`
-   (cheaper orchestration, less control) vs our own fetcher (`outbound.ts`, no provider cost, more code).
-2. Default and plan page limits.
-3. Whether to store link URLs (needed for site-level link rules) and the retention period.
+- `status` stays `queued | running | succeeded | failed`. The new stages are substates of `running`.
+  `app_private.analysis_transition_allowed` stays the single place that defines legal transitions. Anything else
+  raises `AT001`.
+- Homepage runs keep their current path (`fetching → analysing → saving`) and their existing rows. The new stages
+  apply only to `scope = 'site'`.
+- Per URL: `pending → leased → fetched | failed | skipped`; an expired lease returns to `pending`; `attempts ≤ 3`.
+
+## 4. Background jobs (Inngest)
+
+| Function | Trigger | Settings |
+|---|---|---|
+| `analysis-run` (coordinator, extended) | `analysis/run.requested` | concurrency `{key: projectId, limit: 1}`; idempotency on runId; retries 3 per step; timeouts start 30 m, finish scaled to the page limit (10 pages ≈ 2–3 min expected; cap 2 h) |
+| `analysis-reconciler` (existing) | cron `*/5 * * * *` | also releases expired frontier leases; stale threshold measured from `heartbeat_at`, which every page save updates |
+
+Step design (each `step.run` is checkpointed, so a retry never repeats a finished page or a paid request):
+`discover` → loop `claim-batch-{n}` (5 URLs, `for update skip locked`) → `page-{url_hash}` (scrape, extract, save
+in one RPC) → `step.sleep` for `Crawl-delay` (durable, uses no compute) → `verify-links` → `site-rules` →
+`summarize` → `complete`. With 10 pages that is about 25 steps.
+
+Inngest limits (read from inngest.com/docs/usage-limits/inngest and inngest.com/pricing on 2026-11-30):
+
+| Limit | Value | Effect on M4 |
+|---|---|---|
+| Steps per function run | 1,000 (no documented setting to raise it) | One step per page plus a sleep per page means about 2 steps per page, so one coordinator run handles about 450 pages. The 500-page plan maximum needs fan-out (one child run per batch) before limits rise above about 400. Below that, a single run. |
+| Data returned by one step | 4 MiB | Page steps return only ids and counts, never page content |
+| Run state (events + all step data) | 32 MiB | Same: step returns stay small (≤ 1 KB per page) |
+| Event size | 256 KiB on Free | Events carry ids only |
+| Step timeout | up to 2 h, capped by the host's shorter timeout | Edge Function wall clock is the binding limit; page step ≤ 60 s (§9) |
+| Run length incl. sleeps | 30 days on Free | Not binding |
+| Concurrent steps | 5 on Free (account-wide) | Matches one-at-a-time crawling per project |
+| Executions | 50,000 per month on Free; one run plus each step counts; execution **pauses** at the quota | A 10-page run uses about 26 executions, so about 1,900 site runs per month across all organizations. The worker already reports a stalled run through the reconciler. |
+| Retry range, event-id dedupe window | Not stated on those pages | Keep `retries: 3` (works today); the dedupe window is not relied on, because idempotency comes from the run id and `url_hash` uniqueness in Postgres |
+
+Politeness: one request at a time per domain, at least `max(Crawl-delay, 1 s)` between requests (our own fetches
+and Firecrawl scrapes count together). The `User-Agent` for our own fetcher identifies Asimply; Firecrawl uses its
+own agent, and robots rules are evaluated for both `*` and our token.
+
+## 5. Firecrawl capability matrix
+
+Status after the phase 4.0 spike (2026-11-30). "Measured" means seen in the three spike responses; "Documented"
+means only Firecrawl's docs say so.
+
+| Need | Firecrawl `/v2/scrape` | Status | M4 source |
+|---|---|---|---|
+| Rendered DOM | `formats: rawHtml` | **Measured.** This is the DOM after JavaScript ran, not the server source. Firecrawl **inlines iframe documents** into it: the homepage's Instagram embed added a second `<title>`, two `bingbot` metas and a third-party icon `<link>`. `onlyMainContent` does not filter it. | Firecrawl; extractor reads `<head>` signals from the **first** `<head>` only and ignores nested documents |
+| Server source HTML | Not returned | **Measured:** `rawHtml` differs from a direct fetch (script tags 7 vs 4 on the homepage) | Own fetcher `GET` on the verified host (already needed for headers). Head signals from both are stored as separate observations. |
+| Main content (markdown) | `formats: markdown`, `onlyMainContent: true` | **Measured.** Includes decorative text (e.g. "▶ orbit-app.mov") | Firecrawl, for word count and content fingerprints only |
+| Links | `formats: links` | **Measured: limited.** URLs only, de-duplicated, fragments dropped, and **scoped by `onlyMainContent`**: `/services` and `/work` returned 0 links though their nav and footer have 10 anchors each | **Not used.** Link graph, anchor text, `rel`, `target` and position (nav/main/footer) come from `rawHtml` |
+| Images | `formats: images` | **Measured: limited.** URLs only (no alt, size or loading), main content only, and includes images from inlined iframes (an `cdninstagram.com` icon) | **Not used.** `<img>` attributes from `rawHtml` |
+| Title, meta description | `metadata.title`, `metadata.description` | **Measured.** Values are correct, but `metadata` merges every `<meta>` in the whole rendered document, including inlined iframes (`bingbot` came from Instagram), and turns repeated names into arrays | Read from our own `<head>` parse. `metadata` is not used for SEO fields. |
+| Open Graph / Twitter | `metadata["og:*"]`, `ogTitle`, `twitter:*` | Measured (same merging caveat) | Own `<head>` parse |
+| Language | `metadata.language`, `<html lang>` | Measured (`en`) | Own parse of `<html lang>` |
+| HTTP status, final URL | `metadata.statusCode`, `metadata.url`, `metadata.sourceURL` | Measured | Firecrawl |
+| Content type | `metadata.contentType` | Measured | Firecrawl (non-HTML is skipped) |
+| Credits per request | `metadata.creditsUsed` | **Measured: 1 per request** with `markdown + links + rawHtml + html + images`. Not in the documented response schema; existing `reportedCredits` reads it. | Firecrawl; stays NULL when absent |
+| Response headers (`X-Robots-Tag`, `Link`) | Not returned (HTTP response carried only Firecrawl's own headers) | **Measured: not available** | Own fetcher |
+| Redirect chain | `sourceURL` and `url` only | Documented and measured | Own fetcher (manual redirects, capped, re-validated) |
+| Collapsed / interactive content | Only what is in the DOM at capture time | **Measured:** of 5 FAQ items on the homepage, only the first answer is in the DOM (the others render on click). Same in the server source. | Questions extracted; missing answers recorded as "not present in HTML", never guessed. Firecrawl `actions` (clicks) not used. |
+| robots.txt, sitemaps | Not needed from Firecrawl | n/a | Own fetcher. The validation site has robots.txt (allow all) and **no sitemap.xml (404)**, so discovery there is by links. |
+| `map` / `crawl` endpoints | Available | **Not used**: scope and budget decisions stay on our side | n/a |
+| `json`, `question`, `highlights`, `summary` | `json`/`question`/`highlights` +4 credits each (billing page); `summary` LLM-based | **Not used** (paid and/or non-deterministic) | n/a |
+| Page speed / Core Web Vitals | Not provided | Not available | Out of scope (would need a new API, needs approval) |
+
+### 5.1 Spike record (phase 4.0)
+
+Three requests, sequential, no retries, `maxAge: 0`, `onlyMainContent: true`, `timeout: 30000`,
+`formats: ['markdown','links','rawHtml','html','images']`. Raw responses were kept outside the repository and are
+not stored.
+
+| # | URL | HTTP | Credits | Response | rawHtml | html | markdown | Time |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `/` | 200 | 1 | 93.8 KB | 46.7 KB | 38.9 KB | 3.3 KB | 3.4 s |
+| 2 | `/services` | 200 | 1 | 16.1 KB | 9.4 KB | 4.4 KB | 0.5 KB | 2.3 s |
+| 3 | `/work` | 200 | 1 | 14.4 KB | 8.8 KB | 3.7 KB | 0.3 KB | 2.4 s |
+
+Total: 3 credits. Extra formats did not change credits. Production requests use `formats: ['markdown','rawHtml']`
+(the `html` and `images` formats add size and nothing we use; `links` is replaced by our parse). With `rawHtml`, a
+response is about 2× the page size, so the existing 2 MB response cap allows pages of about 1 MB HTML. Pages above
+the cap fail with `FIRECRAWL_INVALID_RESPONSE` and are recorded as `fetch_failed`, not truncated.
+
+What the validation site actually contains (from the responses, used as test expectations in §14):
+- No `<link rel="canonical">`, no robots meta, no `hreflang`, no JSON-LD or microdata on any of the three pages.
+  These extractor paths therefore need HTML fixtures and the §14 validation site; this site cannot prove them.
+- `twitter:card = summary_large_image` and `og:title`/`og:description` present; **no `og:image`, `twitter:image` or
+  `og:url`** on any page.
+- Heading outline: `/` has h1 → h2 → h3 ×3 → h2 ×3; `/services` h1 → h2 ×3; `/work` h1 only.
+- Home has an "frequently asked questions" h2 with 5 question-form button labels and no `FAQPage` markup.
+- One `<img>` on `/` (`alt=""`, width and height set, `loading="lazy"`); none on the others.
+- One external link (Instagram, `rel="noreferrer"`, `target="_blank"`); a same-page link `/#instagram`.
+- Two `asimply-site-verification` metas on every page (from our own verification flow).
+
+## 6. Tools and dependencies
+
+| Item | Why | Cost | Approval |
+|---|---|---|---|
+| HTML parser for Deno (e.g. `linkedom` or `deno-dom`, MIT) | Parse `rawHtml` for canonical, robots meta, hreflang, JSON-LD, headings, link rel and anchors. Regex parsing of HTML is not reliable. | Free | **Needed** |
+| XML parser with entity expansion disabled (e.g. `fast-xml-parser`, MIT) | Sitemaps and sitemap indexes | Free | **Needed** |
+| robots.txt matcher | Our own RFC 9309 implementation (about 150 lines) with the published test vectors, so the safety-critical code stays reviewable. Alternative: `robots-parser` (MIT). | Free | Choose one |
+| `pg_trgm` | Indexed substring search | Free (bundled with Postgres) | Recommended |
+| SimHash, URL normalizer, gzip limits | Own code, Web Crypto and `DecompressionStream` built in | Free | None |
+
+No new paid services. Firecrawl usage grows only with pages crawled (§9).
+
+## 7. API contracts
+
+Writes stay server-only. Reads use RLS-protected RPCs with `security invoker`, so RLS applies to the caller, and
+every RPC also filters by `project_id`.
+
+```
+POST /functions/v1/start-analysis
+  body  { projectId: uuid, scope?: 'homepage' | 'site' }          // page limit is decided on the server
+  200   { runId: uuid, created: boolean, pageLimit: number }
+  4xx   INSUFFICIENT_PROJECT_PERMISSION | NOT_VERIFIED | BUSINESS_CONTEXT_REQUIRED
+        | DAILY_LIMIT | FETCH_BUDGET_EXHAUSTED | INVALID_SCOPE
+
+rpc audit_findings(p_project_id, p_run_id, p_filters jsonb, p_sort text, p_cursor text, p_limit int ≤ 100)
+  p_filters { q?: string ≤ 200, severity?: [...], category?: [...], scope?: 'page'|'site', page_id?: uuid }
+  → { items: Finding[], next_cursor: text | null, total: int }       // keyset on (severity_rank,title,id)
+
+rpc audit_pages(p_project_id, p_run_id, p_filters, p_sort, p_cursor, p_limit ≤ 100)
+  p_filters { q?, http_class?: '2xx'|'3xx'|'4xx'|'5xx'|'failed', indexability?, has_findings?: bool, depth_max? }
+rpc audit_run_summary(p_project_id, p_run_id) → Summary (from analysis_run_summaries)
+rpc audit_page_links(p_project_id, p_page_id, p_direction 'out'|'in', p_cursor, p_limit) → Link[]
+rpc audit_compare_runs(p_project_id, p_base_run_id, p_target_run_id, p_change 'new'|'resolved'|'persisting', p_cursor)
+
+Inngest events (stable IDs; Inngest dedupes repeats for 24 h)
+  analysis/run.requested   { runId, projectId, organizationId }     id: analysis-run-<runId>   (unchanged)
+```
+
+All inputs are validated with zod at the Edge Function and the client, and constrained again in SQL (enums,
+lengths, uuid types). Cursors are opaque base64 JSON, re-validated on the server.
+
+## 8. Technical SEO rule catalog (engine v2)
+
+Every rule has an ID, version, severity, category, evidence keys and fixed recommendation text. Findings appear
+only when the evidence was actually collected; "not collected" is never reported as "missing".
+
+| Rule | Scope | Severity | Evidence |
+|---|---|---|---|
+| `availability.http_error` (v1, kept) | page | critical | status |
+| `availability.fetch_failed` | page | high | provider/own error code |
+| `availability.redirect_chain` (> 2 hops) / `.redirect_loop` | page | medium / high | chain |
+| `metadata.title.missing/long/short` (v1) | page | medium/low | title, length |
+| `metadata.title.duplicate` | site | medium | title, affected pages |
+| `metadata.description.missing/long/short` (v1, fixed to real meta tag → v2) | page | low | description, length |
+| `metadata.description.duplicate` | site | low | description, affected pages |
+| `headings.h1.missing` / `.multiple` (from DOM, v2) | page | medium / low | h1_count |
+| `headings.level_skipped` (v2 from DOM) | page | low | from, to, heading |
+| `indexability.noindex_in_sitemap` | page | high | meta robots / X-Robots-Tag, sitemap source |
+| `indexability.blocked_by_robots_but_linked` | site | medium | robots rule, linking pages |
+| `canonical.missing` / `.multiple` / `.invalid` / `.points_to_non_200` / `.points_elsewhere` | page | low–high | canonical, target status |
+| `links.internal.broken` (confirmed) | site | high | target URL, status twice, linking pages |
+| `links.internal.redirected` | site | low | target, final URL |
+| `links.internal.none` (v1) / `links.orphan_in_sitemap` | page / site | medium | inlinks = 0 |
+| `content.thin` (v1) | page | low | word_count |
+| `content.duplicate` (identical `content_hash`) / `.near_duplicate` (SimHash Hamming ≤ 3) | site | medium / low | group, distance |
+| `structured_data.parse_error` | page | medium | format, error |
+| `international.hreflang_invalid` / `.missing_return_link` | site | low | pairs |
+
+**Confirmed broken** means two attempts at least 30 s apart both returned 404/410, or a DNS failure on the verified
+host. A 5xx response or a timeout is reported as "unreachable during this crawl", not "broken".
+
+Wording rules: indexability rules say "technical signals indicate…" and never "Google has (not) indexed". No rule
+claims structured data earns rich results or AI citations, and there is no overall "SEO score".
+
+## 9. Crawl budget and cost model
+
+| Budget | Default | Enforced where |
+|---|---|---|
+| Pages per run | 10 (site scope), plan maximum ≤ 500 (existing check) | `create_analysis_run` sets `page_limit`; worker stops claiming at the limit |
+| Firecrawl requests per org per 30 days | 300 (existing) | `create_analysis_run` (pre-check: remaining ≥ 1) **and** before each page in the worker |
+| Site runs per org per day | 20 runs total (existing); add `max_site_runs_per_day` default 5 | `create_analysis_run` |
+| Own-fetcher requests per run | robots 1 + sitemaps ≤ 10 files + link checks ≤ 200 + header checks = pages | worker counters stored on the run |
+| Sizes and time | sitemap ≤ 10 MB uncompressed, ≤ 50 000 URLs read; HTML ≤ 5 MB; page step ≤ 60 s | fetchers |
+| Depth | ≤ 5 link hops from seed | frontier |
+
+Cost: about one Firecrawl request per crawled page, at the credits Firecrawl reports (1 per scrape in M2; the spike
+confirms the cost with `rawHtml`). A default site run uses about 10 requests, so the current 300/30-day limit allows
+about 30 default site runs per organization per month. Dollar cost depends on the Firecrawl plan and is not
+estimated here. A run that hits the budget mid-crawl finishes as succeeded with `partial = true` and says why.
+
+## 10. Security architecture
+
+- **Scope:** only the verified host or its `www.` twin, http/https, default ports, no credentials in URLs. Every
+  discovered URL, redirect hop and Firecrawl-returned URL is re-checked before it is stored or fetched.
+- **SSRF (own fetcher):** existing `outbound.ts` (resolve DNS, block private, loopback, link-local and reserved IPv4
+  and IPv6 ranges incl. 169.254.169.254, connect to the pinned IP, manual redirects with a cap and re-validation)
+  for robots, sitemaps, headers and link checks. URLs sent to Firecrawl pass the same DNS check first, so a verified
+  domain re-pointed to a private address is refused.
+- **Parsers:** XML without DTD or entity expansion; gzip decompression with a byte cap; HTML parsed as data, never
+  executed; JSON-LD parsed with `JSON.parse` and size limits.
+- **robots.txt:** fetched first. 404 means no restrictions; 5xx, timeout or invalid response stops the crawl (fail
+  closed). Disallowed URLs are recorded as `skipped: robots`.
+- **Tenancy:** composite foreign keys, RLS on every new table, select-only grants, write RPCs for the service role only, a
+  pgTAP test per table proving cross-organization read and write are refused.
+- **Validation:** zod on Firecrawl responses, parsed HTML fields, RPC inputs and client inputs. Stored strings are
+  length-capped; the UI renders only http(s) URLs as links (existing `PageUrl`).
+- **Secrets:** Firecrawl key stays in Edge Function secrets; logs carry run and URL hashes, never page content.
+- **No automated changes.** M4 reads only; nothing is written to the customer's site.
+
+## 11. UI and UX changes
+
+- **Start:** "Analyse website (up to N pages)" for editors and above; shows the remaining budget from server data.
+- **Live progress:** stage plus "x of y pages" from `pages_done` / `pages_total`, failed and skipped counts, all from
+  stored rows, polled as today.
+- **Audit Overview:** summary from `analysis_run_summaries`: pages by status class, indexability signals (labelled
+  "technical signals, not Google index status"), severity and category counts, partial-crawl notice.
+- **Issues:** server-side search, filters, sort and cursor pagination; site-level findings list the affected pages.
+- **Pages:** server-paginated table and cards (status, indexability, canonical, depth, inlinks, findings), filters.
+- **Page detail:** canonical, robots directives, redirect chain, hreflang, structured data types, inlinks and outlinks
+  with pagination; columns not collected for older runs say so.
+- **Links (new tab):** broken and redirected internal links with their source pages.
+- **History:** comparison of two succeeded runs: new, resolved and persisting findings, and page count changes.
+- Removes the 1000/500 client caps and the truncation notice for site runs; homepage runs keep working.
+- Same states everywhere: loading, empty, error, not-configured and populated; keyboard and screen-reader support
+  as in M3.
+
+## 12. Performance and scalability
+
+- Keyset pagination on indexed columns; page size ≤ 100; `count` only where an index-only count is cheap, otherwise
+  the total comes from the summary.
+- Aggregates are written once at completion; runs are immutable, so the summary is cached for the session (as M3).
+- Site rules are SQL `GROUP BY` over indexed columns inside one service-role RPC per rule family.
+- One RPC per page saves page, links (bulk insert), structured data, page findings and usage in one transaction.
+- RLS policies use the indexed `organization_id`; the membership lookup is wrapped in `(select …)` as in M2.
+- Growth path past 500 pages (not in M4): batch fan-out functions, partitioning of links by run, a retention policy.
+
+## 13. Automated testing
+
+| Layer | Tests (failing first for crawler, RLS and budgets) |
+|---|---|
+| Unit | URL normalizer (RFC 3986 cases, tracking params, trailing slash, IDN); robots matcher (RFC 9309 vectors); sitemap parser (index, gzip, entity attack, size cap); HTML extractor (canonical variants, robots meta, hreflang, JSON-LD errors, headings in nav); SimHash; every rule positive, negative and not-collected; budget arithmetic |
+| Worker integration | Fake Firecrawl + fake fetcher: discovery, frontier, depth, limit, partial failure, retries that never double-charge, provider-wide error stop, idempotent replays, lease expiry |
+| SSRF | Private, mapped and IPv6 addresses, DNS rebinding, redirect to another host, oversized responses |
+| Database (pgTAP) | RLS per new table (cross-org read and write refused), transition function (legal and illegal edges), budget enforcement in `create_analysis_run`, fingerprint uniqueness, migration keeps M2/M3 rows readable |
+| UI | Model and RPC adapters; states; URL state |
+| E2E (signed in, read-only) | Fixtures for site runs (route interception as in M3) plus real-data checks on the validation site |
+
+## 14. Controlled real-website validation
+
+1. **Validation site you own** (for example a second Netlify site), verified through the normal flow, with about
+   12 static pages deliberately containing: missing and duplicate titles, duplicate descriptions, a `noindex` page
+   listed in the sitemap, a canonical to another page, a broken internal link, a redirect chain, an orphan sitemap
+   URL, invalid JSON-LD, a page disallowed in robots.txt, and one clean page. The pages and their real responses
+   are the test data, so the findings are real, not inserted.
+2. Expected findings written down **before** the first run; compared after.
+3. Budget: at most 5 site runs × 10 pages = 50 Firecrawl requests, approved in advance.
+4. One run on mafazstudios.netlify.app (10 pages) to confirm behaviour on a real production site.
+5. Read-only consistency SQL after each run: pages, findings, usage rows and summary counts agree.
+
+## 15. Implementation phases (each reviewed and approved separately)
+
+| Phase | Content | Exit |
+|---|---|---|
+| 4.0 | Spike: 3 Firecrawl scrapes with `rawHtml`; confirm Inngest step limits | **Done 2026-11-30**: §4 limits and §5 matrix updated with facts (3 credits used) |
+| 4.1 | Migrations, RLS, pgTAP, RPC skeletons; backfill fingerprints | All M2/M3 tests pass; new pgTAP passes |
+| 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | Unit + SSRF tests |
+| 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | Worker integration tests |
+| 4.4 | HTML extraction, link graph, structured data, fingerprints | Extractor tests |
+| 4.5 | Rules v2 and site rules, summary | Rule tests; validation site in a local dev run |
+| 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
+| 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
+| 4.8 | Historical comparison | RPC + UI tests |
+| 4.9 | Real-site validation (§14), release gate | Report |
+
+## 16. Acceptance criteria
+
+- A site run of the validation site discovers URLs from robots.txt, sitemaps and links within scope; respects
+  robots.txt and the page limit; stores one page row per fetched URL and one frontier row per discovered URL with
+  its decision.
+- Every expected finding from §14 appears with evidence; no finding appears that the expected list does not
+  explain, or each is investigated.
+- Firecrawl usage rows equal the number of scrapes; retries never add a second row for the same page.
+- Budgets refuse a run on the server when exhausted, and stop a running crawl at the limit with `partial = true`.
+- One organization cannot read another's crawl URLs, pages, links, checks, structured data, findings, summaries or
+  usage (pgTAP).
+- The Issues and Pages views filter, search, sort and paginate on the server; no client-side cap remains for site runs.
+- Comparison of two runs shows new, resolved and persisting findings matching the stored rows.
+- Homepage runs from M2/M3 still display correctly.
+- Lint, typecheck, unit, pgTAP, E2E (3 viewports) and build pass; a human has read the diff.
+
+## 17. Known limitations and risks
+
+Cannot be done reliably with the current tools:
+- **Google indexing status**: needs Search Console (planned with measured data). M4 reports technical signals only.
+- **External link status**: fetching third-party hosts conflicts with "crawl only verified domains". Not checked
+  unless you approve a separate, narrower policy (for example a single `HEAD` per external URL, no body).
+- **Page speed / Core Web Vitals**: no data source without a new API.
+- **Response headers and redirect chains as Firecrawl saw them**: taken from our own fetch, which may differ from
+  Firecrawl's rendered fetch (geo, bot handling). Shown as separate observations.
+- **JavaScript-only links** that appear after interaction are not discovered.
+- **AI visibility**: not measured in M4 and not implied anywhere in the UI.
+
+Risks: Firecrawl response fields or credits for `rawHtml` differ from docs (spike first); sites that block bots
+yield failed pages (shown honestly); duplicate-content thresholds need tuning on real sites; the larger link graph
+needs a retention policy before limits rise above 500 pages.
+
+## 18. Foundation for later modules
+
+Module numbers for M5–M10 to be confirmed; this is what each future module can reuse:
+
+| Module | Reuses |
+|---|---|
+| SEO Intelligence | Pages, indexability signals, canonical, link graph, findings and comparison; adds measured Search Console data, shown separately |
+| AEO Intelligence | Headings, structured data types, content fingerprints, FAQ/HowTo detection over stored fields |
+| GEO / AI Visibility | Page inventory and entity/structured data as input; measurements stay separate and labelled "Estimate" with provider, model, prompt, date and sample count |
+| Competitor Intelligence | Same crawler on competitor domains only after a separate approval of the "verified domains only" rule |
+| Content Intelligence | Word counts, headings, duplicates, thin content, internal link equity |
+| Action Plan | Findings with fingerprints and evidence become proposed tasks; approval and verification flow from `CLAUDE.md` |
