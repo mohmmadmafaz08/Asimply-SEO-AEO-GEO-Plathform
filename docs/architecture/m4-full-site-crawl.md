@@ -396,7 +396,7 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 |---|---|---|
 | 4.0 | Spike: 3 Firecrawl scrapes with `rawHtml`; confirm Inngest step limits | **Done 2026-11-30**: §4 limits and §5 matrix updated with facts (3 credits used) |
 | 4.1 | Migrations, RLS, pgTAP, RPC skeletons; backfill fingerprints | **Done 2026-11-30** (see §15.1) |
-| 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | Unit + SSRF tests |
+| 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | Worker integration tests |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | Extractor tests |
 | 4.5 | Rules v2 and site rules, summary | Rule tests; validation site in a local dev run |
@@ -429,6 +429,42 @@ from the plan above, decided while building:
   page id, so durable steps never carry HTML or provider responses.
 - Not yet written by any code: `analysis_url_checks`, `analysis_finding_pages`, `analysis_run_summaries` (writers
   arrive with their logic in 4.3 and 4.5). Read RPCs and `pg_trgm` search indexes arrive in 4.6.
+
+### 15.2 Phase 4.2 as built
+
+Modules in `supabase/functions/_shared/crawl/` (no database change, no Firecrawl request):
+
+- `url-normalize.ts`: WHATWG parsing (IDN to punycode, dot segments, default ports), fragments removed,
+  percent-escapes uppercased and unreserved ones decoded, `utm_*`, `gclid`, `fbclid` and `msclkid` removed with
+  all other parameters kept in order, repeats and encoding. Trailing slashes and a trailing host dot are kept.
+  `seedUrl()` and `urlHash()` reproduce the database seed and hash exactly (tested against values computed by
+  Postgres).
+- `scope.ts`: verified host and its `www.` twin, http/https, default ports, no credentials, no IP literals.
+  Obvious file extensions are classified `non_html` so they never spend page budget.
+- `robots.ts`: **robots-parser 3.1.2** (MIT, no dependencies, no install scripts; source reviewed). It provides
+  RFC 9309 grouping and merging, longest match with Allow on ties, `*`/`$` in linear time and percent-encoding
+  normalization. The wrapper strips a BOM (the library would lose the first line), fails closed for URLs of
+  another origin (the library returns `undefined`), requires both the `AsimplyBot` group and the `*` group to
+  allow (Firecrawl fetches pages with its own agent), uses the stricter crawl delay of the two with a 1 s floor,
+  and flags delays above 60 s instead of shortening them. 404/410 means no restrictions; every other outcome
+  (401, 403, 429, 5xx, timeout, files over 500 KiB, unsafe redirects) blocks the origin. One fetch per origin,
+  at most four origins per run.
+- `sitemap-xml.ts`: **fast-xml-parser 5.12.1** (MIT; 6 small MIT dependencies, no install scripts) with
+  `processEntities` and `htmlEntities` off. Any `<!DOCTYPE` or `<!ENTITY` is refused before parsing, nesting
+  deeper than 16 levels is refused, gzip is detected by magic bytes and decompressed with a 10 MB cap (the
+  download is capped at 10 MB separately), and only the five XML escapes and numeric references are decoded.
+- `sitemap-discovery.ts`: robots.txt sitemap lines (or `/sitemap.xml`), breadth first through indexes; every
+  sitemap URL gets one report entry (`fetched`, `failed` with a code, or `skipped`: duplicate, out of scope,
+  blocked, depth limit, file limit, URL limit). Limits: 10 files, index depth 2, 50,000 URLs.
+- `discovery.ts`: one status per discovered URL (`eligible`, `blocked`, `duplicate`, `out_of_scope`, `invalid`,
+  `non_html`) and the exact entry shape `enqueue_crawl_urls` accepts.
+- `outbound.ts`: `fetchVerified` returns any status with headers and the redirect chain; options for size,
+  redirect cap, user agent and a `validateUrl` hook that runs on the first URL and every redirect target before
+  DNS. One unsafe-address definition is now shared with `public-website-url.ts`, and a name that resolves to any
+  non-public address is refused (previously the public ones were used). This also applies to site verification.
+- Deno resolution: the modules import `robots-parser` and `fast-xml-parser` by bare name (Node tests resolve the
+  exact-version devDependencies); the worker function's `deno.json` maps both to the same pinned `npm:` versions
+  in 4.3.
 
 ## 16. Acceptance criteria
 

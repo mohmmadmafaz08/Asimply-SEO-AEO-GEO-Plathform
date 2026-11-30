@@ -108,7 +108,8 @@ function ipv6InRange(address: bigint, range: string, prefix: number): boolean {
   return (address >> shift) === (base >> shift);
 }
 
-function isUnsafeAddress(address: string): boolean {
+/** True for any address that is not a public unicast address (also for non-IP input). */
+export function isUnsafeAddress(address: string): boolean {
   const ipVersion = isIP(address);
   if (ipVersion === 4) {
     return IPV4_BLOCKED_RANGES.some(([range, prefix]) =>

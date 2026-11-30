@@ -1,15 +1,17 @@
 import { lookup } from 'node:dns/promises';
-import { isIPv4, isIPv6 } from 'node:net';
 import {
   concatChunks,
   InvalidHttpResponseError,
   messageFraming,
   parseHttpResponse,
 } from './http-response.ts';
+import { isUnsafeAddress } from './public-website-url.ts';
 
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const TOTAL_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
+const DEFAULT_USER_AGENT = 'Asimply-Site-Verification/1.0';
+const DEFAULT_ACCEPT = 'text/html,text/plain;q=0.9,*/*;q=0.1';
 
 export type OutboundSocket = {
   readable: ReadableStream<Uint8Array>;
@@ -40,6 +42,17 @@ export type FetchVerifiedTextOptions = {
   onDiagnostic?: OutboundDiagnostic;
   transport?: OutboundTransport;
   timeoutMs?: number;
+  /** Response size cap in bytes (headers and body). Default 512 KiB. */
+  maxBytes?: number;
+  /** Redirects followed before TOO_MANY_REDIRECTS. Default 3. */
+  maxRedirects?: number;
+  userAgent?: string;
+  accept?: string;
+  /**
+   * Called for the first URL and every redirect target before any DNS lookup or
+   * connection; throw an OutboundError to refuse the destination (e.g. crawl scope).
+   */
+  validateUrl?: (url: URL) => void;
 };
 
 export type VerifiedTextResponse = {
@@ -47,6 +60,15 @@ export type VerifiedTextResponse = {
   finalUrl: string;
   contentType: string;
   text: string;
+};
+
+export type VerifiedResponse = {
+  status: number;
+  finalUrl: string;
+  headers: Headers;
+  body: Uint8Array;
+  /** Each hop that answered with a redirect, in order. */
+  redirectChain: Array<{ url: string; status: number }>;
 };
 
 export type OutboundErrorCode =
@@ -72,64 +94,8 @@ export class OutboundError extends Error {
   }
 }
 
-function isPrivateIPv4(address: string): boolean {
-  const parts = address.split('.').map((part) => Number(part));
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-    return true;
-  }
-  const [a, b, c] = parts;
-  return (
-    a === 0 || a === 10 || a === 127 ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224 ||
-    (a === 192 && b === 0 && c === 0) ||
-    (a === 192 && b === 0 && c === 2) ||
-    (a === 198 && b === 51 && c === 100) ||
-    (a === 203 && b === 0 && c === 113)
-  );
-}
-
-function expandIPv6(address: string): string[] {
-  const parts = address.toLowerCase().split('::');
-  const left = parts[0] ? parts[0].split(':').filter(Boolean) : [];
-  const right = parts.length > 1 && parts[1] ? parts[1].split(':').filter(Boolean) : [];
-  const missing = 8 - left.length - right.length;
-  if (missing < 0) return [];
-  return [...left, ...Array.from({ length: missing }, () => '0'), ...right]
-    .map((part) => part.padStart(4, '0'));
-}
-
-function isPrivateIPv6(address: string): boolean {
-  if (!isIPv6(address)) return true;
-  const lower = address.toLowerCase();
-  if (
-    lower === '::' || lower === '::1' ||
-    ['fc', 'fd', 'fe8', 'fe9', 'fea', 'feb', 'ff', '2001:db8', '64:ff9b']
-      .some((prefix) => lower.startsWith(prefix))
-  ) {
-    return true;
-  }
-  const expanded = expandIPv6(address);
-  if (expanded.length !== 8) return true;
-  if (expanded.slice(0, 5).every((part) => part === '0000') && expanded[5] === 'ffff') {
-    const a = parseInt(expanded[6].slice(0, 2), 16);
-    const b = parseInt(expanded[6].slice(2, 4), 16);
-    const c = parseInt(expanded[7].slice(0, 2), 16);
-    const d = parseInt(expanded[7].slice(2, 4), 16);
-    return isPrivateIPv4(`${a}.${b}.${c}.${d}`);
-  }
-  return false;
-}
-
-export function isUnsafeIp(address: string): boolean {
-  if (isIPv4(address)) return isPrivateIPv4(address);
-  if (isIPv6(address)) return isPrivateIPv6(address);
-  return true;
-}
+/** One definition of "not a public address" for every outbound path (public-website-url.ts). */
+export const isUnsafeIp = isUnsafeAddress;
 
 async function resolveSystemAddresses(hostname: string): Promise<string[]> {
   const resolved = await lookup(hostname, { all: true, verbatim: true });
@@ -237,8 +203,10 @@ async function resolveSafeAddresses(
   if (resolved.length === 0) {
     throw new OutboundError('DNS_RESOLUTION_FAILED', 'The website hostname could not be resolved');
   }
-  if (safe.length === 0) {
-    throw new OutboundError('UNSAFE_DESTINATION', 'The website resolved only to non-public addresses');
+  // Any non-public record refuses the name: a mix of public and private answers is a
+  // rebinding pattern, and connecting to "the public one" would still trust that DNS.
+  if (safe.length !== new Set(resolved).size) {
+    throw new OutboundError('UNSAFE_DESTINATION', 'The website resolves to non-public addresses');
   }
   return safe;
 }
@@ -317,6 +285,7 @@ async function readAll(
   options: FetchVerifiedTextOptions,
   deadline: Deadline,
 ): Promise<Uint8Array> {
+  const maxBytes = options.maxBytes ?? MAX_RESPONSE_BYTES;
   const reader = socket.readable.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -327,7 +296,7 @@ async function readAll(
       const { done, value } = await deadline.race(reader.read());
       if (done) break;
       total += value.length;
-      if (total > MAX_RESPONSE_BYTES) {
+      if (total > maxBytes) {
         throw new OutboundError('RESPONSE_TOO_LARGE', 'The website response exceeded the size limit');
       }
       chunks.push(value);
@@ -382,8 +351,8 @@ async function fetchOnce(
     const request = [
       `GET ${url.pathname || '/'}${url.search} HTTP/1.1`,
       `Host: ${url.host}`,
-      'User-Agent: Asimply-Site-Verification/1.0',
-      'Accept: text/html,text/plain;q=0.9,*/*;q=0.1',
+      `User-Agent: ${options.userAgent ?? DEFAULT_USER_AGENT}`,
+      `Accept: ${options.accept ?? DEFAULT_ACCEPT}`,
       'Accept-Encoding: identity',
       'Connection: close',
       '',
@@ -414,12 +383,20 @@ async function fetchOnce(
   }
 }
 
-export async function fetchVerifiedText(
+/**
+ * GET over a pinned, validated connection. Redirects are followed manually: every target is
+ * parsed, kept on the same site, passed to `validateUrl`, then resolved and re-checked before
+ * connecting. Returns the final response whatever its status.
+ */
+export async function fetchVerified(
   rawUrl: string,
   options: FetchVerifiedTextOptions = {},
-): Promise<VerifiedTextResponse> {
+): Promise<VerifiedResponse> {
   const origin = parseTargetUrl(rawUrl);
+  options.validateUrl?.(origin);
+  const maxRedirects = options.maxRedirects ?? MAX_REDIRECTS;
   const deadline = createDeadline(options.timeoutMs ?? TOTAL_TIMEOUT_MS);
+  const redirectChain: VerifiedResponse['redirectChain'] = [];
   try {
     let url = origin;
     for (let redirects = 0; ; redirects += 1) {
@@ -430,26 +407,48 @@ export async function fetchVerifiedText(
         if (!location) {
           throw new OutboundError('INVALID_HTTP_RESPONSE', 'Redirect response has no Location header');
         }
-        if (redirects >= MAX_REDIRECTS) {
+        if (redirects >= maxRedirects) {
           throw new OutboundError('TOO_MANY_REDIRECTS', 'The website redirected too many times');
         }
-        const next = parseTargetUrl(new URL(location, url));
+        let target: URL;
+        try {
+          target = new URL(location, url);
+        } catch {
+          throw new OutboundError('INVALID_HTTP_RESPONSE', 'Redirect response has an invalid Location header');
+        }
+        const next = parseTargetUrl(target);
         assertSameSite(origin, next);
+        options.validateUrl?.(next);
         options.onDiagnostic?.('redirect_received', { status: response.status, redirect_count: redirects + 1 });
+        redirectChain.push({ url: url.toString(), status: response.status });
         url = next;
         continue;
-      }
-      if (response.status < 200 || response.status >= 300) {
-        throw new OutboundError('HTTP_ERROR_STATUS', `The website returned HTTP ${response.status}`, response.status);
       }
       return {
         status: response.status,
         finalUrl: url.toString(),
-        contentType: response.headers.get('content-type') ?? '',
-        text: new TextDecoder().decode(response.body),
+        headers: new Headers([...response.headers.entries()]),
+        body: response.body,
+        redirectChain,
       };
     }
   } finally {
     deadline.clear();
   }
+}
+
+export async function fetchVerifiedText(
+  rawUrl: string,
+  options: FetchVerifiedTextOptions = {},
+): Promise<VerifiedTextResponse> {
+  const response = await fetchVerified(rawUrl, options);
+  if (response.status < 200 || response.status >= 300) {
+    throw new OutboundError('HTTP_ERROR_STATUS', `The website returned HTTP ${response.status}`, response.status);
+  }
+  return {
+    status: response.status,
+    finalUrl: response.finalUrl,
+    contentType: response.headers.get('content-type') ?? '',
+    text: new TextDecoder().decode(response.body),
+  };
 }
