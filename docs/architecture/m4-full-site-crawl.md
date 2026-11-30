@@ -395,7 +395,7 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 | Phase | Content | Exit |
 |---|---|---|
 | 4.0 | Spike: 3 Firecrawl scrapes with `rawHtml`; confirm Inngest step limits | **Done 2026-11-30**: §4 limits and §5 matrix updated with facts (3 credits used) |
-| 4.1 | Migrations, RLS, pgTAP, RPC skeletons; backfill fingerprints | All M2/M3 tests pass; new pgTAP passes |
+| 4.1 | Migrations, RLS, pgTAP, RPC skeletons; backfill fingerprints | **Done 2026-11-30** (see §15.1) |
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | Unit + SSRF tests |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | Worker integration tests |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | Extractor tests |
@@ -404,6 +404,31 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
 | 4.8 | Historical comparison | RPC + UI tests |
 | 4.9 | Real-site validation (§14), release gate | Report |
+
+### 15.1 Phase 4.1 as built
+
+Migrations `20261130120000_site_crawl_schema.sql` and `20261130120100_site_crawl_functions.sql`. Differences
+from the plan above, decided while building:
+
+- **Budget reservations** (`crawl_budget_reservations`). Every run (homepage too) reserves its page limit at
+  creation, under a lock on the organization row, so two concurrent starts cannot both spend the same budget.
+  Remaining budget = limit − 30-day usage − (reserved − recorded usage) of active runs. A site run's page limit is
+  capped by what remains. `claim_crawl_urls` hands out URLs only while `requests_issued < reserved`, so retries
+  draw on the same reservation. A trigger releases the reservation whenever a run finishes, by any path.
+- **Crawl configuration** (`analysis_crawl_configs`): max pages, depth 5, crawl delay ≥ 1 s, link-check limit,
+  sitemap-file limit and a frontier cap (5,000 URLs) are stored per run.
+- **Frontier order** is `(depth, seq)`, where `seq` is an insertion counter, so claims are deterministic.
+- **The seed URL** is the project's normalized URL with `/` added to a bare origin, and `url_hash =
+  sha256(utf8(normalized_url))`. The 4.2 normalizer must produce the same string for the same URL (tested there).
+- **Fingerprints** are filled by a trigger when the writer gives none, so the M2 writer is unchanged; existing
+  findings were backfilled. `(run_id, page_id, rule_id)` uniqueness became `(run_id, fingerprint)`.
+- **Signal provenance**: `signal_status` maps each signal family to `collected`, `unavailable` or `not_checked`; a
+  family missing from the map was not part of that run's engine. Source-HTML head values live in `head_source`,
+  with the differing fields in `head_source_differs`.
+- **Inngest**: `save_crawled_page` writes the page and all its evidence in one transaction and returns only the
+  page id, so durable steps never carry HTML or provider responses.
+- Not yet written by any code: `analysis_url_checks`, `analysis_finding_pages`, `analysis_run_summaries` (writers
+  arrive with their logic in 4.3 and 4.5). Read RPCs and `pg_trgm` search indexes arrive in 4.6.
 
 ## 16. Acceptance criteria
 
