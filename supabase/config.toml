@@ -373,9 +373,10 @@ enabled = false
 
 # Use Clerk as a third-party provider alongside Supabase Auth.
 [auth.third_party.clerk]
-enabled = false
-# Obtain from https://clerk.com/setup/supabase
-# domain = "example.clerk.accounts.dev"
+# Local stack only: trusts the Clerk DEVELOPMENT instance (ADR 0004) so signed-in E2E runs
+# against local Supabase. The domain is public (it is encoded in the publishable key).
+enabled = true
+domain = "working-lamb-9122.clerk.accounts.dev"
 
 # OAuth server configuration
 [auth.oauth_server]

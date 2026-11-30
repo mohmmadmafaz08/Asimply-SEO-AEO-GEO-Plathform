@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { defineConfig, devices } from '@playwright/test';
 import { config as loadEnv } from 'dotenv';
 
@@ -9,11 +10,29 @@ loadEnv({ path: '.env.local', quiet: true });
 process.env.CLERK_PUBLISHABLE_KEY ??= process.env.VITE_CLERK_PUBLISHABLE_KEY;
 
 const PORT = 4173;
+
+// E2E runs against the local Supabase stack only (ADR 0004), never the hosted project.
+// API_URL and PUBLISHABLE_KEY are the stack's fixed local development values.
+function localSupabase(): { VITE_SUPABASE_URL: string; VITE_SUPABASE_PUBLISHABLE_KEY: string } {
+  let output = '';
+  try {
+    output = execFileSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    throw new Error('E2E needs the local Supabase stack. Start Docker Desktop, then run: supabase start');
+  }
+  const value = (name: string) => output.match(new RegExp(`^${name}="?([^"\\r\\n]+)"?`, 'm'))?.[1] ?? '';
+  const url = value('API_URL');
+  const key = value('PUBLISHABLE_KEY') || value('ANON_KEY');
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url) || !key) {
+    throw new Error('Could not read the local Supabase API URL and publishable key from `supabase status`.');
+  }
+  return { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key };
+}
 export const AUTH_STATE = 'playwright/.clerk/user.json';
 
 const signedIn = { storageState: AUTH_STATE };
-// Signed-in screens load in dependent steps from the remote Supabase project (workspace, runs,
-// selected run, then its results), which can take longer than the 5 s default to settle.
+// Signed-in screens load in dependent steps (workspace, runs, selected run, then its results),
+// which can take longer than the 5 s default to settle.
 const signedInExpect = { timeout: 10_000 };
 // Tablet uses Chromium with the iPad Mini viewport, touch and user agent: only Chromium is
 // installed, and these checks cover layout and behaviour, not Safari-specific rendering.
@@ -46,10 +65,12 @@ export default defineConfig({
   webServer: {
     // Tests run against the production build (what users get), served by `vite preview`.
     // The dev server's unbundled modules made parallel signed-in runs slow and timing-sensitive.
-    // VITE_* settings are read from .env.local at build time, like `npm run build`.
+    // Supabase settings point the build at the local stack; process variables take precedence
+    // over .env.local in Vite. Never reuse a server, which may have been built for another backend.
     command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
+    env: { ...(process.env as Record<string, string>), ...localSupabase() },
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

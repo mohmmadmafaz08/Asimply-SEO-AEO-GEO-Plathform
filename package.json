@@ -14,6 +14,7 @@
     "test:db": "supabase test db",
     "test:e2e:preflight": "node scripts/e2e-preflight.mjs",
     "test:e2e:user": "node scripts/e2e-test-user.mjs",
+    "test:e2e:db": "node scripts/e2e-local-db.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:secrets:history": "node scripts/check-secrets.mjs --history",
     "prepare": "git config core.hooksPath .githooks || echo Git hooks not installed"

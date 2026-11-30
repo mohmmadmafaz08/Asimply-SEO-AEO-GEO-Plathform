@@ -31,26 +31,19 @@ Run everything from the repository root (the folder containing `package.json`).
    ```bash
    npm run test:e2e:user
    ```
-3. **Give it read-only access** (adds one `viewer` membership row; the Supabase CLI asks you to confirm):
+3. **Start the isolated database** (ADR 0004: signed-in E2E never uses the hosted project). Docker Desktop must
+   be running. `supabase/config.toml` makes the local stack trust the Clerk development instance.
    ```bash
-   npm run test:e2e:user -- --grant-viewer
+   supabase start
+   npm run test:e2e:db -- export   # read-only copy of E2E_PROJECT_ID's organization -> playwright/.local/ (git-ignored)
+   npm run test:e2e:db -- load     # into the local stack; the test user becomes a viewer there
    ```
-   Undo at any time in the Supabase SQL editor:
-   `delete from public.organization_members where user_id = '<clerk test user id>';`
+   The copy holds that organization's real analysis rows; owner identities are replaced by a local placeholder.
+   Do **not** use `--grant-viewer`: the test user must hold no membership in the hosted project.
 4. **Check everything** (prints no secret values):
    ```bash
    npm run test:e2e:preflight
    ```
-
-Manual alternative to steps 2–3: create the user in Clerk Dashboard → Users (email
-`asimply-e2e+clerk_test@example.com`, no MFA), then run in the Supabase SQL editor:
-
-```sql
-insert into public.organization_members (organization_id, user_id, role)
-select p.organization_id, '<clerk test user id>', 'viewer'
-from public.projects p where p.id = 'e31d67be-7c89-468f-a97c-7eeefba15a3b'
-on conflict (organization_id, user_id) do nothing;
-```
 ## Run
 
 ```bash
@@ -62,10 +55,13 @@ E2E_SCREENSHOTS=./test-results/shots npx playwright test --project=signed-in-mob
 
 PowerShell: `$env:E2E_SCREENSHOTS = "test-results\shots"; npx playwright test --project=signed-in-mobile`.
 
-Playwright builds the app (`vite build`) and serves the production bundle with `vite preview` on port 4173, so
-tests exercise what users get. If a server is already running on 4173 it is reused; stop it if it is a dev
-server, or rebuild after changing code. Signed-in projects allow 10 s for each expectation because their screens
-load in dependent steps from the remote Supabase project.
+Playwright builds the app (`vite build`) against the **local** Supabase stack (URL and publishable key read from
+`supabase status`) and serves it with `vite preview` on port 4173. It refuses to start when the local stack is
+not running, and never reuses an existing server. Signed-in projects allow 10 s for each expectation because their
+screens load in dependent steps.
+
+Known issue (2026-11-30): with all three signed-in viewports in parallel on one laptop, one test occasionally
+exceeds its timeout (a different one each run) and passes on re-run.
 
 Signed-in specs are skipped only when the credentials above are missing. If credentials are set but the
 `clerk-setup` project could not sign in, every signed-in test fails with that reason instead of being skipped.

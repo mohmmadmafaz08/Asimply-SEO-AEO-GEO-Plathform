@@ -47,3 +47,5 @@ playwright-report/
 playwright/.cache/
 # Saved Clerk test-user session (signed-in E2E). Never commit.
 playwright/.clerk/
+# Local E2E database snapshot (copied development data). Never commit.
+playwright/.local/
