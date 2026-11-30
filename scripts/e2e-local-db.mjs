@@ -87,18 +87,33 @@ async function loadSnapshot() {
   const suffix = randomBytes(6).toString('hex');
   const tag = `$snap_${suffix}$`;
   const block = `$load_${suffix}$`;
-  const insert = (table) => `insert into public.${table} ${table === 'provider_usage' ? 'overriding system value' : ''}
-    select * from json_populate_recordset(null::public.${table}, snapshot -> '${table}');`;
   // One statement (the CLI runs one per call), so the whole load is a single transaction.
+  // Only columns present in the snapshot are inserted, so a snapshot taken before a migration
+  // keeps the new columns' defaults; generated columns are never written.
   const sql = `do ${block}
-  declare snapshot json := (${tag}${json}${tag})::json;
+  declare
+    snapshot json := (${tag}${json}${tag})::json;
+    target text;
+    columns text;
   begin
     delete from public.organizations where id = '${orgId}';
     insert into public.organizations select * from json_populate_record(null::public.organizations, snapshot -> 'organization');
-    ${TABLES.map(insert).join('\n')}
+    foreach target in array array[${TABLES.map((table) => `'${table}'`).join(', ')}] loop
+      continue when json_array_length(snapshot -> target) = 0;
+      select string_agg(quote_ident(c.column_name), ', ' order by c.ordinal_position) into columns
+      from information_schema.columns as c
+      where c.table_schema = 'public' and c.table_name = target and c.is_generated = 'NEVER'
+        and c.column_name in (select json_object_keys(snapshot -> target -> 0));
+      execute format('insert into public.%I (%s) %s select %s from json_populate_recordset(null::public.%I, $1 -> %L)',
+        target, columns, case when target = 'provider_usage' then 'overriding system value' else '' end,
+        columns, target, target) using snapshot;
+    end loop;
     insert into public.organization_members (organization_id, user_id, role)
       values ('${orgId}', '${LOCAL_OWNER}', 'owner'), ('${orgId}', '${userId}', 'viewer')
       on conflict (organization_id, user_id) do update set role = excluded.role;
+    -- Copied usage rows keep their ids; move the identity past them so new rows do not collide.
+    perform setval(pg_get_serial_sequence('public.provider_usage', 'id'),
+      greatest((select max(id) from public.provider_usage), 1));
   end ${block}`;
   const file = join(tmpdir(), `asimply-e2e-load-${process.pid}.sql`);
   writeFileSync(file, sql);
