@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCrawlScope } from '../supabase/functions/_shared/crawl/scope.ts';
+import { assertPublicDestination } from '../supabase/functions/_shared/crawl/destination.ts';
 import { fetchVerified, isUnsafeIp, OutboundError, type OutboundTransport } from '../supabase/functions/_shared/outbound.ts';
 
 const scope = createCrawlScope('https://example.com/');
@@ -50,6 +51,24 @@ test('private, loopback, link-local, reserved and mapped addresses are unsafe', 
   for (const address of ['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111']) {
     assert.equal(isUnsafeIp(address), false, address);
   }
+});
+
+test('before a provider request the destination must still resolve to public addresses only', async () => {
+  const code = async (addresses: string[] | Error) => {
+    try {
+      await assertPublicDestination('https://example.com/a', async () => {
+        if (addresses instanceof Error) throw addresses;
+        return addresses;
+      });
+      return 'ok';
+    } catch (error) {
+      return error instanceof OutboundError ? error.code : 'other';
+    }
+  };
+  assert.equal(await code(['93.184.216.34']), 'ok');
+  assert.equal(await code(['93.184.216.34', '10.0.0.1']), 'UNSAFE_DESTINATION');
+  assert.equal(await code(['169.254.169.254']), 'UNSAFE_DESTINATION');
+  assert.equal(await code(new Error('ENOTFOUND')), 'DNS_RESOLUTION_FAILED');
 });
 
 // Minimal socket fake: each connection answers with one canned HTTP response.

@@ -1,7 +1,12 @@
 import type { VerifiedResponse } from '../outbound.ts';
 
-/** robots.txt product token. Groups for this token, and the "*" group, both apply (see robots.ts). */
+/** robots.txt product token. Groups for this token, FirecrawlAgent and "*" all apply (see robots.ts). */
 export const CRAWLER_PRODUCT_TOKEN = 'AsimplyBot';
+/**
+ * Firecrawl's documented robots.txt token (docs.firecrawl.dev/advanced-scraping-guide, "Whitelisting
+ * Firecrawl"). Firecrawl fetches the pages, so a site's rules for it must be honoured too.
+ */
+export const PROVIDER_ROBOTS_TOKEN = 'FirecrawlAgent';
 export const CRAWLER_USER_AGENT = `${CRAWLER_PRODUCT_TOKEN}/1.0`;
 
 export const CRAWL_LIMITS = {

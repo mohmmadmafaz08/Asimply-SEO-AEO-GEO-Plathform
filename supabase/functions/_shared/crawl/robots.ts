@@ -1,10 +1,11 @@
 import robotsParser from 'robots-parser';
 import { OutboundError } from '../outbound.ts';
-import { CRAWL_LIMITS, CRAWLER_PRODUCT_TOKEN, type CrawlFetcher } from './config.ts';
+import { CRAWL_LIMITS, CRAWLER_PRODUCT_TOKEN, type CrawlFetcher, PROVIDER_ROBOTS_TOKEN } from './config.ts';
 
 // robots.txt (RFC 9309) on top of robots-parser, which does grouping, longest-match precedence,
 // wildcards and percent-encoding. This wrapper adds what the library leaves to the caller:
-// a BOM, per-origin scope, crawl-delay policy and fail-closed fetch handling.
+// a BOM, per-origin scope, the agents that must all allow, crawl-delay policy and fail-closed
+// fetch handling.
 
 export type RobotsStatus = 'found' | 'not_found' | 'error';
 
@@ -13,45 +14,52 @@ export type RobotsPolicy = {
   status: RobotsStatus;
   errorCode?: string;
   httpStatus?: number;
-  /** At least 1 s; the stricter of our group and "*". */
+  /** At least 1 s; the strictest of the groups that apply. */
   crawlDelayMs: number;
   /** The file asks for more than 60 s between requests; the run must not shorten it. */
   crawlDelayExceeded: boolean;
   sitemaps: string[];
+  /** The file as fetched (found only), kept so later steps evaluate the same rules. */
+  body?: string;
   isAllowed: (url: string) => boolean;
 };
 
 export type RobotsSource = { policyFor: (url: string) => Promise<RobotsPolicy> };
+
+// Our own fetches use AsimplyBot; Firecrawl fetches pages and applies FirecrawlAgent rules;
+// "*" covers both. A URL is crawled only if every one of them allows it.
+const AGENTS = [CRAWLER_PRODUCT_TOKEN, PROVIDER_ROBOTS_TOKEN, '*'];
 
 function crawlDelay(seconds: Array<number | undefined>): number {
   const valid = seconds.filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0);
   return Math.max(CRAWL_LIMITS.minCrawlDelayMs, ...valid.map((value) => Math.ceil(value * 1000)));
 }
 
-export function parseRobotsPolicy(origin: string, text: string): RobotsPolicy {
-  const robots = robotsParser(`${origin}/robots.txt`, text.replace(/^﻿/, ''));
-  const delayMs = crawlDelay([robots.getCrawlDelay(CRAWLER_PRODUCT_TOKEN), robots.getCrawlDelay('*')]);
+export function parseRobotsPolicy(origin: string, text: string, httpStatus?: number): RobotsPolicy {
+  const body = text.replace(/^﻿/, '');
+  const robots = robotsParser(`${origin}/robots.txt`, body);
+  const delayMs = crawlDelay(AGENTS.map((agent) => robots.getCrawlDelay(agent)));
   return {
     origin,
     status: 'found',
+    httpStatus,
     crawlDelayMs: delayMs,
     crawlDelayExceeded: delayMs > CRAWL_LIMITS.maxCrawlDelayMs,
     sitemaps: robots.getSitemaps(),
-    // Our token's group decides for our own fetches; Firecrawl fetches pages with its own
-    // agent, which falls under "*". Both must allow. Another origin is never allowed here.
-    isAllowed: (url) =>
-      robots.isAllowed(url, CRAWLER_PRODUCT_TOKEN) === true && robots.isAllowed(url, '*') === true,
+    body,
+    // robots-parser returns undefined for another origin; that is never allowed here.
+    isAllowed: (url) => AGENTS.every((agent) => robots.isAllowed(url, agent) === true),
   };
 }
 
-function unrestricted(origin: string): RobotsPolicy {
+export function unrestrictedPolicy(origin: string, httpStatus?: number): RobotsPolicy {
   return {
-    origin, status: 'not_found', crawlDelayMs: CRAWL_LIMITS.minCrawlDelayMs, crawlDelayExceeded: false, sitemaps: [],
-    isAllowed: (url) => new URL(url).origin === origin,
+    origin, status: 'not_found', httpStatus, crawlDelayMs: CRAWL_LIMITS.minCrawlDelayMs, crawlDelayExceeded: false,
+    sitemaps: [], isAllowed: (url) => new URL(url).origin === origin,
   };
 }
 
-function failed(origin: string, errorCode: string, httpStatus?: number): RobotsPolicy {
+export function failedPolicy(origin: string, errorCode: string, httpStatus?: number): RobotsPolicy {
   return {
     origin, status: 'error', errorCode, httpStatus, crawlDelayMs: CRAWL_LIMITS.minCrawlDelayMs,
     crawlDelayExceeded: false, sitemaps: [], isAllowed: () => false,
@@ -71,26 +79,31 @@ export async function fetchRobotsPolicy(origin: string, fetcher: CrawlFetcher): 
       accept: 'text/plain,*/*;q=0.1',
     });
     if (response.status >= 200 && response.status < 300) {
-      return parseRobotsPolicy(origin, new TextDecoder().decode(response.body));
+      return parseRobotsPolicy(origin, new TextDecoder().decode(response.body), response.status);
     }
-    if (response.status === 404 || response.status === 410) return unrestricted(origin);
-    return failed(origin, 'ROBOTS_UNAVAILABLE', response.status);
+    if (response.status === 404 || response.status === 410) return unrestrictedPolicy(origin, response.status);
+    return failedPolicy(origin, 'ROBOTS_UNAVAILABLE', response.status);
   } catch (error) {
-    return failed(origin, error instanceof OutboundError ? `ROBOTS_${error.code}` : 'ROBOTS_FETCH_FAILED');
+    return failedPolicy(origin, error instanceof OutboundError ? `ROBOTS_${error.code}` : 'ROBOTS_FETCH_FAILED');
   }
 }
 
-/** One robots.txt per origin, fetched once per run, for at most CRAWL_LIMITS.robotsMaxOrigins origins. */
-export function createRobotsCache(fetcher: CrawlFetcher): RobotsSource & { policies: () => RobotsPolicy[] } {
-  const policies = new Map<string, Promise<RobotsPolicy>>();
-  const settled: RobotsPolicy[] = [];
+/** One robots.txt per origin, fetched once, for at most CRAWL_LIMITS.robotsMaxOrigins origins. */
+export function createRobotsCache(
+  fetcher: CrawlFetcher,
+  preloaded: RobotsPolicy[] = [],
+  onFetched: (policy: RobotsPolicy) => Promise<void> = async () => undefined,
+): RobotsSource & { policies: () => RobotsPolicy[] } {
+  const policies = new Map<string, Promise<RobotsPolicy>>(preloaded.map((policy) => [policy.origin, Promise.resolve(policy)]));
+  const settled: RobotsPolicy[] = [...preloaded];
   return {
     policyFor: (url) => {
       const origin = new URL(url).origin;
       const known = policies.get(origin);
       if (known) return known;
-      if (policies.size >= CRAWL_LIMITS.robotsMaxOrigins) return Promise.resolve(failed(origin, 'ROBOTS_ORIGIN_LIMIT'));
-      const pending = fetchRobotsPolicy(origin, fetcher).then((policy) => {
+      if (policies.size >= CRAWL_LIMITS.robotsMaxOrigins) return Promise.resolve(failedPolicy(origin, 'ROBOTS_ORIGIN_LIMIT'));
+      const pending = fetchRobotsPolicy(origin, fetcher).then(async (policy) => {
+        await onFetched(policy);
         settled.push(policy);
         return policy;
       });

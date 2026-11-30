@@ -1,8 +1,9 @@
 import { z } from 'npm:zod@4.6.7';
+import type { ProviderPage } from './crawl/provider.ts';
+import { firecrawlBaseUrl } from './firecrawl-endpoint.ts';
 import { FirecrawlApiError, firecrawlHttpError } from './firecrawl-errors.ts';
 import { reportedCredits } from './firecrawl-usage.ts';
 
-const FIRECRAWL_SCRAPE_URL = 'https://api.firecrawl.dev/v2/scrape';
 const FIRECRAWL_TIMEOUT_MS = 45_000;
 const FIRECRAWL_PAGE_TIMEOUT_MS = 30_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -12,6 +13,7 @@ const scrapeResponseSchema = z.object({
   success: z.boolean(),
   data: z.object({
     markdown: z.string().optional(),
+    rawHtml: z.string().optional(),
     links: z.array(z.string()).optional(),
     metadata: z.record(z.string(), z.unknown()).nullable().optional(),
   }).optional(),
@@ -81,19 +83,59 @@ function safeErrorMessage(value: string | undefined): string | null {
   return message ? message.slice(0, MAX_ERROR_LENGTH) : null;
 }
 
+type ScrapeData = z.infer<typeof scrapeResponseSchema> & { data: NonNullable<z.infer<typeof scrapeResponseSchema>['data']> };
+
 export class FirecrawlClient {
+  private readonly scrapeUrl: string;
+
   constructor(
     private readonly apiKey: string,
     private readonly fetcher: typeof fetch = fetch,
-  ) {}
+    baseUrl: string = firecrawlBaseUrl(undefined),
+  ) {
+    this.scrapeUrl = `${baseUrl}/v2/scrape`;
+  }
 
+  /** Homepage analysis (M2): main-content markdown and link URLs. */
   async scrape(url: string): Promise<FirecrawlScrapeResult> {
+    const { payload, parsed } = await this.request(url, ['markdown', 'links']);
+    const metadata = parsed.data.metadata;
+    return {
+      markdown: parsed.data.markdown ?? '',
+      links: parsed.data.links ?? [],
+      title: metadataString(metadata, 'title'),
+      metaDescription: metadataString(metadata, 'description', 'og:description', 'ogDescription'),
+      httpStatus: metadataHttpStatus(metadata),
+      finalUrl: metadataString(metadata, 'url', 'sourceURL'),
+      creditsUsed: reportedCredits(payload),
+    };
+  }
+
+  /**
+   * Site crawl (M4): rendered HTML for our own extraction plus markdown for word counts. Firecrawl's
+   * links, images and metadata are not used for SEO fields (M4.0 spike: they are scoped to main
+   * content or include inlined iframe documents).
+   */
+  async scrapePage(url: string): Promise<ProviderPage> {
+    const { payload, parsed } = await this.request(url, ['markdown', 'rawHtml']);
+    const metadata = parsed.data.metadata;
+    return {
+      markdown: parsed.data.markdown ?? '',
+      rawHtml: parsed.data.rawHtml ?? null,
+      httpStatus: metadataHttpStatus(metadata),
+      finalUrl: metadataString(metadata, 'url', 'sourceURL'),
+      contentType: metadataString(metadata, 'contentType'),
+      creditsUsed: reportedCredits(payload),
+    };
+  }
+
+  private async request(url: string, formats: string[]): Promise<{ payload: unknown; parsed: ScrapeData }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FIRECRAWL_TIMEOUT_MS);
     try {
       let response: Response;
       try {
-        response = await this.fetcher(FIRECRAWL_SCRAPE_URL, {
+        response = await this.fetcher(this.scrapeUrl, {
           method: 'POST',
           headers: {
             authorization: `Bearer ${this.apiKey}`,
@@ -101,7 +143,7 @@ export class FirecrawlClient {
           },
           body: JSON.stringify({
             url,
-            formats: ['markdown', 'links'],
+            formats,
             onlyMainContent: true,
             maxAge: 0,
             timeout: FIRECRAWL_PAGE_TIMEOUT_MS,
@@ -147,29 +189,14 @@ export class FirecrawlClient {
           502,
         );
       }
-      if (!parsed.data.success || parsed.data.data?.markdown === undefined) {
+      if (!parsed.data.success || !parsed.data.data || parsed.data.data.markdown === undefined) {
         throw new FirecrawlApiError(
           'FIRECRAWL_SCRAPE_FAILED',
           safeErrorMessage(parsed.data.error) ?? 'Firecrawl could not scrape this website.',
           502,
         );
       }
-
-      const metadata = parsed.data.data.metadata;
-      return {
-        markdown: parsed.data.data.markdown,
-        links: parsed.data.data.links ?? [],
-        title: metadataString(metadata, 'title'),
-        metaDescription: metadataString(
-          metadata,
-          'description',
-          'og:description',
-          'ogDescription',
-        ),
-        httpStatus: metadataHttpStatus(metadata),
-        finalUrl: metadataString(metadata, 'url', 'sourceURL'),
-        creditsUsed: reportedCredits(payload),
-      };
+      return { payload, parsed: parsed.data as ScrapeData };
     } finally {
       clearTimeout(timeout);
     }

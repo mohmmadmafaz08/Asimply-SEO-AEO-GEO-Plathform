@@ -63,9 +63,13 @@ export function normalizeUrl(raw: string, base?: string): NormalizeResult {
   return { ok: true, url, normalizedUrl };
 }
 
-/** The frontier seed for a project's stored normalized URL: a bare origin gets "/" (as in SQL). */
+/**
+ * The frontier seed for a project's stored normalized URL, exactly as app_private.crawl_seed_url()
+ * computes it in SQL: a bare origin gets "/", then percent-escapes are normalized.
+ */
 export function seedUrl(projectNormalizedUrl: string): string {
-  return /^https?:\/\/[^/?#]+$/.test(projectNormalizedUrl) ? `${projectNormalizedUrl}/` : projectNormalizedUrl;
+  const withPath = /^https?:\/\/[^/?#]+$/.test(projectNormalizedUrl) ? `${projectNormalizedUrl}/` : projectNormalizedUrl;
+  return normalizePercentEncoding(withPath);
 }
 
 /** Lowercase hex sha-256 of the UTF-8 normalized URL. */

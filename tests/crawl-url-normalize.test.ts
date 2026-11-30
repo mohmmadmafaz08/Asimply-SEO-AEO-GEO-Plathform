@@ -92,9 +92,27 @@ test('the seed URL and its hash are exactly what the database stores', async () 
   }
 });
 
+// The same corpus is asserted against app_private.crawl_seed_url() in
+// supabase/tests/site_crawl_coordinator_test.sql, so both sides canonicalize identically.
+const SEED_CORPUS: Array<[string, string]> = [
+  ['https://mafazstudios.netlify.app', 'https://mafazstudios.netlify.app/'],
+  ['https://example.com/%7euser', 'https://example.com/~user'],
+  ['https://example.com/caf%c3%a9', 'https://example.com/caf%C3%A9'],
+  ['https://example.com/a%2fb', 'https://example.com/a%2Fb'],
+  ['https://example.com/%41%42c', 'https://example.com/ABc'],
+  ['https://example.com/100%', 'https://example.com/100%'],
+  ['https://example.com./', 'https://example.com./'],
+  ['https://xn--bcher-kva.example/de', 'https://xn--bcher-kva.example/de'],
+];
+
+test('seedUrl canonicalizes exactly like the database seed function', () => {
+  for (const [input, expected] of SEED_CORPUS) assert.equal(seedUrl(input), expected, input);
+});
+
 test('normalizing a seed derived from any project URL the app can store returns the same seed', () => {
   for (const typed of ['mafazstudios.netlify.app', 'HTTPS://WWW.Example.com/', 'http://example.com:8080',
-    'https://example.com/en/', 'https://bücher.example/de', 'https://example.com/a/b///', 'example.com/Shop']) {
+    'https://example.com/en/', 'https://bücher.example/de', 'https://example.com/a/b///', 'example.com/Shop',
+    'https://example.com/%7eteam', 'https://example.com/caf%c3%a9/menu']) {
     const seed = seedUrl(normalizeWebsiteUrl(typed));
     assert.equal(normalized(seed), seed, `seed for "${typed}"`);
   }

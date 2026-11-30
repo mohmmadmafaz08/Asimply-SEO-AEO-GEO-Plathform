@@ -8,7 +8,8 @@ import { parseSitemap } from './sitemap-xml.ts';
 // through sitemap indexes, within the crawl scope, robots rules and file, depth and URL limits.
 // Every sitemap URL considered gets one report entry, so a run can explain what it did.
 
-export type SitemapSkipReason = 'duplicate' | 'out_of_scope' | 'blocked' | 'invalid' | 'depth_limit' | 'file_limit' | 'url_limit';
+export type SitemapSkipReason =
+  | 'duplicate' | 'out_of_scope' | 'blocked' | 'invalid' | 'depth_limit' | 'file_limit' | 'url_limit' | 'time_limit';
 
 export type SitemapFileReport = {
   url: string;
@@ -30,6 +31,12 @@ export type SitemapDiscoveryInput = {
   robots: RobotsSource;
   fetcher: CrawlFetcher;
   limits?: SitemapLimits;
+  /** Politeness: waits this long before each sitemap request (the robots.txt crawl delay). */
+  pauseMs?: number;
+  pause?: (ms: number) => Promise<void>;
+  /** Epoch ms after which no further sitemap is requested (keeps one step inside its time budget). */
+  deadline?: number;
+  now?: () => number;
 };
 
 const DEFAULT_LIMITS: SitemapLimits = {
@@ -80,6 +87,14 @@ export async function discoverSitemapUrls(input: SitemapDiscoveryInput): Promise
     if (!(await input.robots.policyFor(scoped.url)).isAllowed(scoped.url)) { skip(scoped.url, 'blocked'); continue; }
     if (fetched >= limits.maxFiles) { skip(scoped.url, 'file_limit'); truncated = true; continue; }
     if (urls.length >= limits.maxUrls) { skip(scoped.url, 'url_limit'); truncated = true; continue; }
+    const pauseMs = input.pauseMs ?? 0;
+    const now = input.now ?? Date.now;
+    if (input.deadline !== undefined && now() + pauseMs + CRAWL_LIMITS.sitemapTimeoutMs > input.deadline) {
+      skip(scoped.url, 'time_limit');
+      truncated = true;
+      continue;
+    }
+    if (pauseMs > 0 && input.pause) await input.pause(pauseMs);
 
     fetched += 1;
     const download = await fetchSitemap(scoped.url, input.fetcher, limits.maxBytes);

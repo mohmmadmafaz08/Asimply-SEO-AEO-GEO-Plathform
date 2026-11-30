@@ -32,7 +32,7 @@ export type FrontierEntry = {
   url_hash: string;
   source: 'sitemap' | 'link' | 'redirect';
   depth: number;
-  skip_reason?: 'robots' | 'out_of_scope' | 'non_html';
+  skip_reason?: 'robots' | 'out_of_scope' | 'non_html' | 'duplicate_redirect';
   discovered_from_page_id?: string;
 };
 

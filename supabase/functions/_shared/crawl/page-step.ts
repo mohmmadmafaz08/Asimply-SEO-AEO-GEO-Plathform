@@ -1,0 +1,125 @@
+import { RunFinishedError } from '../analysis/store.ts';
+import { OutboundError } from '../outbound.ts';
+import { enqueueAll } from './discover-step.ts';
+import { classifyDiscovered, toFrontierEntries } from './discovery.ts';
+import { classifyProviderError, type ProviderPage, successUsage } from './provider.ts';
+import { createRobotsCache, type RobotsSource } from './robots.ts';
+import { createCrawlScope, type CrawlScope } from './scope.ts';
+import { type ClaimedUrl, fromStoredRobots, type UsageSettlement, toStoredRobots } from './site-store.ts';
+import { urlHash } from './url-normalize.ts';
+import type { SiteWorkerDeps } from './worker-deps.ts';
+
+// One page step: claim (idempotent per lease key), re-check scope, robots and DNS, record the
+// provider request before sending it, scrape, then save page and usage in one database call.
+// Returns a few fields only; page bodies never leave this function.
+
+export type PageStepKind =
+  | 'empty' | 'saved' | 'skipped' | 'page_failed' | 'page_retry' | 'transient' | 'provider_stop' | 'ended';
+
+export type PageStepResult = { kind: PageStepKind; code?: string; retryAfterMs?: number; more: boolean; at: number };
+
+export type PageStepInput = { runId: string; seedUrl: string; leaseKey: string; attempt: number };
+
+const MAX_LINKS_PER_PAGE = 500;
+
+async function context(deps: SiteWorkerDeps, input: PageStepInput): Promise<{ scope: CrawlScope; robots: RobotsSource }> {
+  const scope = createCrawlScope(input.seedUrl);
+  const stored = (await deps.store.loadRobots(input.runId)).map(fromStoredRobots);
+  const robots = createRobotsCache(deps.createFetcher(scope), stored,
+    (policy) => deps.store.saveRobots(input.runId, toStoredRobots(policy)));
+  return { scope, robots };
+}
+
+async function rejectBeforeRequest(deps: SiteWorkerDeps, input: PageStepInput, claimed: ClaimedUrl, scope: CrawlScope,
+  robots: RobotsSource): Promise<PageStepKind | null> {
+  const scoped = scope.classify(claimed.url);
+  if (scoped.decision === 'invalid' || scoped.decision === 'out_of_scope') {
+    await deps.store.complete(input.runId, claimed.id, 'skipped', 'out_of_scope');
+    return 'skipped';
+  }
+  if (!(await robots.policyFor(claimed.url)).isAllowed(claimed.url)) {
+    await deps.store.complete(input.runId, claimed.id, 'skipped', 'robots');
+    return 'skipped';
+  }
+  try {
+    await deps.assertPublicDestination(claimed.url);
+  } catch (error) {
+    if (!(error instanceof OutboundError)) throw error;
+    const retry = error.code === 'DNS_RESOLUTION_FAILED' || error.code === 'WEBSITE_TIMEOUT';
+    const status = await deps.store.complete(input.runId, claimed.id, retry ? 'retry' : 'failed', error.code);
+    return status === 'failed' ? 'page_failed' : 'page_retry';
+  }
+  return null;
+}
+
+async function persist(deps: SiteWorkerDeps, input: PageStepInput, claimed: ClaimedUrl, provider: ProviderPage,
+  key: string, scope: CrawlScope, robots: RobotsSource): Promise<{ kind: PageStepKind; code?: string }> {
+  if (provider.contentType && !/html/i.test(provider.contentType)) {
+    await deps.store.complete(input.runId, claimed.id, 'skipped', 'non_html');
+    return { kind: 'skipped' };
+  }
+  const finalUrl = provider.finalUrl ?? claimed.url;
+  const final = scope.classify(finalUrl);
+  if (final.decision === 'invalid' || final.decision === 'out_of_scope' || !final.normalizedUrl || !final.url) {
+    await deps.store.complete(input.runId, claimed.id, 'failed', 'REDIRECTED_OFF_SITE');
+    return { kind: 'page_failed', code: 'REDIRECTED_OFF_SITE' };
+  }
+  if (final.normalizedUrl !== claimed.normalizedUrl) {
+    await deps.store.enqueue(input.runId, [{
+      url: final.url, normalized_url: final.normalizedUrl, url_hash: await urlHash(final.normalizedUrl),
+      source: 'redirect', depth: claimed.depth, skip_reason: 'duplicate_redirect',
+    }]);
+  }
+  const extraction = deps.extract({ url: claimed.url, finalUrl, provider });
+  const pageId = await deps.store.savePage(input.runId, claimed.id, extraction.page, provider.creditsUsed, key);
+  if (extraction.links.length > 0) {
+    const seen = new Set(await deps.store.knownUrls(input.runId));
+    const classified = await classifyDiscovered(extraction.links.slice(0, MAX_LINKS_PER_PAGE), { base: finalUrl, scope, robots, seen });
+    await enqueueAll(deps.store, input.runId,
+      toFrontierEntries(classified, { source: 'link', depth: claimed.depth + 1, discoveredFromPageId: pageId }));
+  }
+  return { kind: 'saved' };
+}
+
+export async function processNextUrl(deps: SiteWorkerDeps, input: PageStepInput): Promise<PageStepResult> {
+  let settlement: UsageSettlement | null = null;
+  let key = '';
+  const finish = async (kind: PageStepKind, extra: Partial<PageStepResult> = {}): Promise<PageStepResult> => {
+    const counts = await deps.store.counts(input.runId);
+    return { kind, ...extra, more: counts.pending > 0, at: deps.now() };
+  };
+  try {
+    const claimed = await deps.store.claim(input.runId, input.leaseKey);
+    if (!claimed) return { kind: 'empty', more: false, at: deps.now() };
+    const { scope, robots } = await context(deps, input);
+    const rejected = await rejectBeforeRequest(deps, input, claimed, scope, robots);
+    if (rejected) return await finish(rejected);
+
+    const prefix = `firecrawl:scrape:${input.runId}:${claimed.id}:`;
+    key = `${prefix}${input.leaseKey}:a${claimed.attempts}:t${input.attempt}`;
+    await deps.store.beginRequest(input.runId, key, prefix);
+    let provider: ProviderPage;
+    try {
+      provider = await deps.scrape(claimed.url);
+    } catch (error) {
+      const failure = classifyProviderError(error);
+      if (!failure) throw error;
+      settlement = failure.usage;
+      await deps.store.settleRequest(key, failure.usage);
+      const status = await deps.store.complete(input.runId, claimed.id, 'retry', failure.code);
+      if (failure.scope === 'provider') return await finish('provider_stop', { code: failure.code });
+      if (failure.scope === 'transient') return await finish('transient', { code: failure.code, retryAfterMs: failure.retryAfterMs });
+      return await finish(status === 'failed' ? 'page_failed' : 'page_retry', { code: failure.code });
+    }
+    settlement = successUsage(provider.creditsUsed);
+    const outcome = await persist(deps, input, claimed, provider, key, scope, robots);
+    // save_crawled_page records reported credits; otherwise (or when not saved) settle explicitly.
+    await deps.store.settleRequest(key, settlement);
+    return await finish(outcome.kind, outcome.code ? { code: outcome.code } : {});
+  } catch (error) {
+    if (!(error instanceof RunFinishedError)) throw error;
+    // Cancelled or ended meanwhile: still record what the provider answered, then stop.
+    if (settlement && key) await deps.store.settleRequest(key, settlement);
+    return { kind: 'ended', more: false, at: deps.now() };
+  }
+}

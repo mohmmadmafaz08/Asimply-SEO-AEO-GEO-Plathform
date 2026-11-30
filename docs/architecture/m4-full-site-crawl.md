@@ -397,7 +397,7 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 | 4.0 | Spike: 3 Firecrawl scrapes with `rawHtml`; confirm Inngest step limits | **Done 2026-11-30**: §4 limits and §5 matrix updated with facts (3 credits used) |
 | 4.1 | Migrations, RLS, pgTAP, RPC skeletons; backfill fingerprints | **Done 2026-11-30** (see §15.1) |
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
-| 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | Worker integration tests |
+| 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | Extractor tests |
 | 4.5 | Rules v2 and site rules, summary | Rule tests; validation site in a local dev run |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
@@ -465,6 +465,53 @@ Modules in `supabase/functions/_shared/crawl/` (no database change, no Firecrawl
 - Deno resolution: the modules import `robots-parser` and `fast-xml-parser` by bare name (Node tests resolve the
   exact-version devDependencies); the worker function's `deno.json` maps both to the same pinned `npm:` versions
   in 4.3.
+
+### 15.3 Phase 4.3 as built
+
+Migration `20261201090000_site_crawl_coordinator.sql`; coordinator in `supabase/functions/_shared/crawl/`
+(`site-worker.ts`, `discover-step.ts`, `page-step.ts`, `limits.ts`, `provider.ts`, `site-store.ts`,
+`site-supabase-store.ts`); wired in `supabase/functions/inngest/functions.ts`. Site runs cannot be started by
+the API or UI yet: `start-analysis` still creates homepage runs only.
+
+- **Flow** (one Inngest run): `start` → `discover` → (`delay-n` durable sleep, `page-n`)* → `close` → `summarize`
+  → `finish`. Steps return a few fields only (tested: ≤ 1 KB, no page body or provider response).
+- **Seed canonicalization**: `app_private.crawl_seed_url()` applies the same percent-encoding normalization as the
+  TypeScript normalizer; a shared corpus is asserted in both pgTAP and unit tests. Discovery still fails a run
+  with `SEED_NORMALIZATION_MISMATCH` if the stored seed is not in the crawler's form.
+- **robots.txt**: fetched once per origin and stored per run (`analysis_crawl_robots`), so every step applies the
+  same rules. A URL is crawled only if `AsimplyBot`, `FirecrawlAgent` (Firecrawl's documented token) and `*` all
+  allow it. Firecrawl's docs state robots handling only for `/crawl`; whether `/scrape` checks robots.txt is
+  not documented, so we enforce it ourselves before every request.
+- **Before every provider request**: scope, robots and a fresh DNS check (all addresses public). Firecrawl then
+  resolves and connects from its own network; that connection cannot be pinned by Asimply.
+- **Claims** are idempotent per lease key (`<inngest run id>:page-<n>`): a retried step processes the same URL and
+  draws no extra budget; two worker instances never fetch the same URL.
+- **Usage**: an intent row (`pending`) is written before each request and settled after it with `outcome`
+  (`succeeded`/`failed`/`unknown`) and `credits_basis` (`reported` by Firecrawl, `estimated` from its billing
+  rule, `unknown`). **Crash window**: if the worker dies after Firecrawl received a request but before the result
+  is stored, the retried step sends a new request; the earlier intent becomes `unknown` and still counts against
+  the budget. Exactly-once billing at the provider cannot be guaranteed.
+- **Failures**: provider-wide (invalid key, forbidden, credits exhausted) stop the crawl at once; transient
+  (rate limit with `Retry-After` back-off up to 60 s, 5xx, timeouts) retry the URL, and 5 in a row stop the crawl;
+  page-specific (`FIRECRAWL_SCRAPE_FAILED`) retry up to 3 attempts. The run fails for too many page failures only
+  after at least 5 pages completed and more than half failed; with 0 pages fetched it fails with the provider's
+  code or `NO_PAGES_FETCHED`; otherwise it succeeds, `partial` when anything was left out.
+- **Limits**: the planned limit is the smallest of the run's page limit (≤ 300 ceiling, enforced in SQL too), step
+  capacity (1,000 steps − 36 reserved, 2 steps per attempt) and time capacity (2 h − 10 min reserve, at typical page
+  time). Before each attempt the worker checks worst-case step and time costs and stops with `step_limit` or
+  `time_limit` (remaining URLs skipped with that reason). The reconciler ends any run active 135 min after start
+  (`RUN_TIME_LIMIT`), so a run cannot stay active or keep its reservation past the Inngest timeout.
+- **Ending a run by any path** (success, failure, cancellation, reconciler) releases the reservation, closes leased
+  URLs as `RUN_ENDED` and marks unsettled requests `unknown`; a late provider answer can still settle them.
+- **Cancellation**: `cancel_analysis_run` (owner, admin, editor) ends the run as `RUN_CANCELLED`; the worker stops at
+  its next database call. No API endpoint yet.
+- **Extraction** in 4.3 records fetch facts only (status, final URL, word count) and marks every HTML signal
+  `not_checked`. Redirects to another site fail the URL; redirects within scope record the target as
+  `duplicate_redirect`.
+- **Deno**: Deno 2.9.8 type-checks all Edge Functions; `inngest/deno.json` pins `robots-parser@3.1.2` and
+  `fast-xml-parser@5.12.1`. Local integration (Inngest Dev Server + `supabase functions serve`, fake Firecrawl
+  replaying the spike response) ran success, provider-failure and cancellation scenarios against the real
+  robots.txt of the validation site.
 
 ## 16. Acceptance criteria
 

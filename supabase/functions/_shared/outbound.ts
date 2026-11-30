@@ -244,7 +244,7 @@ async function connectPinned(
 }
 
 class TlsHandshakeError extends Error {
-  constructor(readonly cause: unknown) {
+  constructor(override readonly cause: unknown) {
     super('TLS handshake failed');
     this.name = 'TlsHandshakeError';
   }

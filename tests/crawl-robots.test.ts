@@ -32,10 +32,20 @@ test('RFC 9309: directives and product tokens are case-insensitive; groups for o
   assert.equal(allowed(rules, '/c'), true);
 });
 
-test('both our product token group and the "*" group must allow, because Firecrawl fetches with its own agent', () => {
+test('AsimplyBot, FirecrawlAgent and "*" must all allow: Firecrawl fetches pages and applies FirecrawlAgent rules', () => {
   assert.equal(allowed('User-agent: *\nDisallow: /\n\nUser-agent: AsimplyBot\nAllow: /', '/page'), false);
   assert.equal(allowed('User-agent: AsimplyBot\nDisallow: /private\n\nUser-agent: *\nAllow: /', '/private/x'), false);
+  assert.equal(allowed('User-agent: FirecrawlAgent\nDisallow: /\n\nUser-agent: *\nAllow: /', '/page'), false);
+  assert.equal(allowed('User-agent: firecrawlagent\nDisallow: /shop', '/shop/a'), false);
   assert.equal(allowed('User-agent: SomeOtherBot\nDisallow: /', '/page'), true);
+});
+
+test('the crawl delay also honours the FirecrawlAgent group', () => {
+  assert.equal(policy('User-agent: FirecrawlAgent\nCrawl-delay: 7\nAllow: /').crawlDelayMs, 7000);
+});
+
+test('a found policy keeps its body so later steps evaluate the same rules', () => {
+  assert.equal(policy('User-agent: *\nDisallow: /x').body, 'User-agent: *\nDisallow: /x');
 });
 
 test('rules before any user-agent line are ignored; comments, CRLF and a BOM are handled', () => {
