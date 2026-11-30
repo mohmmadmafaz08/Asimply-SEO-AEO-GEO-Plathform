@@ -125,21 +125,33 @@ export async function getRun(
   }
 }
 
-/** Runs of a project, newest first, one page at a time (keyset on created_at). */
+/** Position after the last run shown. Both fields are needed: runs can share a created_at. */
+export type HistoryCursor = { createdAt: string; id: string };
+
+const historyCursorSchema = z.object({ createdAt: z.iso.datetime({ offset: true }), id: uuidSchema });
+
+/** Runs of a project, newest first, one page at a time (keyset on created_at, then id). */
 export async function getRunHistory(
   projectId: string,
-  before: string | null = null,
+  after: HistoryCursor | null = null,
   client: SupabaseClient = getSupabaseClient(),
 ): Promise<ApiResult<{ runs: AnalysisRun[]; hasMore: boolean }>> {
   if (!validIds(projectId)) return apiErr('INVALID_PROJECT_ID', 'The project ID is invalid.', false);
+  const cursor = after ? historyCursorSchema.safeParse(after) : null;
+  if (cursor && !cursor.success) return apiErr('INVALID_HISTORY_CURSOR', 'The history position is invalid.', false);
   try {
     let query = client
       .from('analysis_runs')
       .select(RUN_COLUMNS)
       .eq('project_id', projectId)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(HISTORY_PAGE_SIZE + 1);
-    if (before) query = query.lt('created_at', before);
+    if (cursor?.success) {
+      // Validated values only; quoted because timestamps contain ':' and '+'.
+      const { createdAt, id } = cursor.data;
+      query = query.or(`created_at.lt."${createdAt}",and(created_at.eq."${createdAt}",id.lt.${id})`);
+    }
     const { data, error } = await query;
     if (error) return apiErr('ANALYSIS_HISTORY_LOAD_FAILED', error.message);
     const parsed = z.array(runRowSchema).safeParse(data ?? []);

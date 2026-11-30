@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiResult } from '@/src/lib/types';
 import type { AnalysisRunsSummary } from '@/src/lib/api/analysisApi';
-import { getRun, getRunFindings, getRunHistory, getRunPages } from '@/src/lib/api/auditApi';
+import { getRun, getRunFindings, getRunHistory, getRunPages, type HistoryCursor } from '@/src/lib/api/auditApi';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 
 function unwrap<T>(result: ApiResult<T>, fallback: string): T {
@@ -51,9 +51,12 @@ export function useRunPages(projectId: string, runId: string | null) {
 export function useRunHistory(projectId: string) {
   return useInfiniteQuery({
     queryKey: queryKeys.runHistory(projectId),
-    initialPageParam: null as string | null,
+    initialPageParam: null as HistoryCursor | null,
     queryFn: async ({ pageParam }) => unwrap(await getRunHistory(projectId, pageParam), 'Could not load analysis history.'),
-    getNextPageParam: (last) => (last.hasMore ? last.runs[last.runs.length - 1]?.createdAt ?? null : null),
+    getNextPageParam: (last): HistoryCursor | null => {
+      const final = last.runs[last.runs.length - 1];
+      return last.hasMore && final ? { createdAt: final.createdAt, id: final.id } : null;
+    },
     staleTime: 0,
   });
 }

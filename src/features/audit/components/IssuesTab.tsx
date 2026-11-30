@@ -110,6 +110,7 @@ export function IssuesTab({ findings, filters, pageNumber, onFiltersChange, onPa
       {findings.truncated && <TruncationNotice shown={findings.items.length} total={findings.total} />}
       <p className="text-[12px] text-[var(--text-muted)]" aria-live="polite">
         {filtered.length} of {findings.items.length} findings
+        {findings.truncated && ` (the first ${findings.items.length} of ${findings.total} are loaded)`}
       </p>
       {filtered.length === 0 ? (
         <NoFilterResults onReset={() => onFiltersChange(resetFilters)} />

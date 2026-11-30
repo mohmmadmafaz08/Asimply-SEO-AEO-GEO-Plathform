@@ -19,7 +19,7 @@ function fakeClient(response: { data: unknown; error?: { message: string } | nul
       const call: Call = { table, ops: [] };
       calls.push(call);
       const builder: Record<string, unknown> = {};
-      for (const op of ['select', 'eq', 'order', 'limit', 'lt', 'range']) {
+      for (const op of ['select', 'eq', 'order', 'limit', 'lt', 'or', 'range']) {
         builder[op] = (...args: unknown[]) => {
           call.ops.push([op, ...args]);
           return builder;
@@ -115,19 +115,28 @@ test('pages load bounded and project-scoped', async () => {
   assert.equal(result.data.items[0].wordCount, 402);
 });
 
-test('history is paged with a created_at cursor and reports more pages', async () => {
+test('history is paged with a (created_at, id) cursor, so runs sharing a timestamp are not skipped', async () => {
   const rows = Array.from({ length: HISTORY_PAGE_SIZE + 1 }, (_, index) => ({
     ...RUN_ROW, id: `${RUN.slice(0, -2)}${String(index).padStart(2, '0')}`,
   }));
   const { client, calls } = fakeClient({ data: rows });
-  const result = await getRunHistory(PROJECT, '2026-11-29T00:00:00Z', client);
+  const at = '2026-11-29T11:40:17.158364+00:00';
+  const result = await getRunHistory(PROJECT, { createdAt: at, id: RUN }, client);
 
   assert.deepEqual(opsOf(calls[0], 'eq'), [['project_id', PROJECT]]);
+  assert.deepEqual(opsOf(calls[0], 'order'), [['created_at', { ascending: false }], ['id', { ascending: false }]]);
   assert.deepEqual(opsOf(calls[0], 'limit'), [[HISTORY_PAGE_SIZE + 1]]);
-  assert.deepEqual(opsOf(calls[0], 'lt'), [['created_at', '2026-11-29T00:00:00Z']]);
+  assert.deepEqual(opsOf(calls[0], 'or'), [[`created_at.lt."${at}",and(created_at.eq."${at}",id.lt.${RUN})`]]);
   assert.ok(result.ok && result.data);
   assert.equal(result.data.runs.length, HISTORY_PAGE_SIZE);
   assert.equal(result.data.hasMore, true);
+});
+
+test('a malformed history cursor is refused before any request', async () => {
+  const { client, calls } = fakeClient({ data: [] });
+  const result = await getRunHistory(PROJECT, { createdAt: '1) or (1=1', id: RUN }, client);
+  assert.equal(result.ok, false);
+  assert.equal(calls.length, 0);
 });
 
 test('database errors surface as errors, not empty results', async () => {

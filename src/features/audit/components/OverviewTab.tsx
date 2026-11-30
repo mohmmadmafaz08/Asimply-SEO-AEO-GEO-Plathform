@@ -50,8 +50,10 @@ export function OverviewTab({ run, findings, issuesHref, findingHref }: Props) {
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Audit metrics">
         <MetricTile label="Pages analysed" value={run.pagesDone} />
         <MetricTile label="Total findings" value={findings.total} />
+        {/* Severity counts come from the loaded findings; say so when not all are loaded. */}
         {SEVERITIES.map((severity) => (
-          <MetricTile key={severity} label={SEVERITY_LABELS[severity]} value={counts[severity]} />
+          <MetricTile key={severity} label={SEVERITY_LABELS[severity]} value={counts[severity]}
+            hint={findings.truncated ? `In the first ${findings.items.length} loaded` : undefined} />
         ))}
       </dl>
       {findings.truncated && <TruncationNotice shown={findings.items.length} total={findings.total} />}
