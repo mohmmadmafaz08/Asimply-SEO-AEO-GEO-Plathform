@@ -1,6 +1,7 @@
 {
   "imports": {
     "robots-parser": "npm:robots-parser@3.1.2",
-    "fast-xml-parser": "npm:fast-xml-parser@5.12.1"
+    "fast-xml-parser": "npm:fast-xml-parser@5.12.1",
+    "parse5": "npm:parse5@8.1.1"
   }
 }

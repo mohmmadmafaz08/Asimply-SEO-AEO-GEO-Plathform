@@ -5,6 +5,7 @@ import { classifyDiscovered, toFrontierEntries } from './discovery.ts';
 import { classifyProviderError, type ProviderPage, successUsage } from './provider.ts';
 import { createRobotsCache, type RobotsSource } from './robots.ts';
 import { createCrawlScope, type CrawlScope } from './scope.ts';
+import { observeSource, type SourceObservation } from './source.ts';
 import { type ClaimedUrl, fromStoredRobots, type UsageSettlement, toStoredRobots } from './site-store.ts';
 import { urlHash } from './url-normalize.ts';
 import type { SiteWorkerDeps } from './worker-deps.ts';
@@ -18,16 +19,17 @@ export type PageStepKind =
 
 export type PageStepResult = { kind: PageStepKind; code?: string; retryAfterMs?: number; more: boolean; at: number };
 
-export type PageStepInput = { runId: string; seedUrl: string; leaseKey: string; attempt: number };
+export type PageStepInput = { runId: string; seedUrl: string; leaseKey: string; attempt: number; crawlDelayMs: number };
 
 const MAX_LINKS_PER_PAGE = 500;
 
-async function context(deps: SiteWorkerDeps, input: PageStepInput): Promise<{ scope: CrawlScope; robots: RobotsSource }> {
+async function context(deps: SiteWorkerDeps, input: PageStepInput) {
   const scope = createCrawlScope(input.seedUrl);
+  const fetcher = deps.createFetcher(scope);
   const stored = (await deps.store.loadRobots(input.runId)).map(fromStoredRobots);
-  const robots = createRobotsCache(deps.createFetcher(scope), stored,
+  const robots: RobotsSource = createRobotsCache(fetcher, stored,
     (policy) => deps.store.saveRobots(input.runId, toStoredRobots(policy)));
-  return { scope, robots };
+  return { scope, robots, fetcher };
 }
 
 async function rejectBeforeRequest(deps: SiteWorkerDeps, input: PageStepInput, claimed: ClaimedUrl, scope: CrawlScope,
@@ -53,7 +55,7 @@ async function rejectBeforeRequest(deps: SiteWorkerDeps, input: PageStepInput, c
 }
 
 async function persist(deps: SiteWorkerDeps, input: PageStepInput, claimed: ClaimedUrl, provider: ProviderPage,
-  key: string, scope: CrawlScope, robots: RobotsSource): Promise<{ kind: PageStepKind; code?: string }> {
+  key: string, scope: CrawlScope, robots: RobotsSource, source: SourceObservation): Promise<{ kind: PageStepKind; code?: string }> {
   if (provider.contentType && !/html/i.test(provider.contentType)) {
     await deps.store.complete(input.runId, claimed.id, 'skipped', 'non_html');
     return { kind: 'skipped' };
@@ -70,7 +72,7 @@ async function persist(deps: SiteWorkerDeps, input: PageStepInput, claimed: Clai
       source: 'redirect', depth: claimed.depth, skip_reason: 'duplicate_redirect',
     }]);
   }
-  const extraction = deps.extract({ url: claimed.url, finalUrl, provider });
+  const extraction = await deps.extract({ url: claimed.url, finalUrl: final.url, provider, source, scope });
   const pageId = await deps.store.savePage(input.runId, claimed.id, extraction.page, provider.creditsUsed, key);
   if (extraction.links.length > 0) {
     const seen = new Set(await deps.store.knownUrls(input.runId));
@@ -91,12 +93,16 @@ export async function processNextUrl(deps: SiteWorkerDeps, input: PageStepInput)
   try {
     const claimed = await deps.store.claim(input.runId, input.leaseKey);
     if (!claimed) return { kind: 'empty', more: false, at: deps.now() };
-    const { scope, robots } = await context(deps, input);
+    const { scope, robots, fetcher } = await context(deps, input);
     const rejected = await rejectBeforeRequest(deps, input, claimed, scope, robots);
     if (rejected) return await finish(rejected);
 
     const prefix = `firecrawl:scrape:${input.runId}:${claimed.id}:`;
     key = `${prefix}${input.leaseKey}:a${claimed.attempts}:t${input.attempt}`;
+    // The server's own response first, then the crawl delay, then the provider: two requests to the
+    // site, spaced as robots.txt asks. A delay too long for one step leaves the source not checked.
+    const source = await observeSource(claimed.url, fetcher, input.crawlDelayMs);
+    if (source.status !== 'not_checked') await deps.pause(input.crawlDelayMs);
     await deps.store.beginRequest(input.runId, key, prefix);
     let provider: ProviderPage;
     try {
@@ -112,7 +118,7 @@ export async function processNextUrl(deps: SiteWorkerDeps, input: PageStepInput)
       return await finish(status === 'failed' ? 'page_failed' : 'page_retry', { code: failure.code });
     }
     settlement = successUsage(provider.creditsUsed);
-    const outcome = await persist(deps, input, claimed, provider, key, scope, robots);
+    const outcome = await persist(deps, input, claimed, provider, key, scope, robots, source);
     // save_crawled_page records reported credits; otherwise (or when not saved) settle explicitly.
     await deps.store.settleRequest(key, settlement);
     return await finish(outcome.kind, outcome.code ? { code: outcome.code } : {});

@@ -85,7 +85,7 @@ export async function runSiteCrawl(
     stepsUsed += 1;
     await step.sleep(`delay-${index}`, waitMs);
     const result = await run(`page-${index}`, () =>
-      processNextUrl(deps, { runId, seedUrl: plan.seedUrl, leaseKey: `${input.instanceId}:page-${index}`, attempt: input.attempt }));
+      processNextUrl(deps, { runId, seedUrl: plan.seedUrl, leaseKey: `${input.instanceId}:page-${index}`, attempt: input.attempt, crawlDelayMs: plan.crawlDelayMs }));
     if (isEnded(result) || result.kind === 'ended') return ended();
     state.at = result.at;
     more = result.more && result.kind !== 'empty';

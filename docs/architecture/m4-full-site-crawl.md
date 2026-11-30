@@ -422,8 +422,8 @@ from the plan above, decided while building:
   sha256(utf8(normalized_url))`. The 4.2 normalizer must produce the same string for the same URL (tested there).
 - **Fingerprints** are filled by a trigger when the writer gives none, so the M2 writer is unchanged; existing
   findings were backfilled. `(run_id, page_id, rule_id)` uniqueness became `(run_id, fingerprint)`.
-- **Signal provenance**: `signal_status` maps each signal family to `collected`, `unavailable` or `not_checked`; a
-  family missing from the map was not part of that run's engine. Source-HTML head values live in `head_source`,
+- **Signal provenance**: `signal_status` maps each signal family to `collected`, `truncated` (collected, but capped
+  before every item was stored; added in M4.4), `unavailable` or `not_checked`; a family missing from the map was not part of that run's engine. Source-HTML head values live in `head_source`,
   with the differing fields in `head_source_differs`.
 - **Inngest**: `save_crawled_page` writes the page and all its evidence in one transaction and returns only the
   page id, so durable steps never carry HTML or provider responses.

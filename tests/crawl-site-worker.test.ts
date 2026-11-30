@@ -17,12 +17,20 @@ type Setup = {
   clock?: { now: number; perScrapeMs?: number };
   steps?: FakeSteps;
   instanceId?: string;
+  sourceError?: Error;
 };
 
 function harness(setup: Setup) {
   const store = setup.store ?? new FakeSiteStore();
   const steps = setup.steps ?? new FakeSteps();
   const site = website(setup.files ?? { '/robots.txt': 'User-agent: *\nAllow: /' });
+  const events: string[] = [];
+  const ownFetcher = site.fetcher;
+  site.fetcher = async (url, request) => {
+    events.push(`own:${new URL(url).pathname}`);
+    if (setup.sourceError && !url.endsWith('.txt') && !url.endsWith('.xml')) throw setup.sourceError;
+    return ownFetcher(url, request);
+  };
   const scraped: string[] = [];
   const calls = new Map<string, number>();
   const clock = setup.clock ?? { now: 1_000_000 };
@@ -31,6 +39,7 @@ function harness(setup: Setup) {
     createFetcher: () => site.fetcher,
     scrape: async (url) => {
       scraped.push(url);
+      events.push(`provider:${new URL(url).pathname}`);
       const call = (calls.get(url) ?? 0) + 1;
       calls.set(url, call);
       clock.now += setup.clock?.perScrapeMs ?? 0;
@@ -42,14 +51,17 @@ function harness(setup: Setup) {
     assertPublicDestination: async (url) => {
       if (setup.unsafe?.includes(new URL(url).hostname)) throw new OutboundError('UNSAFE_DESTINATION', 'private');
     },
-    extract: ({ url, provider }) => ({
-      page: { final_url: provider.finalUrl, http_status: provider.httpStatus, fetch_status: 'fetched' },
+    extract: async ({ url, provider, source }) => ({
+      page: { final_url: provider.finalUrl, http_status: provider.httpStatus, fetch_status: 'fetched',
+        head_source: { status: source.status, reason: source.status === 'collected' ? null : source.reason } },
       links: setup.links?.[url] ?? [],
     }),
     now: () => clock.now,
-    pause: async () => undefined,
+    pause: async (ms) => {
+      events.push(`pause:${ms}`);
+    },
   };
-  return { store, steps, deps, scraped, site, clock };
+  return { store, steps, deps, scraped, site, clock, events };
 }
 
 /** Re-invokes the worker like Inngest: memoized steps replay, a thrown step is retried. */
@@ -309,6 +321,33 @@ test('durable step outputs stay small and never carry page bodies or provider re
     assert.ok(json.length <= 1024, `${id} returned ${json.length} bytes`);
     assert.doesNotMatch(json, /rawHtml|markdown|<html|studio studio/, id);
   }
+});
+
+test('each page: server-source request, then the crawl delay, then the provider request', async () => {
+  const h = harness({ files: { '/robots.txt': 'User-agent: *\nCrawl-delay: 3', '/': '<html><head><title>Home</title></head></html>' } });
+  await drive(h);
+  const page = h.events.slice(h.events.indexOf('own:/'));
+  assert.deepEqual(page.slice(0, 3), ['own:/', 'pause:3000', 'provider:/']);
+  assert.deepEqual(h.steps.sleeps.map(([, ms]) => ms), [3000], 'the durable delay precedes the server request');
+  assert.deepEqual((h.store.pages.values().next().value?.page as Record<string, unknown>).head_source, { status: 'collected', reason: null });
+});
+
+test('a crawl delay too long to space two requests in one step leaves the source not checked, never rushed', async () => {
+  const h = harness({ files: { '/robots.txt': 'User-agent: *\nCrawl-delay: 20' } });
+  await drive(h);
+  assert.ok(!h.events.includes('own:/'), 'no server-source request for the page');
+  const pageStep = h.events.slice(h.events.indexOf('own:/sitemap.xml') + 1);
+  assert.deepEqual(pageStep, ['provider:/'], 'the page step makes only the provider request');
+  assert.deepEqual((h.store.pages.values().next().value?.page as Record<string, unknown>).head_source,
+    { status: 'not_checked', reason: 'crawl_delay' });
+});
+
+test('a failed server-source request is recorded as unavailable and the provider request still happens', async () => {
+  const h = harness({ sourceError: new OutboundError('WEBSITE_TIMEOUT', 'slow') });
+  await drive(h);
+  assert.deepEqual(h.scraped, [page('/')]);
+  assert.deepEqual((h.store.pages.values().next().value?.page as Record<string, unknown>).head_source,
+    { status: 'unavailable', reason: 'WEBSITE_TIMEOUT' });
 });
 
 test('a seed that the crawler would normalize differently fails the run before fetching', async () => {

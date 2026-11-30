@@ -12,7 +12,7 @@ import { createSupabaseAnalysisStore } from '../_shared/analysis/supabase-store.
 import { markRunFailed, runAnalysis, type StepRunner } from '../_shared/analysis/worker.ts';
 import { CRAWLER_USER_AGENT } from '../_shared/crawl/config.ts';
 import { assertPublicDestination } from '../_shared/crawl/destination.ts';
-import { recordFetchFacts } from '../_shared/crawl/page-record.ts';
+import { buildPageRecord } from '../_shared/crawl/page-builder.ts';
 import { createSupabaseSiteCrawlStore } from '../_shared/crawl/site-supabase-store.ts';
 import { runSiteCrawl, type SiteStepRunner, type SiteWorkerDeps } from '../_shared/crawl/site-worker.ts';
 
@@ -36,7 +36,7 @@ function siteDeps(): SiteWorkerDeps {
       fetchVerified(url, { ...request, userAgent: CRAWLER_USER_AGENT, validateUrl: scope.assertFetchable }),
     scrape: (url) => firecrawl().scrapePage(url),
     assertPublicDestination: (url) => assertPublicDestination(url),
-    extract: recordFetchFacts,
+    extract: buildPageRecord,
     now: () => Date.now(),
     pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

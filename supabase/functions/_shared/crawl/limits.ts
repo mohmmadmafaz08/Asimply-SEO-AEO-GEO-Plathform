@@ -14,10 +14,15 @@ export const RUN_LIMITS = {
   finishTimeoutMs: 2 * 60 * 60_000,
   /** Time kept for finalization, and as margin before Inngest's finish timeout. */
   finalizeReserveMs: 10 * 60_000,
-  /** Worst case for one page step (Firecrawl timeout 45 s plus database calls). */
-  pageStepWorstMs: 60_000,
+  /**
+   * Worst case for one page step without its in-step pause: server-source request (15 s), Firecrawl
+   * (45 s), HTML extraction of up to 2 MB twice and the database calls.
+   */
+  pageStepWorstMs: 90_000,
   /** Typical page step, used only to plan the reported limit; the hard stop uses the worst case. */
   pageStepTypicalMs: 15_000,
+  /** Crawl delays up to this are also waited inside the page step, between its two requests. */
+  inlineDelayMaxMs: 15_000,
   /** Temporary hard ceiling (database enforces it too). */
   pageCeiling: 300,
   /** The failure ratio is only judged after this many completed pages. */
@@ -29,13 +34,18 @@ export const RUN_LIMITS = {
 
 export type PlannedLimit = { limit: number; boundBy: 'page_limit' | 'ceiling' | 'steps' | 'time' };
 
+/** Waiting per attempt: the durable sleep, plus the in-step pause when the source is requested. */
+function waitPerAttemptMs(crawlDelayMs: number): number {
+  return crawlDelayMs + (crawlDelayMs <= RUN_LIMITS.inlineDelayMaxMs ? crawlDelayMs : 0);
+}
+
 /** The page limit this run can actually reach, from its reservation, steps and remaining time. */
 export function plannedPageLimit(input: { pageLimit: number; crawlDelayMs: number; elapsedMs: number }): PlannedLimit {
   const stepCapacity = Math.floor(
     (RUN_LIMITS.maxSteps - RUN_LIMITS.fixedSteps - RUN_LIMITS.finalizeSteps - RUN_LIMITS.recoverySteps) / RUN_LIMITS.stepsPerAttempt,
   );
   const remainingMs = RUN_LIMITS.finishTimeoutMs - RUN_LIMITS.finalizeReserveMs - input.elapsedMs;
-  const timeCapacity = Math.max(0, Math.floor(remainingMs / (input.crawlDelayMs + RUN_LIMITS.pageStepTypicalMs)));
+  const timeCapacity = Math.max(0, Math.floor(remainingMs / (waitPerAttemptMs(input.crawlDelayMs) + RUN_LIMITS.pageStepTypicalMs)));
   const candidates: PlannedLimit[] = [
     { limit: input.pageLimit, boundBy: 'page_limit' },
     { limit: RUN_LIMITS.pageCeiling, boundBy: 'ceiling' },
@@ -48,6 +58,6 @@ export function plannedPageLimit(input: { pageLimit: number; crawlDelayMs: numbe
 /** Whether another fetch attempt still fits; checked before every attempt with worst-case costs. */
 export function attemptBlocker(input: { stepsUsed: number; elapsedMs: number; crawlDelayMs: number }): 'step_limit' | 'time_limit' | null {
   if (input.stepsUsed + RUN_LIMITS.stepsPerAttempt + RUN_LIMITS.finalizeSteps > RUN_LIMITS.maxSteps) return 'step_limit';
-  const needed = input.elapsedMs + input.crawlDelayMs + RUN_LIMITS.pageStepWorstMs + RUN_LIMITS.finalizeReserveMs;
+  const needed = input.elapsedMs + waitPerAttemptMs(input.crawlDelayMs) + RUN_LIMITS.pageStepWorstMs + RUN_LIMITS.finalizeReserveMs;
   return needed > RUN_LIMITS.finishTimeoutMs ? 'time_limit' : null;
 }

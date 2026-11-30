@@ -1,19 +1,19 @@
 import type { CrawlFetcher } from './config.ts';
-import type { ExtractPage } from './page-record.ts';
+import type { ExtractPage } from './page-builder.ts';
 import type { ScrapePage } from './provider.ts';
 import type { CrawlScope } from './scope.ts';
 import type { SiteCrawlStore } from './site-store.ts';
 
 export type SiteWorkerDeps = {
   store: SiteCrawlStore;
-  /** Own pinned fetcher (robots.txt, sitemaps), validating every destination against the scope. */
+  /** Own pinned fetcher (robots.txt, sitemaps, server source), validating every destination against the scope. */
   createFetcher: (scope: CrawlScope) => CrawlFetcher;
   scrape: ScrapePage;
   /** Resolves the host and throws OutboundError unless every address is public. */
   assertPublicDestination: (url: string) => Promise<void>;
   extract: ExtractPage;
   now: () => number;
-  /** In-step wait (sitemap politeness); between pages the coordinator uses durable sleeps. */
+  /** In-step wait (sitemap and source politeness); between pages the coordinator uses durable sleeps. */
   pause: (ms: number) => Promise<void>;
 };
 
