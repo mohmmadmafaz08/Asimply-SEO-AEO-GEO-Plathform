@@ -13,7 +13,12 @@ const PORT = 4173;
 
 // E2E runs against the local Supabase stack only (ADR 0004), never the hosted project.
 // API_URL and PUBLISHABLE_KEY are the stack's fixed local development values.
+// Playwright evaluates this file in the runner and again in every worker. Only the runner
+// asks the CLI (parallel `supabase status` calls fail intermittently); workers inherit the
+// values through the environment.
 function localSupabase(): { VITE_SUPABASE_URL: string; VITE_SUPABASE_PUBLISHABLE_KEY: string } {
+  const inherited = { url: process.env.E2E_LOCAL_SUPABASE_URL, key: process.env.E2E_LOCAL_SUPABASE_KEY };
+  if (inherited.url && inherited.key) return { VITE_SUPABASE_URL: inherited.url, VITE_SUPABASE_PUBLISHABLE_KEY: inherited.key };
   let output = '';
   try {
     output = execFileSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -26,6 +31,8 @@ function localSupabase(): { VITE_SUPABASE_URL: string; VITE_SUPABASE_PUBLISHABLE
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url) || !key) {
     throw new Error('Could not read the local Supabase API URL and publishable key from `supabase status`.');
   }
+  process.env.E2E_LOCAL_SUPABASE_URL = url;
+  process.env.E2E_LOCAL_SUPABASE_KEY = key;
   return { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key };
 }
 export const AUTH_STATE = 'playwright/.clerk/user.json';
@@ -40,6 +47,11 @@ const signedInExpect = { timeout: 10_000 };
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  // Local runs share one machine with the Docker Supabase stack. Measured 2026-11-30 (12 CPUs,
+  // 7.4 GB RAM): with the default 6 workers, PostgREST requests that take 30-100 ms alone took
+  // 2-3 s and dependent screens missed their expectations; with 3 workers two full runs passed
+  // 92/92 and finished faster. Timeouts and retries are unchanged.
+  workers: process.env.CI ? undefined : 3,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],

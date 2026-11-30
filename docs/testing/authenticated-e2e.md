@@ -60,8 +60,11 @@ Playwright builds the app (`vite build`) against the **local** Supabase stack (U
 not running, and never reuses an existing server. Signed-in projects allow 10 s for each expectation because their
 screens load in dependent steps.
 
-Known issue (2026-11-30): with all three signed-in viewports in parallel on one laptop, one test occasionally
-exceeds its timeout (a different one each run) and passes on re-run.
+Intermittent timeouts (investigated 2026-11-30): with 6 workers on a 7.4 GB laptop running the Docker stack,
+local PostgREST requests slowed from 30-100 ms to 2-3 s (memory pressure), so dependent screens missed their 10 s
+expectations. A second cause made some tests fail in 0 ms: every worker re-evaluated the config and ran
+`supabase status` concurrently. The config now resolves the local stack once and runs 3 workers locally; timeouts
+and retries are unchanged. If failures return, check request times in the trace before changing anything.
 
 Signed-in specs are skipped only when the credentials above are missing. If credentials are set but the
 `clerk-setup` project could not sign in, every signed-in test fails with that reason instead of being skipped.
