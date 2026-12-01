@@ -1,9 +1,13 @@
-import { attr, descendants, type Element, isElement, type ParsedDocument, textOf } from './document.ts';
+import { ancestorMatcher, attr, descendants, type Element, isElement, type ParsedDocument, textOf, traversal } from './document.ts';
 import { type JsonLdItem, jsonLdTypes } from './structured-data.ts';
 
 // Question-form content and whether an answer exists in the HTML. Answer text is only counted,
 // never kept. Sources: question headings, <details>/<summary>, <dt>/<dd>, FAQ-style buttons
 // (accordion answers present only when rendered open), and FAQPage/QAPage JSON-LD.
+//
+// Work stays linear in the document: one pass finds every question (bounded text per candidate);
+// answers and FAQ context are measured only for the questions that are stored (MAX_QUESTIONS),
+// with an id map for aria-controls and memoized ancestor lookups. Every question is still counted.
 
 export type QuestionObservation = {
   sourceKind: 'heading' | 'summary' | 'button' | 'dt' | 'json_ld';
@@ -15,6 +19,10 @@ export type QuestionObservation = {
 
 export const MAX_QUESTIONS = 100;
 const MAX_QUESTION = 300;
+/** Text read per question when measuring its answer; answer_words counts words in at most this much. */
+export const MAX_ANSWER_CHARS = 20_000;
+/** How far up a button looks for the heading that wraps it (accordion markup is shallow). */
+const HEADING_WRAP_DEPTH = 8;
 const FAQ_HEADING = /\b(faqs?|frequently asked)\b/i;
 
 export function countWords(text: string): number {
@@ -23,48 +31,131 @@ export function countWords(text: string): number {
 
 const isHeading = (element: Element) => /^h[1-6]$/.test(element.tagName);
 const isQuestionText = (text: string) => text.length > 1 && text.endsWith('?');
+const isBoundary = (element: Element) => element.tagName === 'body' || element.tagName === 'html' || element.tagName === 'main';
+
+type Candidate = { kind: 'heading' | 'summary' | 'button' | 'dt'; element: Element; text: string; questionElement: Element };
 
 function questionInButton(button: Element): Element | null {
   const inner = descendants(button, 200).find((child) => isQuestionText(textOf(child, 400)) && !/^(div|p|section)$/.test(child.tagName));
   return inner ?? (isQuestionText(textOf(button, 400)) ? button : null);
 }
 
-type Sibling = Element['childNodes'][number];
+/** The heading a button sits in, if any (a WAI accordion: <h3><button>question?</button></h3>). */
+function wrappingHeading(button: Element): Element | null {
+  let node = button.parentNode;
+  for (let depth = 0; depth < HEADING_WRAP_DEPTH && node && isElement(node); depth += 1, node = node.parentNode) {
+    traversal.visits += 1;
+    if (isHeading(node)) return node;
+  }
+  return null;
+}
 
-function siblingsAfter(element: Element): Sibling[] {
+/** One pass over the document: every question element, with bounded text per candidate. */
+function findQuestions(document: ParsedDocument): { candidates: Candidate[]; questionButtons: Set<Element> } {
+  const candidates: Candidate[] = [];
+  const headingQuestions = new Map<Element, string>();
+  const questionButtons = new Set<Element>();
+  for (const { element } of document.elements) {
+    if (isHeading(element)) {
+      const text = textOf(element, 400);
+      if (!isQuestionText(text)) continue;
+      headingQuestions.set(element, text);
+      candidates.push({ kind: 'heading', element, text, questionElement: element });
+    } else if (element.tagName === 'summary') {
+      const parent = element.parentNode;
+      if (!parent || !isElement(parent) || parent.tagName !== 'details') continue;
+      const text = textOf(element, 400);
+      if (isQuestionText(text)) candidates.push({ kind: 'summary', element, text, questionElement: element });
+    } else if (element.tagName === 'dt') {
+      const text = textOf(element, 400);
+      if (isQuestionText(text)) candidates.push({ kind: 'dt', element, text, questionElement: element });
+    } else if (element.tagName === 'button') {
+      const questionElement = questionInButton(element);
+      if (!questionElement) continue;
+      questionButtons.add(element);
+      const text = textOf(questionElement, 400);
+      const heading = wrappingHeading(element);
+      // The heading already records this question; the button is its control, not a second question.
+      if (heading && headingQuestions.get(heading) === text) continue;
+      candidates.push({ kind: 'button', element, text, questionElement });
+    }
+  }
+  return { candidates, questionButtons };
+}
+
+/** Words in the siblings after an element, up to a stop sibling, reading at most MAX_ANSWER_CHARS. */
+function wordsInSiblingsAfter(element: Element, stop: (sibling: Element) => boolean, include: (sibling: Element) => boolean): number {
   const siblings = element.parentNode?.childNodes ?? [];
-  return siblings.slice(siblings.indexOf(element) + 1);
-}
-
-/** An element that starts a new question, which ends the previous question's answer. */
-function startsQuestion(element: Element): boolean {
-  if (isHeading(element)) return true;
-  if (element.tagName === 'details' || element.tagName === 'dl') return true;
-  return element.tagName === 'button' && questionInButton(element) !== null;
-}
-
-function answerAfter(heading: Element): number {
   let words = 0;
-  for (const sibling of siblingsAfter(heading)) {
-    if (isElement(sibling) && startsQuestion(sibling)) break;
-    words += countWords(sibling.nodeName === '#text' ? (sibling as unknown as { value: string }).value : isElement(sibling) ? textOf(sibling, 20_000) : '');
+  let budget = MAX_ANSWER_CHARS;
+  for (let i = siblings.indexOf(element) + 1; i < siblings.length && budget > 0; i += 1) {
+    const sibling = siblings[i];
+    traversal.visits += 1;
+    let text = '';
+    if (sibling.nodeName === '#text') text = (sibling as unknown as { value: string }).value.slice(0, budget);
+    else if (isElement(sibling)) {
+      if (stop(sibling)) break;
+      if (!include(sibling)) continue;
+      text = textOf(sibling, budget);
+    }
+    budget -= text.length;
+    words += countWords(text);
   }
   return words;
 }
 
-function inFaqSection(element: Element): boolean {
-  for (let parent = element.parentNode; parent && isElement(parent); parent = parent.parentNode) {
-    if (parent.tagName === 'body' || parent.tagName === 'html' || parent.tagName === 'main') return false;
-    if (/faq/i.test(`${attr(parent, 'id') ?? ''} ${attr(parent, 'class') ?? ''}`)) return true;
-    if (descendants(parent, 2000).some((child) => isHeading(child) && FAQ_HEADING.test(textOf(child, 200)))) return true;
+function faqSectionTest(document: ParsedDocument): (element: Element) => boolean {
+  // Containers of an FAQ heading, found once: each heading marks its ancestors up to the first
+  // already-marked one, so the whole set costs one walk per element at most.
+  const containers = new Set<Element>();
+  for (const { element } of document.elements) {
+    if (!isHeading(element) || !FAQ_HEADING.test(textOf(element, 200))) continue;
+    for (let node = element.parentNode; node && isElement(node) && !isBoundary(node) && !containers.has(node); node = node.parentNode) {
+      traversal.visits += 1;
+      containers.add(node);
+    }
   }
-  return false;
+  const inFaq = ancestorMatcher(
+    (node) => containers.has(node) || /faq/i.test(`${attr(node, 'id') ?? ''} ${attr(node, 'class') ?? ''}`),
+    isBoundary,
+  );
+  return (element) => {
+    const parent = element.parentNode;
+    return parent && isElement(parent) ? inFaq(parent) : false;
+  };
 }
 
-function observation(sourceKind: QuestionObservation['sourceKind'], question: string, words: number, element: Element | null): QuestionObservation {
+function idIndex(document: ParsedDocument): Map<string, Element> {
+  const byId = new Map<string, Element>();
+  for (const { element } of document.elements) {
+    const id = attr(element, 'id');
+    if (id && !byId.has(id)) byId.set(id, element);
+  }
+  return byId;
+}
+
+function measure(candidate: Candidate, context: {
+  questionButtons: Set<Element>; byId: () => Map<string, Element>; inFaq: (element: Element) => boolean;
+}): QuestionObservation {
+  const { element, text } = candidate;
+  let words = 0;
+  if (candidate.kind === 'heading') {
+    const startsQuestion = (sibling: Element) => isHeading(sibling) || sibling.tagName === 'details' || sibling.tagName === 'dl'
+      || context.questionButtons.has(sibling);
+    words = wordsInSiblingsAfter(element, startsQuestion, () => true);
+  } else if (candidate.kind === 'summary') {
+    words = countWords(textOf(element.parentNode as Element, MAX_ANSWER_CHARS)) - countWords(text);
+  } else if (candidate.kind === 'dt') {
+    words = wordsInSiblingsAfter(element, (sibling) => sibling.tagName === 'dt', (sibling) => sibling.tagName === 'dd');
+  } else {
+    const controlled = attr(element, 'aria-controls')?.trim();
+    const target = controlled ? context.byId().get(controlled) : undefined;
+    words = countWords(textOf(element, MAX_ANSWER_CHARS)) - countWords(text) + (target ? countWords(textOf(target, MAX_ANSWER_CHARS)) : 0);
+  }
+  words = Math.max(words, 0);
   return {
-    sourceKind, question: question.slice(0, MAX_QUESTION), answerPresent: words > 0, answerWords: words > 0 ? words : null,
-    inFaqSection: element ? inFaqSection(element) : false,
+    sourceKind: candidate.kind, question: text.slice(0, MAX_QUESTION), answerPresent: words > 0, answerWords: words > 0 ? words : null,
+    inFaqSection: context.inFaq(element),
   };
 }
 
@@ -81,41 +172,22 @@ function fromJsonLd(items: JsonLdItem[]): QuestionObservation[] {
       const answer = (entity as JsonLdItem).acceptedAnswer ?? (entity as JsonLdItem).suggestedAnswer;
       const first = Array.isArray(answer) ? answer[0] : answer;
       const text = first && typeof first === 'object' ? (first as JsonLdItem).text : undefined;
-      questions.push(observation('json_ld', name.replace(/\s+/g, ' ').trim(), typeof text === 'string' ? countWords(text) : 0, null));
+      const words = typeof text === 'string' ? countWords(text) : 0;
+      questions.push({
+        sourceKind: 'json_ld', question: name.replace(/\s+/g, ' ').trim().slice(0, MAX_QUESTION),
+        answerPresent: words > 0, answerWords: words > 0 ? words : null, inFaqSection: false,
+      });
     }
   }
   return questions;
 }
 
 export function extractQuestions(document: ParsedDocument, jsonLd: JsonLdItem[]): { questions: QuestionObservation[]; total: number } {
-  const found: QuestionObservation[] = [];
-  for (const { element } of document.elements) {
-    if (isHeading(element)) {
-      const text = textOf(element, 400);
-      if (isQuestionText(text)) found.push(observation('heading', text, answerAfter(element), element));
-    } else if (element.tagName === 'summary') {
-      const text = textOf(element, 400);
-      const details = element.parentNode && isElement(element.parentNode) && element.parentNode.tagName === 'details' ? element.parentNode : null;
-      if (isQuestionText(text) && details) found.push(observation('summary', text, countWords(textOf(details, 20_000)) - countWords(text), element));
-    } else if (element.tagName === 'dt') {
-      const text = textOf(element, 400);
-      if (!isQuestionText(text)) continue;
-      let words = 0;
-      for (const sibling of siblingsAfter(element)) {
-        if (isElement(sibling) && sibling.tagName === 'dt') break;
-        if (isElement(sibling) && sibling.tagName === 'dd') words += countWords(textOf(sibling, 20_000));
-      }
-      found.push(observation('dt', text, words, element));
-    } else if (element.tagName === 'button') {
-      const questionElement = questionInButton(element);
-      if (!questionElement) continue;
-      const text = textOf(questionElement, 400);
-      const controlled = attr(element, 'aria-controls');
-      const target = controlled ? document.elements.find((visited) => attr(visited.element, 'id') === controlled)?.element : undefined;
-      const words = countWords(textOf(element, 20_000)) - countWords(text) + (target ? countWords(textOf(target, 20_000)) : 0);
-      found.push(observation('button', text, Math.max(words, 0), element));
-    }
-  }
-  const all = [...found, ...fromJsonLd(jsonLd)];
-  return { questions: all.slice(0, MAX_QUESTIONS), total: all.length };
+  const { candidates, questionButtons } = findQuestions(document);
+  let byId: Map<string, Element> | null = null;
+  const context = { questionButtons, byId: () => (byId ??= idIndex(document)), inFaq: faqSectionTest(document) };
+  const fromDom = candidates.slice(0, MAX_QUESTIONS).map((candidate) => measure(candidate, context));
+  const structured = fromJsonLd(jsonLd);
+  const stored = [...fromDom, ...structured].slice(0, MAX_QUESTIONS);
+  return { questions: stored, total: candidates.length + structured.length };
 }

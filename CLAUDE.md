@@ -1,6 +1,16 @@
 # Asimply: engineering rules
 
-These rules apply to every AI coding assistant working in this repo (GitHub Copilot, Claude Code, others) and to humans. Read this file and `docs/SPEC.md` before making changes.
+These rules apply to every AI coding assistant working in this repo (GitHub Copilot, Claude Code, others) and to humans.
+
+## Read first (source of truth)
+
+1. `docs/DEVELOPMENT_STATUS.md`: current milestone, latest commits, test results, pending approvals, next step. Update it after every milestone and before ending a major session. Never put credentials in it.
+2. `docs/architecture/m4-full-site-crawl.md`: M4 crawl and website-intelligence architecture, phase plan (§15) and acceptance criteria (§16).
+3. `docs/adr/`: decisions, especially `0004-separate-clerk-instances.md` (auth isolation, pre-launch gates).
+4. `docs/testing/`: authenticated E2E on the isolated local stack, database tests.
+5. `docs/runbook/inngest-setup.md`: Inngest setup.
+
+Verify claims in these documents against `git log` and the working tree before relying on them.
 
 ## Product
 
@@ -8,17 +18,20 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- The frontend was exported from an AI design tool as a Vite + react-router app and is being ported to Next.js (App Router).
-- Backend, database, auth, crawler and integrations are not built yet. Build them one milestone at a time (see `docs/` playbook).
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.4 are built; M4 is delivered phase by phase, each reviewed and approved before the next.
+- Local development only. No production deployment, hosted migrations, Edge Function deploys or pushes without explicit approval.
 - Until a feature has a real backend, its screen shows an honest empty or "not configured" state.
 
-## Stack
+## Stack (as built)
 
-- Next.js (App Router), TypeScript (strict), Tailwind CSS, shadcn/ui-style components, Recharts
-- Supabase: Postgres, Auth, Storage, Row Level Security
-- Inngest for background jobs
-- Vitest (unit), pgTAP via `supabase test db` (database), Playwright (end to end)
-- Sentry (errors), Langfuse (LLM logs), Upstash (rate limiting), Resend (email), Razorpay (billing)
+- Frontend: React 19 + Vite + react-router, TypeScript (strict), Tailwind CSS, shadcn/ui-style components, Recharts, TanStack Query
+- Auth: Clerk (development instance; production isolation per ADR 0004 before launch)
+- Supabase: Postgres with Row Level Security, Edge Functions (Deno) in `supabase/functions/`
+- Inngest for background orchestration (worker in `supabase/functions/inngest`)
+- Firecrawl `/v2/scrape` for rendered pages; own SSRF-safe fetcher for robots.txt, sitemaps and source HTML
+- parse5 (HTML), robots-parser, fast-xml-parser (exact pinned versions)
+- Node test runner via tsx (unit), pgTAP via `supabase test db` (database), Playwright (end to end)
+- Planned, not added yet: Sentry, Langfuse, Upstash, Resend, Razorpay
 - Do not add other frameworks, services or large dependencies without asking.
 
 ## Product rules (never break)
@@ -87,30 +100,30 @@ Tasks move through: suggested, awaiting approval, approved, in progress, applied
 
 ```
 CLAUDE.md
-docs/            SPEC.md, ARCHITECTURE.md, SECURITY.md, RUNBOOK.md, adr/
-supabase/        migrations/, tests/, seed.sql, config.toml
-src/app/         routes only
-src/components/  ui/, shared/
-src/features/    one folder per feature
-src/server/      auth, authz, db, audit, crawler, ai, integrations, jobs
-src/lib/         config, env validation, utilities
-src/demo/        mock data (demo only)
-tests/e2e/       Playwright
-.github/         workflows, copilot-instructions.md
+docs/                       DEVELOPMENT_STATUS.md, architecture/, adr/, testing/, runbook/
+supabase/migrations/        append-only migrations
+supabase/tests/             pgTAP
+supabase/functions/         Edge Functions (Deno): create-verification, verify-site, start-analysis,
+                            firecrawl-test, inngest; shared server code in _shared/ (analysis/, crawl/, crawl/html/)
+src/app-routes/             routes
+src/components/, src/features/, src/lib/
+tests/                      unit tests (*.test.ts[x]), fixtures/, helpers/, e2e/ (Playwright)
+scripts/                    E2E stack, secret scan, tooling
 ```
+
+Backend-only code lives in `supabase/functions/_shared` (the "server" rules above apply there).
 
 ## Commands
 
 - Dev server: `npm run dev`
-- Lint: `npm run lint`
-- Typecheck: `npm run typecheck`
-- Unit tests: `npm test`
-- Database tests: `supabase test db`
-- End to end: `npm run test:e2e`
-- Local database: `supabase start` and `supabase stop`
-- Generate DB types: `supabase gen types typescript --local > src/lib/db.types.ts`
-
-(Adjust script names to match `package.json` once they exist.)
+- Typecheck (the `lint` script runs `tsc --noEmit`): `npm run lint`
+- Unit tests: `npm test` (new test files must be added to the script's file list)
+- Build: `npm run build`
+- Database tests: `npm run test:db` (local stack; `supabase db reset --local` proves migrations from a clean database)
+- End to end: `npm run test:e2e` (isolated local Supabase; reload data with `npm run test:e2e:db -- load`; 3 workers locally)
+- Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
+- Secret scan: `npm run check:secrets` (tracked files) and `npm run check:secrets:history`
+- Local database: `supabase start` and `supabase stop`. The CLI is linked to the hosted development project: never use `--linked`/`--remote` for writes without explicit approval.
 
 ## Definition of Done
 

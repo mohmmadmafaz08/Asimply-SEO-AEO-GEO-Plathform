@@ -1,5 +1,5 @@
 import { normalizeUrl } from '../url-normalize.ts';
-import { descendants, type ParsedDocument, textOf } from './document.ts';
+import { type Element, isElement, type ParsedDocument, textOf, traversal } from './document.ts';
 import { type JsonLdItem, jsonLdTypes } from './structured-data.ts';
 
 // Brand, organization and author information exactly as the page declares it (Open Graph,
@@ -60,14 +60,29 @@ export function extractEntities(input: {
     add('date_modified', text(item.dateModified)?.slice(0, 40) ?? null, 'json-ld');
     add('brand_name', nameOf(item.brand), 'json-ld');
   }
-  // The innermost footer element holding a © notice, so neighbouring text is not read as the name.
-  const notices = input.document.elements
-    .filter(({ element, landmark }) => landmark === 'footer' && textOf(element, 5000).includes('©'))
-    .map(({ element }) => element);
-  for (const element of notices) {
-    if (descendants(element, 500).some((child) => notices.includes(child))) continue;
+  for (const element of copyrightHolders(input.document)) {
     const match = /©\s*(?:\d{4}(?:\s*[-–]\s*\d{4})?)?\s*([^|.,©\n]{2,60})/.exec(textOf(element, 5000));
     add('organization_name', match ? match[1].trim() : null, 'footer_copyright');
   }
   return { entities: found.slice(0, MAX_ENTITIES), total: found.length };
+}
+
+/**
+ * The innermost footer elements holding a © notice, so neighbouring text is not read as the name.
+ * An element holds a notice when one of its own text nodes contains ©; holders that contain
+ * another holder are skipped. Holders are then disjoint, so reading their text is linear overall.
+ */
+function copyrightHolders(document: ParsedDocument): Element[] {
+  const holders = document.elements
+    .filter(({ element, landmark }) => landmark === 'footer'
+      && element.childNodes.some((node) => node.nodeName === '#text' && (node as unknown as { value: string }).value.includes('©')))
+    .map(({ element }) => element);
+  const containsHolder = new Set<Element>();
+  for (const holder of holders) {
+    for (let node = holder.parentNode; node && isElement(node) && !containsHolder.has(node); node = node.parentNode) {
+      traversal.visits += 1;
+      containsHolder.add(node);
+    }
+  }
+  return holders.filter((holder) => !containsHolder.has(holder));
 }

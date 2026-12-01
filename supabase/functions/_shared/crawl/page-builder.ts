@@ -77,9 +77,12 @@ function structuredRows(rendered: HtmlObservation | null, source: HtmlObservatio
 export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source, scope }) => {
   const rendered = await observe(provider.rawHtml, finalUrl, scope, 'rendered');
   const sourceParsed = source.status === 'collected' ? await observe(source.html, source.finalUrl, scope, 'source') : null;
-  const linkCanonicals = source.status === 'collected' ? linkHeaderCanonicals(source.linkHeader, source.finalUrl) : [];
+  const linkHeader = source.status === 'collected' ? linkHeaderCanonicals(source.linkHeader, source.finalUrl) : { canonicals: [], invalid: 0 };
+  const linkCanonicals = linkHeader.canonicals;
   const canonicals = [...(rendered?.head.canonicals ?? []), ...linkCanonicals];
-  const kind = rendered || linkCanonicals.length ? canonicalKind(canonicals, rendered?.head.canonicalInvalid ?? 0, finalUrl) : null;
+  const invalidCanonicals = (rendered?.head.canonicalInvalid ?? 0) + linkHeader.invalid;
+  const kind = rendered || linkCanonicals.length || linkHeader.invalid
+    ? canonicalKind(canonicals, invalidCanonicals, finalUrl) : null;
   const distinctCanonical = kind === 'self' || kind === 'other' ? canonicals[0] : null;
   const headersChecked = source.status === 'collected';
   const index = assessIndexability({

@@ -66,24 +66,29 @@ export function extractLinks(document: ParsedDocument, hosts: ReadonlySet<string
       if (resolved.reason === 'unsupported_scheme') nonHttp += 1;
       continue;
     }
+    const isFragment = href.trim().startsWith('#');
     const existing = byTarget.get(resolved.normalizedUrl);
-    if (existing) {
+    // A target is a fragment only when every reference to it is a same-page "#..." link. The first
+    // real link to it describes it (anchor, rel, target, landmark), even after earlier fragments.
+    if (existing && !(existing.isFragment && !isFragment)) {
       existing.occurrences += 1;
+      continue;
+    }
+    const occurrence = {
+      rel: relTokens(attr(element, 'rel')),
+      targetBlank: attr(element, 'target')?.trim().toLowerCase() === '_blank',
+      anchorText: anchorText(element),
+      landmark,
+      isFragment,
+    };
+    if (existing) {
+      Object.assign(existing, occurrence, { occurrences: existing.occurrences + 1 });
       continue;
     }
     const isInternal = isInternalHost(resolved.normalizedUrl, hosts);
     if (isInternal) internalTotal += 1;
     else externalTotal += 1;
-    byTarget.set(resolved.normalizedUrl, {
-      toUrl: resolved.normalizedUrl,
-      isInternal,
-      isFragment: href.trim().startsWith('#'),
-      rel: relTokens(attr(element, 'rel')),
-      targetBlank: attr(element, 'target')?.trim().toLowerCase() === '_blank',
-      anchorText: anchorText(element),
-      landmark,
-      occurrences: 1,
-    });
+    byTarget.set(resolved.normalizedUrl, { toUrl: resolved.normalizedUrl, isInternal, ...occurrence, occurrences: 1 });
   }
   const all = [...byTarget.values()];
   return { links: all.slice(0, MAX_LINKS), distinctTotal: all.length, internalTotal, externalTotal, nonHttp };

@@ -1,6 +1,6 @@
 # M4: Full-site crawl and website intelligence engine
 
-**Status: phase 4.0 (spike) done on 2026-11-30; phases 4.1 onward are planned, not implemented.** It replaces the earlier M4 notes. It builds on M2
+**Status: phases 4.0–4.4 done (2026-11-30 to 2026-12-01, see §15); 4.5 onward planned, not implemented.** It replaces the earlier M4 notes. It builds on M2
 (runs, outbox, Inngest worker, usage, limits) and M3 (Website Audit). Per `CLAUDE.md`, crawler, RLS, encryption
 and approval logic are built test-first, and every phase below is a separate change, reviewed before the next starts.
 
@@ -398,7 +398,7 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 | 4.1 | Migrations, RLS, pgTAP, RPC skeletons; backfill fingerprints | **Done 2026-11-30** (see §15.1) |
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
-| 4.4 | HTML extraction, link graph, structured data, fingerprints | Extractor tests |
+| 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
 | 4.5 | Rules v2 and site rules, summary | Rule tests; validation site in a local dev run |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
@@ -512,6 +512,66 @@ the API or UI yet: `start-analysis` still creates homepage runs only.
   `fast-xml-parser@5.12.1`. Local integration (Inngest Dev Server + `supabase functions serve`, fake Firecrawl
   replaying the spike response) ran success, provider-failure and cancellation scenarios against the real
   robots.txt of the validation site.
+
+### 15.4 Phase 4.4 as built
+
+Commits `0e887f0` (extraction) and the M4.4 stabilization commit (review fixes). Migration
+`20261202090000_page_signal_truncation.sql` adds the `truncated` signal status. Modules in
+`supabase/functions/_shared/crawl/html/` (parse5 8.1.1): `document.ts`, `head.ts`, `headings.ts`, `links.ts`,
+`images.ts`, `questions.ts`, `structured-data.ts`, `entities.ts`, `content.ts`, `extract.ts`; plus `source.ts`
+(own fetch of the page), `indexability.ts` and `page-builder.ts`. Extractor version `html-v2` is stored in
+`content_stats.extractor_version`; fingerprints of different versions must not be compared.
+
+- **Two observations per page.** `rendered` = Firecrawl `rawHtml`; `source` = our pinned fetch of the same URL
+  (status, redirect chain, `X-Robots-Tag`, `Link`, HTML). Source HTML is decoded by BOM, then the `Content-Type`
+  charset, then a `<meta>` declaration in the first 1,024 bytes, then UTF-8. Source head values are stored in
+  `head_source`; `head_source_differs` lists title, description, canonical, robots, lang, hreflang and
+  structured-data differences. The source request and the provider request are spaced by the crawl delay inside
+  the step; delays over the inline maximum leave the source `not_checked`.
+- **Isolation of embedded documents.** Head signals come only from the document's own `<head>`; `<html>`/`<body>`
+  attributes only from their own start tags; Firecrawl-inlined frames (`data-original-tag="iframe"|"frame"`) are
+  skipped everywhere and counted (`embedded_documents_excluded`).
+- **Links** from `<a href>`/`<area href>`, resolved against `<base href>`, one row per normalized target with
+  occurrences. A target is `is_fragment` only when every reference is a same-page `#…` link; otherwise the first
+  real link supplies anchor text, `rel`, `target` and landmark. Internal links feed the frontier through
+  `classifyDiscovered` (scope, robots, dedupe), at most 500 per page.
+- **Canonicals** from `<link rel=canonical>` and the `Link` header, both validated with the URL normalizer
+  (http(s), no credentials, ≤ 2,048 characters); invalid ones are counted and make `canonical_kind = invalid`
+  when nothing valid remains.
+- **Main content** (word count, `content_hash` = SHA-256 of normalized words, 64-bit SimHash over word
+  3-shingles, paragraph/list/table/form/image counts): the first visible `<main>`/`role=main` with words,
+  otherwise `<body>`. Excluded inside it: script, style, template, noscript, inlined frames, nav, aside,
+  navigation/complementary/banner/contentinfo roles, page-level header and footer (kept inside article, aside,
+  main, nav or section), select/datalist, svg, canvas, iframe, object, embed. Landmark counts stay page-wide.
+- **Questions**: headings, `details>summary`, `dt`, question buttons (a button wrapped by a heading with the same
+  question is not counted twice), FAQPage/QAPage JSON-LD. Answer text is never stored: `answer_words` counts at
+  most 20,000 characters read after the question.
+- **Entities** are declarations (`og`, `json-ld`, `footer_copyright`), never verified facts; e-mail as domain only,
+  telephone and address as presence only.
+- **Bounds and truncation.** Input ≤ 2,000,000 characters (else `rendered_html: too_large`); ≤ 200,000 body nodes;
+  elements nested deeper than 256 levels are cut. Hitting either limit sets `truncation.nodes` and marks every
+  family `truncated`. Per-family caps (links 500, images 200, headings 200, questions 100, structured data 50,
+  entities 50) keep the found total in `content_stats.truncation`.
+- **Linear work.** One detection pass; answers and FAQ context are measured only for stored questions; ids are
+  indexed once for `aria-controls`; ancestor lookups (FAQ sections, nested Microdata/RDFa, copyright holders)
+  are memoized. `tests/crawl-html-complexity.test.ts` asserts linear growth by counting visited nodes (10x input
+  gives 9.7–9.9x work) and by a relative time ratio (best of three, no absolute threshold).
+
+Benchmark (Node 26, this laptop, fresh process per case, median of three; before = `0e887f0`):
+
+| Document | Before | After | Peak RSS before → after |
+|---|---|---|---|
+| 20,000 sibling question headings (0.76 MB) | 31,073 ms (17 s in an earlier run) | 458 ms | 226 → 181 MB |
+| 20,000 buttons with unresolved `aria-controls` (0.84 MB) | 22,765 ms | 320 ms | 153 → 156 MB |
+| Recorded homepage fixture (11 KB) | 127 ms | 49 ms | 75 → 64 MB |
+
+Local integration (Inngest Dev Server, `supabase functions serve`, fake Firecrawl replaying the three spike
+responses, page limit 3 through `organization_usage_limits`): `/`, `/work`, `/services` stored with link graph,
+metadata, questions and fingerprints; `/contact` skipped (`budget`); 3 usage rows; reservation released; largest
+step output 211 bytes. Content hashes and SimHash equal the Node extraction of the same pages.
+
+Not yet: `inlinks_internal` has no writer (4.5); `srcset`/`picture`/`data-src` are not read; links are followed
+from the first 500 distinct targets only.
 
 ## 16. Acceptance criteria
 

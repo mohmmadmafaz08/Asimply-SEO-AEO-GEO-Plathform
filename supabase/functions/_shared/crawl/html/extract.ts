@@ -9,7 +9,9 @@ import { extractQuestions, MAX_QUESTIONS, type QuestionObservation } from './que
 import { extractStructuredData, MAX_STRUCTURED_ITEMS, type StructuredDataObservation } from './structured-data.ts';
 
 /** Stored with every page so observations can be traced to the rules that produced them. */
-export const EXTRACTOR_VERSION = 'html-v1';
+// html-v2 (M4.4 stabilization): main-content region rules changed word counts, content hashes,
+// SimHash and content statistics, so v1 and v2 fingerprints must not be compared.
+export const EXTRACTOR_VERSION = 'html-v2';
 
 export type TruncatedFamily = 'nodes' | 'links' | 'images' | 'headings' | 'questions' | 'structured_data' | 'entities';
 /** kept: items stored; total: items found (null when counting stopped at the node limit). */
@@ -47,7 +49,7 @@ export async function extractHtml(html: string, input: ExtractInput): Promise<Ht
   const note = (family: TruncatedFamily, kept: number, total: number, cap: number) => {
     if (total > cap) truncation[family] = { kept, total };
   };
-  if (document.nodeLimitReached) truncation.nodes = { kept: document.nodesVisited, total: null };
+  if (document.nodeLimitReached || document.depthLimitReached) truncation.nodes = { kept: document.nodesVisited, total: null };
   note('links', links.links.length, links.distinctTotal, MAX_LINKS);
   note('images', images.images.length, images.total, MAX_IMAGES);
   note('headings', headings.headings.length, headings.total, MAX_HEADINGS);

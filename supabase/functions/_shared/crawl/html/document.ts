@@ -18,7 +18,19 @@ export const HTML_LIMITS = {
   maxInputChars: 2_000_000,
   /** Nodes visited per document; the rest is not observed and the cap is reported. */
   maxNodes: 200_000,
+  /**
+   * Elements nested deeper than this are cut from the tree (and the cut is reported). Real pages
+   * stay far below it; the limit bounds every walk over ancestors or nested subtrees, so
+   * extraction work stays linear in the document size.
+   */
+  maxDepth: 256,
 } as const;
+
+/**
+ * Nodes visited by the extractors since the counter was last reset. Diagnostic only: tests use
+ * it to prove that extraction work grows linearly; nothing decides on it.
+ */
+export const traversal = { visits: 0 };
 
 export type Landmark = 'header' | 'nav' | 'main' | 'aside' | 'footer' | 'none';
 export type VisitedElement = { element: Element; landmark: Landmark };
@@ -33,6 +45,8 @@ export type ParsedDocument = {
   elements: VisitedElement[];
   embeddedDocuments: number;
   nodeLimitReached: boolean;
+  /** Elements below HTML_LIMITS.maxDepth were cut from the tree. */
+  depthLimitReached: boolean;
   nodesVisited: number;
 };
 
@@ -97,6 +111,7 @@ export function descendants(root: Element, limit = 10_000): Element[] {
   const stack: ChildNode[] = [...root.childNodes].reverse();
   while (stack.length > 0 && out.length < limit) {
     const node = stack.pop() as ChildNode;
+    traversal.visits += 1;
     if (!isElement(node) || isInlinedFrame(node)) continue;
     out.push(node);
     if (!SKIPPED_CONTENT.has(node.tagName)) for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push(node.childNodes[i]);
@@ -104,13 +119,28 @@ export function descendants(root: Element, limit = 10_000): Element[] {
   return out;
 }
 
-/** Visible text of a subtree, whitespace-collapsed, without script/style/template/noscript or frames. */
-export function textOf(root: Element, maxChars = 100_000): string {
+/** Elements that start a sectioning context; a header or footer inside one is not page chrome. */
+export const SECTIONING_TAGS = new Set(['article', 'aside', 'main', 'nav', 'section']);
+
+/**
+ * Decides whether an element's subtree is left out of a text. `sectioned` is true when the element
+ * is inside a sectioning element (or the walk started in one).
+ */
+export type TextFilter = (element: Element, sectioned: boolean) => boolean;
+
+/**
+ * Visible text of a subtree, whitespace-collapsed, without script/style/template/noscript or frames.
+ * An optional filter leaves out further subtrees (used for main-content text).
+ */
+export function textOf(root: Element, maxChars = 100_000, exclude?: TextFilter): string {
   const parts: string[] = [];
   let length = 0;
-  const stack: ChildNode[] = [...root.childNodes].reverse();
+  const rootSectioned = SECTIONING_TAGS.has(root.tagName);
+  const stack: Array<{ node: ChildNode; sectioned: boolean }> = [...root.childNodes].reverse()
+    .map((node) => ({ node, sectioned: rootSectioned }));
   while (stack.length > 0 && length < maxChars) {
-    const node = stack.pop() as ChildNode;
+    const { node, sectioned } = stack.pop() as { node: ChildNode; sectioned: boolean };
+    traversal.visits += 1;
     if (node.nodeName === '#text') {
       const value = (node as DefaultTreeAdapterTypes.TextNode).value;
       parts.push(value);
@@ -118,18 +148,67 @@ export function textOf(root: Element, maxChars = 100_000): string {
       continue;
     }
     if (!isElement(node) || isInlinedFrame(node) || SKIPPED_CONTENT.has(node.tagName)) continue;
+    if (exclude?.(node, sectioned)) continue;
     // Block boundaries and <br> separate words; inline elements do not (<b>Hel</b>lo is "Hello").
     const block = node.tagName === 'br' || BLOCK_TAGS.has(node.tagName);
-    if (block) stack.push(SPACE);
-    for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push(node.childNodes[i]);
+    const inner = sectioned || SECTIONING_TAGS.has(node.tagName);
+    if (block) stack.push({ node: SPACE, sectioned });
+    for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push({ node: node.childNodes[i], sectioned: inner });
     if (block) parts.push(' ');
   }
   return parts.join('').replace(/\s+/g, ' ').trim().slice(0, maxChars);
 }
 
+/**
+ * Whether an element or one of its ancestors (below the stop elements) matches, memoized so a
+ * page-wide set of lookups stays linear: each element is evaluated once.
+ */
+export function ancestorMatcher(matches: (element: Element) => boolean, stop: (element: Element) => boolean) {
+  const memo = new Map<Element, boolean>();
+  return (start: Element): boolean => {
+    const path: Element[] = [];
+    let result = false;
+    for (let node: ParentNode | null = start; node && isElement(node); node = node.parentNode) {
+      traversal.visits += 1;
+      const known = memo.get(node);
+      if (known !== undefined) {
+        result = known;
+        break;
+      }
+      if (stop(node)) break;
+      path.push(node);
+      if (matches(node)) {
+        result = true;
+        break;
+      }
+    }
+    for (const element of path) memo.set(element, result);
+    return result;
+  };
+}
+
+/** Cuts every element below maxDepth from the tree; returns whether anything was cut. */
+function limitDepth(root: ParentNode): boolean {
+  let cut = false;
+  const stack: Array<{ node: ChildNode | ParentNode; depth: number }> = [{ node: root, depth: 0 }];
+  while (stack.length > 0) {
+    const { node, depth } = stack.pop() as { node: ParentNode; depth: number };
+    traversal.visits += 1;
+    if (!('childNodes' in node) || node.childNodes.length === 0) continue;
+    if (depth >= HTML_LIMITS.maxDepth) {
+      node.childNodes = [];
+      cut = true;
+      continue;
+    }
+    for (const child of node.childNodes) stack.push({ node: child, depth: depth + 1 });
+  }
+  return cut;
+}
+
 export function parseDocument(html: string, documentUrl: string): ParsedDocument | null {
   if (html.length > HTML_LIMITS.maxInputChars) return null;
   const document = parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: true });
+  const depthLimitReached = limitDepth(document);
   const root = childElement(document, 'html');
   const head = childElement(root, 'head');
   const body = childElement(root, 'body');
@@ -151,6 +230,7 @@ export function parseDocument(html: string, documentUrl: string): ParsedDocument
       }
       const { node, landmark } = stack.pop() as { node: ChildNode; landmark: Landmark };
       nodesVisited += 1;
+      traversal.visits += 1;
       if (!isElement(node)) continue;
       if (isInlinedFrame(node)) {
         embeddedDocuments += 1;
@@ -172,6 +252,7 @@ export function parseDocument(html: string, documentUrl: string): ParsedDocument
     elements,
     embeddedDocuments,
     nodeLimitReached,
+    depthLimitReached,
     nodesVisited,
   };
 }

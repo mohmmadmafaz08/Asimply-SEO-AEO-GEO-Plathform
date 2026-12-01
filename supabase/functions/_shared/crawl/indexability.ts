@@ -1,3 +1,5 @@
+import { normalizeUrl } from './url-normalize.ts';
+
 // Technical indexability signals. These describe what the page and server declare; they say
 // nothing about whether a search engine has indexed the page.
 
@@ -28,21 +30,22 @@ export function headerNoindex(xRobotsTag: string | null): boolean {
   return false;
 }
 
-/** Canonical targets from a Link header: <url>; rel="canonical". */
-export function linkHeaderCanonicals(header: string | null, base: string): string[] {
-  if (!header) return [];
-  const found: string[] = [];
+/**
+ * Canonical targets from a Link header (<url>; rel="canonical"), validated like HTML canonicals:
+ * http(s), no credentials, within the URL length limit. Invalid targets are counted, not kept.
+ */
+export function linkHeaderCanonicals(header: string | null, base: string): { canonicals: string[]; invalid: number } {
+  const canonicals: string[] = [];
+  let invalid = 0;
+  if (!header) return { canonicals, invalid };
   for (const match of header.matchAll(/<([^>]*)>\s*((?:;\s*[^,;]+)*)/g)) {
     const rel = /;\s*rel\s*=\s*"?([^";]+)"?/i.exec(match[2])?.[1]?.toLowerCase().split(/\s+/) ?? [];
     if (!rel.includes('canonical')) continue;
-    try {
-      const url = new URL(match[1].trim(), base);
-      if (url.protocol === 'http:' || url.protocol === 'https:') found.push(url.toString());
-    } catch {
-      // An unparsable target is not a canonical.
-    }
+    const resolved = normalizeUrl(match[1], base);
+    if (!resolved.ok) invalid += 1;
+    else if (canonicals.length < 10) canonicals.push(resolved.url);
   }
-  return found.slice(0, 10);
+  return { canonicals, invalid };
 }
 
 export function assessIndexability(input: {

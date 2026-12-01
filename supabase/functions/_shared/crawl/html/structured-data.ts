@@ -1,4 +1,4 @@
-import { attr, descendants, type Element, isElement, type ParsedDocument } from './document.ts';
+import { ancestorMatcher, attr, descendants, type Element, isElement, type ParsedDocument, traversal } from './document.ts';
 
 // What structured data a document declares: JSON-LD (types across @graph), and top-level
 // Microdata and RDFa items. Only types and property names are kept, never the values.
@@ -54,6 +54,7 @@ function scopedProperties(item: Element, attribute: 'itemprop' | 'property', sco
   const stack = [...item.childNodes].reverse();
   while (stack.length > 0 && keys.length < MAX_KEYS) {
     const node = stack.pop();
+    traversal.visits += 1;
     if (!node || !isElement(node)) continue;
     const value = attr(node, attribute);
     if (value) keys.push(...value.split(/\s+/).filter(Boolean).map(typeName));
@@ -63,11 +64,13 @@ function scopedProperties(item: Element, attribute: 'itemprop' | 'property', sco
   return unique(keys).slice(0, MAX_KEYS);
 }
 
-function hasScopedAncestor(element: Element, scopeAttribute: string): boolean {
-  for (let parent = element.parentNode; parent && isElement(parent); parent = parent.parentNode) {
-    if (parent.attrs.some((a) => a.name === scopeAttribute)) return true;
-  }
-  return false;
+/** Whether an element is nested in another item (memoized, so all lookups together stay linear). */
+function scopedAncestorTest(scopeAttribute: string): (element: Element) => boolean {
+  const scoped = ancestorMatcher((node) => node.attrs.some((a) => a.name === scopeAttribute), () => false);
+  return (element) => {
+    const parent = element.parentNode;
+    return parent && isElement(parent) ? scoped(parent) : false;
+  };
 }
 
 export function extractStructuredData(document: ParsedDocument, observedIn: 'rendered' | 'source'):
@@ -92,9 +95,11 @@ export function extractStructuredData(document: ParsedDocument, observedIn: 'ren
       items.push({ format: 'json-ld', observedIn, types: [], parseOk: false, error: 'Invalid JSON', itemCount: 0, propertyKeys: [] });
     }
   }
+  const insideMicrodata = scopedAncestorTest('itemscope');
+  const insideRdfa = scopedAncestorTest('typeof');
   for (const { element } of document.elements) {
-    const microdata = element.attrs.some((a) => a.name === 'itemscope') && !hasScopedAncestor(element, 'itemscope');
-    const rdfa = attr(element, 'typeof') !== null && !hasScopedAncestor(element, 'typeof');
+    const microdata = element.attrs.some((a) => a.name === 'itemscope') && !insideMicrodata(element);
+    const rdfa = attr(element, 'typeof') !== null && !insideRdfa(element);
     if (microdata) {
       items.push({ format: 'microdata', observedIn, parseOk: true, error: null, itemCount: 1,
         types: unique((attr(element, 'itemtype') ?? '').split(/\s+/).filter(Boolean).map(typeName)).slice(0, MAX_TYPES),

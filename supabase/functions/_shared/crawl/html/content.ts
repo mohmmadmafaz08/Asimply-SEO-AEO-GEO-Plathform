@@ -1,8 +1,16 @@
-import { attr, type Element, type ParsedDocument, textOf } from './document.ts';
+import { attr, type Element, type ParsedDocument, SECTIONING_TAGS, textOf, type TextFilter } from './document.ts';
 
-// Main-content text (the <main> landmark, or the body without header/nav/aside/footer), its
-// statistics, an exact hash and a 64-bit SimHash over word 3-shingles for near-duplicates.
-// The text itself is never stored.
+// Main-content text, its statistics, an exact hash and a 64-bit SimHash over word 3-shingles for
+// near-duplicates. The text itself is never stored.
+//
+// Content region (deterministic):
+//  1. the first <main> or role="main" element without the hidden attribute, if it holds any words;
+//  2. otherwise the <body>.
+// Inside the region these subtrees are not content: script, style, template, noscript and
+// Firecrawl-inlined frames (always); nav, aside and role navigation/complementary/banner/contentinfo;
+// header and footer that are page chrome (not inside article, aside, main, nav or section); form
+// option lists (select, datalist); and embedded non-text media (svg, canvas, iframe, object, embed).
+// Paragraph, list, table, form and image counts are taken over the same region.
 
 export type ContentObservation = {
   wordCount: number;
@@ -25,17 +33,46 @@ function words(text: string): string[] {
   return text.toLowerCase().normalize('NFKC').split(/\s+/).filter((word) => WORD.test(word));
 }
 
-function mainText(document: ParsedDocument): string {
-  const main = document.elements.find(({ element }) => element.tagName === 'main' || attr(element, 'role') === 'main');
-  if (main) return textOf(main.element, MAX_TEXT);
-  if (!document.body) return '';
-  const parts: string[] = [];
-  const outside = new Set(['header', 'nav', 'aside', 'footer']);
-  for (const child of document.body.childNodes) {
-    if (child.nodeName === '#text') parts.push((child as unknown as { value: string }).value);
-    else if ('tagName' in child && !outside.has((child as Element).tagName)) parts.push(textOf(child as Element, MAX_TEXT));
+const NOT_CONTENT_TAGS = new Set(['nav', 'aside', 'select', 'datalist', 'svg', 'canvas', 'iframe', 'object', 'embed']);
+const NOT_CONTENT_ROLES = new Set(['navigation', 'complementary', 'banner', 'contentinfo']);
+
+const role = (element: Element) => attr(element, 'role')?.trim().toLowerCase() ?? null;
+
+/** Subtrees that are not main content (see the region rules above). */
+export const notContent: TextFilter = (element, sectioned) => {
+  if (NOT_CONTENT_TAGS.has(element.tagName)) return true;
+  const elementRole = role(element);
+  if (elementRole && NOT_CONTENT_ROLES.has(elementRole)) return true;
+  return (element.tagName === 'header' || element.tagName === 'footer') && !sectioned;
+};
+
+type Region = { root: Element; text: string };
+
+function contentRegion(document: ParsedDocument): Region | null {
+  const main = document.elements.find(({ element }) => (element.tagName === 'main' || role(element) === 'main')
+    && attr(element, 'hidden') === null);
+  if (main) {
+    const text = textOf(main.element, MAX_TEXT, notContent);
+    if (WORD.test(text)) return { root: main.element, text };
   }
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  return document.body ? { root: document.body, text: textOf(document.body, MAX_TEXT, notContent) } : null;
+}
+
+/** Elements of the content region, after the same exclusions as its text. */
+function regionElements(document: ParsedDocument, root: Element): Element[] {
+  const inRegion = new Set<Element>([root]);
+  const sectioned = new Map<Element, boolean>([[root, SECTIONING_TAGS.has(root.tagName)]]);
+  const out: Element[] = [];
+  for (const { element } of document.elements) {
+    const parent = element.parentNode as Element | null;
+    if (!parent || !inRegion.has(parent)) continue;
+    const parentSectioned = sectioned.get(parent) ?? false;
+    if (notContent(element, parentSectioned)) continue;
+    inRegion.add(element);
+    sectioned.set(element, parentSectioned || SECTIONING_TAGS.has(element.tagName));
+    out.push(element);
+  }
+  return out;
 }
 
 // FNV-1a, 64-bit.
@@ -80,10 +117,12 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 export async function extractContent(document: ParsedDocument): Promise<ContentObservation> {
-  const tokens = words(mainText(document));
-  const count = (tags: string[]) => document.elements.filter(({ element }) => tags.includes(element.tagName)).length;
-  const landmarkCount = (tag: string, role: string) =>
-    document.elements.filter(({ element }) => element.tagName === tag || attr(element, 'role') === role).length;
+  const region = contentRegion(document);
+  const tokens = words(region?.text ?? '');
+  const elements = region ? regionElements(document, region.root) : [];
+  const count = (tags: string[]) => elements.filter((element) => tags.includes(element.tagName)).length;
+  const landmarkCount = (tag: string, landmarkRole: string) =>
+    document.elements.filter(({ element }) => element.tagName === tag || role(element) === landmarkRole).length;
   return {
     wordCount: tokens.length,
     contentHash: tokens.length ? await sha256Hex(tokens.join(' ')) : null,
