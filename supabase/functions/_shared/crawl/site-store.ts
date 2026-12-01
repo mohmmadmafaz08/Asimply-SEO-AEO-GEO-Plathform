@@ -22,9 +22,14 @@ export type SiteRunSnapshot = {
 
 export type ClaimedUrl = {
   id: string; url: string; normalizedUrl: string; depth: number; attempts: number;
-  /** How the URL was first discovered; 'sitemap' means a sitemap is known to list it. */
+  /** How the URL was first discovered (provenance only; see inSitemap for sitemap membership). */
   source: 'seed' | 'sitemap' | 'link' | 'redirect';
+  /** A sitemap read in this run lists the URL, however it was first discovered. */
+  inSitemap: boolean;
 };
+
+/** A URL a sitemap lists, by its normalized form and hex sha-256 hash. */
+export type SitemapMember = { normalized_url: string; url_hash: string };
 
 export type StoredRobots = {
   origin: string;
@@ -55,6 +60,8 @@ export interface SiteCrawlStore {
   loadRobots(runId: string): Promise<StoredRobots[]>;
   recordDiscovery(runId: string, robotsStatus: string, sitemapUrlsFound: number, crawlDelayMs: number): Promise<void>;
   enqueue(runId: string, entries: FrontierEntry[]): Promise<number>;
+  /** Marks known frontier URLs as listed in a sitemap (at most 1,000 per call); returns rows marked. */
+  recordSitemapMembership(runId: string, members: SitemapMember[]): Promise<number>;
   knownUrls(runId: string): Promise<string[]>;
   /** Claims one URL, or returns the URL already leased under this key (idempotent on retry). */
   claim(runId: string, leaseKey: string): Promise<ClaimedUrl | null>;

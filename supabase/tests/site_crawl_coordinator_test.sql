@@ -130,9 +130,14 @@ SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.r
 SELECT lives_ok($$ SELECT public.write_run_summary(current_setting('test.run_a')::uuid) $$, 'summary written');
 SELECT lives_ok($$ SELECT public.write_run_summary(current_setting('test.run_a')::uuid) $$, 'writing the summary again is safe');
 SELECT is((SELECT pages_fetched || '/' || pages_failed || '/' || pages_skipped FROM public.analysis_run_summaries
-           WHERE run_id = current_setting('test.run_a')::uuid), '1/1/2', 'the summary counts frontier outcomes');
+           WHERE run_id = current_setting('test.run_a')::uuid), '1/0/3', 'the summary counts frontier outcomes');
 SELECT is(public.crawl_url_counts(current_setting('test.run_a')::uuid),
-  '{"fetched":1,"failed":1,"skipped":2,"pending":0,"leased":0}'::jsonb, 'frontier counts by status');
+  '{"fetched":1,"failed":0,"skipped":3,"pending":0,"leased":0}'::jsonb, 'frontier counts by status');
+SELECT is((SELECT status || ':' || skip_reason || ':' || last_error_code FROM public.analysis_crawl_urls
+           WHERE id = current_setting('test.claim1')::uuid), 'skipped:not_completed:NOT_COMPLETED',
+  'a lease left open when fetching ends is a skip without result, not a page failure');
+SELECT is((SELECT partial FROM public.analysis_runs WHERE id = current_setting('test.run_a')::uuid), false,
+  'partial is decided when the run succeeds');
 
 -- Ending a run: leases, pending usage and the reservation are all released ---------------------------
 SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.run_b')::uuid, 'running', 'discovering') $$, 'B discovering');

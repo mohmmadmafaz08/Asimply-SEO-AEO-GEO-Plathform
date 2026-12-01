@@ -654,8 +654,12 @@ Rule catalog (engine v2; version 2 marks rules carried over from M2 with changed
 
 | Rule | v | Severity | Fires when | Not when |
 |---|---|---|---|---|
-| `availability.http_error` | 1 | critical | fetched, status ≥ 400 | status unknown |
-| `availability.fetch_failed` | 1 | high | failed page row (error code in evidence) | fetched pages |
+| `availability.not_found` | 1 | high | fetched, 404 or 410 (follow-up) | status unknown |
+| `availability.access_restricted` | 1 | medium | fetched, 401 or 403 ("can be intentional") (follow-up) | |
+| `availability.rate_limited` | 1 | low | fetched, 429 (an analysis limitation) (follow-up) | |
+| `availability.server_error` | 1 | high | fetched, 5xx (follow-up) | |
+| `availability.http_error` | 2 | medium | fetched, any other 4xx (v1 was critical for every status ≥ 400) | status unknown |
+| `availability.fetch_failed` | 2 | high | failed page row (error code and attribution in evidence) | fetched pages |
 | `availability.redirect_chain` | 1 | medium | own request: > 2 hops, or `TOO_MANY_REDIRECTS` (hops ≥ 6, lower bound) | redirects not checked, other errors, loop |
 | `availability.redirect_loop` | 1 | high | own request: `REDIRECT_LOOP` (also for failed pages) | `TOO_MANY_REDIRECTS` |
 | `metadata.title.missing/long/short` | 2 | medium/low/low | rendered head read; none or empty / > 60 / < 10 characters | head unavailable; capped title not short or missing |
@@ -677,6 +681,32 @@ guidelines. Indexability wording is "technical signals", never index status.
 Local integration (same recipe as 4.4, fake Firecrawl replaying the recorded responses, 3-page cap): 3 pages,
 5 findings (`canonical.missing` ×3, `content.thin` on `/work` and `/services`), inlinks 2/2/2 matching the link
 graph with self-links excluded, 0 Firecrawl credits.
+
+**Follow-up after review of `6af11bb`** (commit "M4.5a: Refine failure attribution and evidence persistence";
+migration `20261204090000_failure_attribution_sitemap_membership.sql`; `rules/http-status.ts`):
+
+- **Attribution.** Every finding has `attribution` (`website`, `provider`, `crawler_policy`, `unknown`); failed
+  pages have `failure_attribution`. A rule's severity applies only to website findings; any other attribution is
+  stored as `low`. Failed pages: crawler policy for `UNSAFE_DESTINATION`, `REDIRECTED_OFF_SITE`,
+  `INVALID_WEBSITE_URL`; website only when our own request got HTTP 5xx; provider for `FIRECRAWL_*` codes unless
+  our own request also failed at the network level (then unknown); everything else unknown.
+- **HTTP errors** are split by status class (catalog above). The status comes from the rendering service; it is
+  confirmed (website) only when our own request to the URL also got an error status. Our own 2xx/3xx makes it a
+  provider observation; no own request makes it unknown. Evidence: `http_status`, `own_request_status`,
+  `confirmed_by_own_request`, `observed_by`.
+- **Summary** (`analysis_run_summaries`): `findings_total`, `pages_with_findings`, `findings_by_severity` and
+  `findings_by_category` count website findings only; `limitations_total`, `findings_by_attribution` and
+  `pages_failed_by_attribution` count the rest. Health metrics are not inflated by provider or crawler failures.
+- **Frontier closure.** `failed` now always has a failed page row. A lease still open when fetching ends becomes
+  `skipped: not_completed`; a lease that expires after its last attempt becomes `skipped: lease_expired`; both
+  make a succeeded run partial. Invariant for succeeded runs: page rows = `pages_done` = `pages_total` = summary
+  `pages_fetched + pages_failed`.
+- **Sitemap membership** is a separate fact: `analysis_crawl_urls.in_sitemap`, set by `record_sitemap_membership`
+  (service role, ≤ 1,000 hex hashes per call, discovering or fetching stage) for every in-scope URL a sitemap
+  lists, including duplicates of the seed or of URLs already found by links. `source` keeps first-discovery
+  provenance. `claim_crawl_urls` returns `in_sitemap`; `indexability.noindex_in_sitemap` uses it.
+- **FAQ answer truncation** was inspected and is persisted: `content_stats.answer_words_capped` lists capped
+  positions, and `analysis_page_questions.position` uses the same order (database round-trip test).
 
 ## 16. Acceptance criteria
 

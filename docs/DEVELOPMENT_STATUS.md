@@ -1,17 +1,26 @@
 # Development status
 
-Last updated: 2026-12-01. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-02. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
 ## Current milestone
 
-**M4.5a complete, pending review; M4.5b not started.** Commit "M4.5a: Page audit rules and internal link
-aggregation" (`git log -1`). M4.4 (`0e887f0`, `e712dbe`, `b09d0c0`) was accepted for continued local development
-(not production release) after a targeted AI-assisted review of `b09d0c0`. **M4.5b (link verification) waits for
-explicit approval.**
+**M4.5a follow-up committed ("M4.5a: Refine failure attribution and evidence persistence"); M4.5b in progress.**
+M4.5a (`6af11bb`) was accepted after a targeted AI-assisted review, subject to the corrections below. M4.4
+(`0e887f0`, `e712dbe`, `b09d0c0`) is accepted for continued local development, not production release.
 
-Review history: `e712dbe` and `b09d0c0` were reviewed by an AI assistant (ChatGPT) at the owner's request. That is
-AI-assisted review, not independent human sign-off; no human sign-off is recorded yet.
+Review history: `e712dbe`, `b09d0c0` and `6af11bb` were reviewed by an AI assistant (ChatGPT) at the owner's
+request. That is AI-assisted review, not independent human sign-off; no human sign-off is recorded yet.
+
+## M4.5a follow-up (review of `6af11bb`; architecture §15.5, "Follow-up")
+
+| # | Review item | Inspected and found | Change | Tests |
+|---|---|---|---|---|
+| 1 | HTTP error classification | One `availability.http_error` rule, critical for every status ≥ 400, recommending HTTP 200 even for removed or restricted pages; the rendering-service status was never compared with our own request | Five rules: `not_found` (404/410, high), `access_restricted` (401/403, medium), `rate_limited` (429, low), `server_error` (5xx, high), `http_error` v2 (other 4xx, medium). Removed/restricted pages are never told to return 200. Website attribution only when our own request also got an error; own 2xx/3xx → `provider`; not checked → `unknown` | 3 unit tests (9 statuses, wording, remediation, provider-only, unconfirmed, no HTML) |
+| 2 | Failed-page attribution | Failed pages had no attribution; a provider failure produced a high website finding; summary severity counted every finding | `failure_attribution` on failed pages and `attribution` on every finding (`website`, `provider`, `crawler_policy`, `unknown`). Non-website findings are reported as `low`. Summary severity, category, totals and pages-with-findings count website findings only; `limitations_total`, `findings_by_attribution`, `pages_failed_by_attribution` count the rest | 2 unit, 1 worker, pgTAP (summary, invalid values) |
+| 2b | Count consistency | **Confirmed gap**: a lease still open when fetching ended (or expiring after its last attempt) became `failed` without a page row, so `pages_total` exceeded page rows and `pages_done` | Such URLs are now `skipped` with `not_completed` / `lease_expired` (still `partial`). `failed` always means a failed page row exists. Invariant: page rows = `pages_done` = `pages_total` = summary fetched + failed | pgTAP (reproduced first: total 4 vs rows 3), worker invariant test |
+| 3 | FAQ answer truncation | **Not lost.** `content_stats.answer_words_capped` (stored whole) lists positions equal to `analysis_page_questions.position` (both use insert order); no schema change needed | none | pgTAP database round trip |
+| 4 | Sitemap membership | **Confirmed gap**: membership came from the first-discovery source, so a seed (or link-first URL) listed in a sitemap was never known as listed | `analysis_crawl_urls.in_sitemap` set by `record_sitemap_membership` for every in-scope sitemap URL, including duplicates of known URLs; source unchanged; `claim_crawl_urls` returns it; `noindex_in_sitemap` uses it | 3 worker tests, pgTAP (seed, link-first, duplicates, bounds) |
 
 ## M4.5a as built (details: architecture §15.5)
 
@@ -25,8 +34,8 @@ AI-assisted review, not independent human sign-off; no human sign-off is recorde
   Length and thin-content rules carry `heuristic: true`, a threshold, and "advisory" wording.
 - **Failed pages**: a URL that fails for good (provider page failure after 3 attempts, DNS/unsafe address,
   redirect off site) is stored as a page row with `fetch_status = 'failed'` and its availability findings, in the
-  same `complete_crawl_url` call that ends it. Leases closed by run end (`RUN_ENDED`, `NOT_COMPLETED`,
-  `LEASE_EXPIRED`) store no page.
+  same `complete_crawl_url` call that ends it. Since the follow-up, leases that end without a result are skipped
+  (`not_completed`, `lease_expired`); `RUN_ENDED` (failed or cancelled runs) stores no page.
 - **Redirect loops**: `fetchVerified` now reports `REDIRECT_LOOP` when a redirect revisits a URL (before the
   redirect cap); site verification maps it like `TOO_MANY_REDIRECTS`.
 - **Inlinks**: `inlinks_internal` is nullable with no default (existing zeros, never calculated, set to null);
@@ -51,13 +60,13 @@ AI-assisted review, not independent human sign-off; no human sign-off is recorde
 | M4.2 | URL normalization, scope, robots.txt, sitemaps, SSRF | `101e693` |
 | M4.3 | Site crawl coordinator (leases, retries, delays, cancellation, usage, finalization) | `51c4920`, `38c8783` |
 | M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, `b09d0c0` |
-| M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | "M4.5a: Page audit rules and internal link aggregation" |
+| M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | `6af11bb`, "M4.5a: Refine failure attribution and evidence persistence" |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the M4.5a commit (verify with `git status`).
+None after the follow-up commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -123,6 +132,18 @@ That cap became unreachable under the parse budget and was removed; the tests no
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
 
+## Test results (2026-12-02, M4.5a follow-up)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 407 / 407 pass (402 + 5; 10 new or changed tests failed before the fix) |
+| Typecheck, build | pass |
+| Database: reset (17 migrations from empty), `supabase test db` | 331 / 331 pass (`page_attribution_test.sql` failed before the migration; it then exposed the count gap, fixed) |
+| Deno check, five Edge Functions | pass (exit 0 each) |
+| Secret scan, tracked files | pass |
+| E2E (local stack, 3 workers) | 92 / 92 pass |
+| Local integration, 3 pages, fake Firecrawl | pass: `pages_done` = `pages_total` = page rows = 3; 5 findings, all `website`; `limitations_total` 0; inlinks 2/2/2; validation site has no sitemap (membership false); 3 usage rows; reservation released; **0 Firecrawl credits** |
+
 ## Test results (2026-12-01, M4.5a)
 
 | Check | Result |
@@ -173,12 +194,15 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 - Inlinks are crawl-scoped: links from pages not crawled (limit, budget, robots) are not counted; links are matched
   to the URL a page was requested at, not its redirect target; nofollow links count. Null for homepage runs and
   for site runs that did not reach aggregation.
-- `indexability.noindex_in_sitemap` knows a URL is listed only when the sitemap discovered it first; the seed URL
-  (and a URL found first by link) is never reported, even if a sitemap lists it (no false positives, possible
-  misses).
+- Sitemap membership covers the sitemaps read within the discovery limits (10 files, 50,000 URLs); a URL listed
+  only in an unread sitemap is not known as listed.
 - Failed page rows have `word_count = 0` (column is not null); `fetch_status = 'failed'` and the `content` signal
-  `unavailable` mark it as not measured. Provider-wide and transient failures that reach the attempt limit are
-  also stored as failed pages; their finding names the error code and says the cause may be the crawling service.
+  `unavailable` mark it as not measured. Failure attribution is conservative: `website` needs an HTTP 5xx from
+  our own request; network errors on our side stay `unknown`.
+- HTTP status findings are confirmed only when our own request ran; with a crawl delay above 15 s it does not, so
+  every HTTP error is reported as `unknown` (low) for such sites.
+- `analysis_runs.findings_count` (set at success, used by the M3 homepage view) still counts all findings; the
+  site-run summary separates website findings from limitations.
 - Rules not in M4.5a: site rules (duplicates, orphans), link verification, `canonical.points_to_non_200`, hreflang.
 - Links are followed from the first 500 distinct targets per page.
 - The timing-ratio complexity tests compare two sizes on one machine; heavy background load could disturb them.
@@ -203,10 +227,10 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Pending approvals
 
-1. Review of the M4.5a commit (`git show HEAD`), including the new migration `20261203090000_page_audit_rules.sql`.
-2. Start of M4.5b (bounded internal link verification).
+1. Review of the M4.5a follow-up commit and migration `20261204090000_failure_attribution_sitemap_membership.sql`.
+2. M4.5b (secure internal link verification) is approved and in progress.
 
 ## Exact next actionable step
 
-Review M4.5a; then approve M4.5b. M4.5b starts with failing tests for confirmed-broken versus unreachable link
-targets (two attempts ≥ 30 s apart, verified host only, bounded count), writing `analysis_url_checks`.
+Implement M4.5b with failing tests first: confirmed-broken (two 404/410 at least 30 s apart, durable wait) versus
+restricted, rate-limited, unreachable and policy outcomes, writing `analysis_url_checks`.

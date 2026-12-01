@@ -254,7 +254,43 @@ test('the extractor learns whether the sitemap lists the page', async () => {
     links: { [page('/')]: ['/b'] } });
   await drive(h);
   assert.deepEqual(h.extracted.map((e) => `${new URL(e.url).pathname}:${e.inSitemap}`).sort(),
-    ['/:false', '/a:true', '/b:false'], 'only a sitemap-sourced URL is known to be listed');
+    ['/:false', '/a:true', '/b:false'], 'pages the sitemap does not list are not marked as listed');
+});
+
+test('sitemap membership is recorded separately from how a URL was first found', async () => {
+  const h = harness({
+    files: { '/robots.txt': 'Sitemap: https://example.com/s.xml',
+      '/s.xml': urlset(page('/'), page('/a'), page('/a'), page('/b?utm_source=x')) },
+    links: { [page('/')]: ['/c', '/a'] },
+  });
+  await drive(h);
+  assert.deepEqual(h.extracted.map((e) => `${new URL(e.url).pathname}:${e.inSitemap}`).sort(),
+    ['/:true', '/a:true', '/b:true', '/c:false'], 'the seed listed in the sitemap is known to be listed');
+  const seed = h.store.urls.find((row) => row.normalizedUrl === page('/'));
+  assert.deepEqual([seed?.source, seed?.inSitemap], ['seed', true], 'first-discovery provenance is kept');
+  assert.equal(h.store.urls.filter((row) => row.normalizedUrl === page('/a')).length, 1, 'a duplicate entry adds no row');
+});
+
+test('a URL found by a link before the sitemap was read keeps its source and gains membership', async () => {
+  const store = new FakeSiteStore();
+  store.run.stage = 'fetching';
+  await store.enqueue(RUN_ID, [{ url: page('/x'), normalized_url: page('/x'), url_hash: 'aa', source: 'link', depth: 1 }]);
+  assert.equal(await store.recordSitemapMembership(RUN_ID, [{ normalized_url: page('/x'), url_hash: 'aa' },
+    { normalized_url: page('/unknown'), url_hash: 'bb' }]), 1, 'only known URLs are marked');
+  const row = store.urls.find((candidate) => candidate.normalizedUrl === page('/x'));
+  assert.deepEqual([row?.source, row?.inSitemap], ['link', true]);
+});
+
+test('page rows always match the frontier: fetched and failed pages add up to the processed URLs', async () => {
+  const broken = new FirecrawlApiError('FIRECRAWL_SCRAPE_FAILED', 'cannot scrape', 502);
+  const h = harness({ files: { '/robots.txt': 'Sitemap: https://example.com/s.xml', '/s.xml': urlset(page('/a'), page('/b'), page('/c')) },
+    pages: { [page('/b')]: broken, [page('/c')]: htmlPage(page('/c'), { finalUrl: 'https://evil.net/' }) } });
+  const result = await drive(h);
+  const counts = await h.store.counts();
+  assert.equal(h.store.pages.size, counts.fetched, 'one fetched page row per fetched URL');
+  assert.equal(h.store.failedPages.size, counts.failed, 'one failed page row per failed URL');
+  assert.equal(result.pages, counts.fetched);
+  assert.deepEqual([...h.store.failedPages.values()].map((f) => f.page.failure_attribution).sort(), ['crawler_policy', 'provider']);
 });
 
 test('an in-scope redirect target is recorded so it is not fetched again', async () => {

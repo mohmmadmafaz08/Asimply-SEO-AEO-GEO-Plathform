@@ -4,7 +4,7 @@
 import type { CrawlFetcher } from '../../supabase/functions/_shared/crawl/config.ts';
 import type { FrontierEntry } from '../../supabase/functions/_shared/crawl/discovery.ts';
 import type {
-  ClaimedUrl, CrawlCounts, SiteCrawlStore, SiteRunSnapshot, StoredRobots, UsageSettlement,
+  ClaimedUrl, CrawlCounts, SiteCrawlStore, SiteRunSnapshot, SitemapMember, StoredRobots, UsageSettlement,
 } from '../../supabase/functions/_shared/crawl/site-store.ts';
 import type { ProviderPage } from '../../supabase/functions/_shared/crawl/provider.ts';
 import { seedUrl } from '../../supabase/functions/_shared/crawl/url-normalize.ts';
@@ -14,7 +14,7 @@ import type { VerifiedResponse } from '../../supabase/functions/_shared/outbound
 type UrlRow = {
   id: string; seq: number; url: string; normalizedUrl: string; hash: string; depth: number; source: string;
   status: 'pending' | 'leased' | 'fetched' | 'failed' | 'skipped'; skipReason?: string; attempts: number;
-  leaseKey?: string; pageId?: string; lastError?: string;
+  leaseKey?: string; pageId?: string; lastError?: string; inSitemap?: boolean;
 };
 type UsageRow = { outcome: string; credits: number | null; basis: string };
 
@@ -74,7 +74,7 @@ export class FakeSiteStore implements SiteCrawlStore {
       const reason = this.reservation.issued >= this.reservation.reserved ? 'budget' : 'limit';
       for (const row of this.urls) {
         if (row.status === 'pending') Object.assign(row, { status: 'skipped', skipReason: reason });
-        if (row.status === 'leased') Object.assign(row, { status: 'failed', lastError: 'NOT_COMPLETED' });
+        if (row.status === 'leased') Object.assign(row, { status: 'skipped', skipReason: 'not_completed', lastError: 'NOT_COMPLETED' });
       }
     }
     const finishing = (status === 'succeeded' || status === 'failed') && this.run.status !== status;
@@ -84,7 +84,8 @@ export class FakeSiteStore implements SiteCrawlStore {
     if (status === 'failed') this.run.errorCode = code ?? 'ANALYSIS_FAILED';
     if (status === 'succeeded') {
       this.run.partial = this.urls.some((row) => row.status === 'failed'
-        || ['limit', 'budget', 'provider_unavailable', 'time_limit', 'step_limit'].includes(row.skipReason ?? ''));
+        || ['limit', 'budget', 'provider_unavailable', 'time_limit', 'step_limit', 'not_completed', 'lease_expired']
+          .includes(row.skipReason ?? ''));
     }
     if (finishing) {
       this.reservation.status = 'released';
@@ -127,6 +128,14 @@ export class FakeSiteStore implements SiteCrawlStore {
     return added;
   }
 
+  async recordSitemapMembership(_runId: string, members: SitemapMember[]): Promise<number> {
+    this.active('recordSitemapMembership', ['discovering', 'fetching']);
+    const listed = new Set(members.map((member) => member.normalized_url));
+    const rows = this.urls.filter((row) => listed.has(row.normalizedUrl) && !row.inSitemap);
+    for (const row of rows) row.inSitemap = true;
+    return rows.length;
+  }
+
   async knownUrls(): Promise<string[]> {
     this.beforeOperation('knownUrls');
     return this.urls.map((row) => row.normalizedUrl);
@@ -146,7 +155,7 @@ export class FakeSiteStore implements SiteCrawlStore {
     })();
     return pick
       ? { id: pick.id, url: pick.url, normalizedUrl: pick.normalizedUrl, depth: pick.depth, attempts: pick.attempts,
-        source: pick.source as ClaimedUrl['source'] }
+        source: pick.source as ClaimedUrl['source'], inSitemap: pick.inSitemap === true }
       : null;
   }
 

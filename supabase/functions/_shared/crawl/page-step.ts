@@ -77,7 +77,7 @@ async function persist(deps: SiteWorkerDeps, input: PageStepInput, claimed: Clai
     }]);
   }
   const extraction = await deps.extract({
-    url: claimed.url, finalUrl: final.url, provider, source, scope, inSitemap: claimed.source === 'sitemap',
+    url: claimed.url, finalUrl: final.url, provider, source, scope, inSitemap: claimed.inSitemap,
   });
   const pageId = await deps.store.savePage(input.runId, claimed.id, extraction.page, provider.creditsUsed, key);
   if (extraction.links.length > 0) {

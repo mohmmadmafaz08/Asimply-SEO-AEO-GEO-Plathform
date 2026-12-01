@@ -18,11 +18,14 @@ export function evaluatePageRules(record: PageRuleRecord, context: RuleContext):
   return PAGE_RULE_CATALOG.flatMap((rule) => {
     const result = rule.evaluate(record, context);
     if (!result) return [];
+    const attribution = result.attribution ?? 'website';
     return [{
       rule_id: rule.id,
       rule_version: rule.version,
       category: rule.category,
-      severity: rule.severity,
+      // Provider, crawler-policy and undetermined findings never raise the website's issue severity.
+      severity: attribution === 'website' ? rule.severity : 'low',
+      attribution,
       title: bounded(rule.title, 200),
       description: bounded(result.description, 1000),
       recommendation: bounded(rule.recommendation, 1000),

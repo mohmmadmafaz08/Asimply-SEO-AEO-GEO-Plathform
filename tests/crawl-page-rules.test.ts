@@ -16,6 +16,7 @@ const scope = createCrawlScope('https://example.com/');
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
 const GOOD_TITLE = 'A clear page title here';
 const GOOD_DESCRIPTION = 'A meta description that is long enough to describe the page well in results.';
+const ATTRIBUTIONS: string[] = ['website', 'provider', 'crawler_policy', 'unknown'];
 
 type HtmlOptions = { title?: string | null; description?: string | null; head?: string; body?: string; canonical?: string | null };
 function html(options: HtmlOptions = {}): string {
@@ -59,7 +60,8 @@ const withSignals = (page: Record<string, unknown>, signals: Record<string, stri
 
 test('the catalog holds exactly the approved M4.5a page rules, each with a version, category and severity', () => {
   assert.deepEqual(PAGE_RULE_CATALOG.map((rule) => rule.id).sort(), [
-    'availability.fetch_failed', 'availability.http_error', 'availability.redirect_chain', 'availability.redirect_loop',
+    'availability.access_restricted', 'availability.fetch_failed', 'availability.http_error', 'availability.not_found',
+    'availability.rate_limited', 'availability.redirect_chain', 'availability.redirect_loop', 'availability.server_error',
     'canonical.invalid', 'canonical.missing', 'canonical.multiple', 'canonical.points_elsewhere',
     'content.thin',
     'headings.h1.missing', 'headings.h1.multiple', 'headings.level_skipped',
@@ -94,7 +96,9 @@ test('every finding is complete, bounded and deterministic', async () => {
     assert.ok(rule, `${finding.rule_id} is in the catalog`);
     assert.equal(finding.rule_version, rule.version);
     assert.equal(finding.category, rule.category);
-    assert.equal(finding.severity, rule.severity);
+    assert.ok(ATTRIBUTIONS.includes(finding.attribution), finding.rule_id);
+    assert.equal(finding.severity, finding.attribution === 'website' ? rule.severity : 'low',
+      'only website-attributed findings keep the rule severity');
     assert.ok(finding.title.length >= 1 && finding.title.length <= 200, finding.rule_id);
     assert.ok(finding.description.length >= 1 && finding.description.length <= 1000, finding.rule_id);
     assert.ok(finding.recommendation.length >= 1 && finding.recommendation.length <= 1000, finding.rule_id);
@@ -119,19 +123,78 @@ test('length and thin-content rules are advisory heuristics, not definitive prob
 
 // Availability ---------------------------------------------------------------------------
 
-test('availability.http_error: error statuses, also without any HTML', async () => {
-  const notFound = await build(html(), { status: 404 });
-  assert.equal(find(notFound, 'availability.http_error')?.evidence.http_status, 404);
-  assert.equal(find(notFound, 'availability.http_error')?.severity, 'critical');
-  assert.ok(!ids(await build(html(), { status: 200 })).includes('availability.http_error'));
-  const noHtml = await build(null, { status: 503, source: { status: 'not_checked', reason: 'crawl_delay' } });
-  assert.deepEqual(ids(noHtml), ['availability.http_error'], 'availability is reported when HTML extraction is impossible');
+/** A page whose rendering-service status is `status` and whose own request saw `own` (null: not checked). */
+const withStatus = (status: number, own: number | null, body: string | null = html()) => build(body, { status,
+  source: own === null ? { status: 'not_checked', reason: 'crawl_delay' } : collected(body, { httpStatus: own }) });
+
+test('HTTP errors are classified by status with matching severity, wording and remediation', async () => {
+  const cases: Array<[number, string, string]> = [
+    [404, 'availability.not_found', 'high'], [410, 'availability.not_found', 'high'],
+    [401, 'availability.access_restricted', 'medium'], [403, 'availability.access_restricted', 'medium'],
+    [429, 'availability.rate_limited', 'low'], [500, 'availability.server_error', 'high'],
+    [503, 'availability.server_error', 'high'], [400, 'availability.http_error', 'medium'], [451, 'availability.http_error', 'medium'],
+  ];
+  for (const [status, rule, severity] of cases) {
+    const page = await withStatus(status, status);
+    assert.deepEqual(ids(page), [rule], `HTTP ${status}`);
+    const finding = find(page, rule);
+    assert.equal(finding?.severity, severity, `HTTP ${status} severity`);
+    assert.equal(finding?.attribution, 'website', `HTTP ${status} confirmed by our own request`);
+    assert.deepEqual([finding?.evidence.http_status, finding?.evidence.own_request_status, finding?.evidence.confirmed_by_own_request],
+      [status, status, true]);
+  }
+  for (const status of [401, 403, 404, 410]) {
+    const finding = findings(await withStatus(status, status))[0];
+    assert.doesNotMatch(finding.recommendation, /HTTP 200|return 200/i, `HTTP ${status}: restricted or removed pages are not told to return 200`);
+  }
+  assert.match(findings(await withStatus(410, 410))[0].description, /removed|gone/i);
+  assert.match(findings(await withStatus(403, 403))[0].description, /intentional|on purpose/i);
+  assert.match(findings(await withStatus(429, 429))[0].description, /limitation/i);
+});
+
+test('HTTP errors seen only by the rendering service are not confirmed website problems', async () => {
+  const blocked = findings(await withStatus(403, 200))[0];
+  assert.equal(blocked.rule_id, 'availability.access_restricted');
+  assert.equal(blocked.attribution, 'provider', 'our own request got 200: the response was specific to the provider');
+  assert.equal(blocked.severity, 'low');
+  assert.equal(blocked.evidence.confirmed_by_own_request, false);
+  assert.match(blocked.description, /rendering service/);
+  const unconfirmed = findings(await withStatus(404, null))[0];
+  assert.equal(unconfirmed.attribution, 'unknown', 'not checked by our own request: unconfirmed');
+  assert.equal(unconfirmed.severity, 'low');
+  assert.equal(unconfirmed.evidence.own_request_status, null);
+  const noHtml = await build(null, { status: 503, source: collected(null, { httpStatus: 503 }) });
+  assert.deepEqual(ids(noHtml), ['availability.server_error'], 'availability is reported when HTML extraction is impossible');
+  assert.ok(!ids(await build(html(), { status: 200 })).some((id) => id.startsWith('availability.')));
   assert.deepEqual(evaluate(await build(html()), { http_status: null }), [], 'an unknown status is not an error');
 });
 
 test('error pages are not audited for metadata, headings, canonical or content', async () => {
-  const notFound = await build(html({ title: null, description: null, canonical: null, body: '<p>gone</p>' }), { status: 404 });
-  assert.deepEqual(ids(notFound), ['availability.http_error']);
+  const notFound = await withStatus(404, 404, html({ title: null, description: null, canonical: null, body: '<p>gone</p>' }));
+  assert.deepEqual(ids(notFound), ['availability.not_found']);
+});
+
+test('failed pages carry an explicit attribution; only website failures keep website severity', () => {
+  const cases: Array<[Parameters<typeof buildFailedPageRecord>[0], string, string]> = [
+    [{ code: 'FIRECRAWL_SCRAPE_FAILED', source: null }, 'provider', 'low'],
+    [{ code: 'FIRECRAWL_SCRAPE_FAILED', source: collected(null, { httpStatus: 200 }) }, 'provider', 'low'],
+    [{ code: 'FIRECRAWL_SCRAPE_FAILED', source: collected(null, { httpStatus: 503 }) }, 'website', 'high'],
+    [{ code: 'FIRECRAWL_TIMEOUT', source: { status: 'unavailable', reason: 'WEBSITE_TIMEOUT' } }, 'unknown', 'low'],
+    [{ code: 'REDIRECTED_OFF_SITE', source: collected(null) }, 'crawler_policy', 'low'],
+    [{ code: 'UNSAFE_DESTINATION', source: null }, 'crawler_policy', 'low'],
+    [{ code: 'DNS_RESOLUTION_FAILED', source: null }, 'unknown', 'low'],
+    [{ code: 'SOMETHING_NEW', source: null }, 'unknown', 'low'],
+  ];
+  for (const [input, attribution, severity] of cases) {
+    const failed = buildFailedPageRecord(input);
+    assert.equal(failed.failure_attribution, attribution, input.code);
+    const finding = (failed.findings as PageFinding[]).find((f) => f.rule_id === 'availability.fetch_failed');
+    assert.equal(finding?.attribution, attribution, input.code);
+    assert.equal(finding?.severity, severity, input.code);
+    assert.equal(finding?.evidence.attribution, attribution);
+  }
+  const offSite = (buildFailedPageRecord({ code: 'REDIRECTED_OFF_SITE', source: null }).findings as PageFinding[])[0];
+  assert.match(offSite.description, /not necessarily a problem/i, 'crawler restrictions are not website defects');
 });
 
 test('availability.fetch_failed: a page that could not be fetched still gets a finding', () => {
@@ -139,7 +202,7 @@ test('availability.fetch_failed: a page that could not be fetched still gets a f
   const finding = (failed.findings as PageFinding[]).find((f) => f.rule_id === 'availability.fetch_failed');
   assert.ok(finding);
   assert.equal(finding.evidence.error_code, 'FIRECRAWL_SCRAPE_FAILED');
-  assert.equal(finding.severity, 'high');
+  assert.equal(finding.severity, 'low', 'a provider failure does not count as a high website issue');
   assert.match(finding.description, /during this crawl/);
   assert.deepEqual((failed.findings as PageFinding[]).map((f) => f.rule_id), ['availability.fetch_failed'],
     'nothing else is inferred from a page that was never read');

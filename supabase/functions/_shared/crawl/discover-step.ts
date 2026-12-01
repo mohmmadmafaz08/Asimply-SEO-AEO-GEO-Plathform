@@ -1,10 +1,10 @@
-import { classifyDiscovered, type FrontierEntry, toFrontierEntries } from './discovery.ts';
+import { classifyDiscovered, type DiscoveredUrl, type FrontierEntry, toFrontierEntries } from './discovery.ts';
 import { plannedPageLimit, type PlannedLimit } from './limits.ts';
 import { createRobotsCache } from './robots.ts';
 import { createCrawlScope } from './scope.ts';
 import { discoverSitemapUrls } from './sitemap-discovery.ts';
 import { fromStoredRobots, type SiteCrawlStore, toStoredRobots } from './site-store.ts';
-import { normalizeUrl } from './url-normalize.ts';
+import { normalizeUrl, urlHash } from './url-normalize.ts';
 import { DISCOVERY_SITEMAP_BUDGET_MS, type SiteWorkerDeps } from './worker-deps.ts';
 
 // Discovery: robots.txt for the seed origin (fail closed), then sitemaps, then the frontier.
@@ -36,6 +36,22 @@ export async function enqueueAll(store: SiteCrawlStore, runId: string, entries: 
 }
 
 const failure = (code: string, message: string): DiscoverResult => ({ ok: false, code, message });
+
+/**
+ * Records which known URLs the sitemaps list, including the seed and URLs already in the frontier
+ * (classified as duplicates), so membership never depends on which source found a URL first.
+ */
+async function recordMembership(store: SiteCrawlStore, runId: string, classified: DiscoveredUrl[]): Promise<void> {
+  const listed = new Map<string, string>();
+  for (const item of classified) {
+    if (!item.normalizedUrl || item.status === 'invalid' || item.status === 'out_of_scope') continue;
+    if (!listed.has(item.normalizedUrl)) listed.set(item.normalizedUrl, item.urlHash ?? await urlHash(item.normalizedUrl));
+  }
+  const members = [...listed].map(([normalized_url, url_hash]) => ({ normalized_url, url_hash }));
+  for (let index = 0; index < members.length; index += ENQUEUE_BATCH) {
+    await store.recordSitemapMembership(runId, members.slice(index, index + ENQUEUE_BATCH));
+  }
+}
 
 export async function discover(deps: SiteWorkerDeps, runId: string, startedAt: number): Promise<DiscoverResult> {
   const run = await deps.store.loadSiteRun(runId);
@@ -70,6 +86,7 @@ export async function discover(deps: SiteWorkerDeps, runId: string, startedAt: n
   const seen = new Set(await deps.store.knownUrls(runId));
   const classified = await classifyDiscovered(sitemaps.urls, { scope, robots, seen });
   const enqueued = await enqueueAll(deps.store, runId, toFrontierEntries(classified, { source: 'sitemap', depth: 1 }));
+  await recordMembership(deps.store, runId, classified);
 
   await deps.store.recordDiscovery(runId, seedPolicy.status, sitemaps.urls.length, crawlDelayMs);
   await deps.store.transition(runId, 'running', 'fetching');

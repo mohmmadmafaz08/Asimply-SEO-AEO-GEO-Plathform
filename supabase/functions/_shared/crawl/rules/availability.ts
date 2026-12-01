@@ -1,10 +1,11 @@
 import { SOURCE_LIMITS } from '../source.ts';
+import { httpStatusRules } from './http-status.ts';
 import { headSource, signal } from './signals.ts';
-import type { PageRule, RuleResult } from './types.ts';
+import type { Attribution, PageRule, RuleResult } from './types.ts';
 
 // Availability rules. They need no HTML, so they also apply to error pages and to pages that could
 // not be fetched at all. Redirect rules use our own request (the rendering service follows
-// redirects without reporting them).
+// redirects without reporting them), so they describe the website.
 
 const MAX_REDIRECT_HOPS = 2;
 
@@ -16,29 +17,32 @@ const FAILURE_CAUSES: Record<string, string> = {
   WEBSITE_TIMEOUT: 'The website did not answer in time.',
 };
 
+const ATTRIBUTION_NOTES: Record<Attribution, string> = {
+  website: 'Our own request to the website also failed.',
+  provider: 'The failure came from the page rendering service; it is not necessarily a problem with the website.',
+  crawler_policy: 'The crawler\'s safety rules stopped the request; this is not necessarily a problem for visitors.',
+  unknown: 'The cause could not be determined; it is not necessarily a problem with the website.',
+};
+
+const attributionOf = (value: string | null | undefined): Attribution =>
+  value === 'website' || value === 'provider' || value === 'crawler_policy' ? value : 'unknown';
+
 export const availabilityRules: PageRule[] = [
+  ...httpStatusRules,
   {
-    id: 'availability.http_error', version: 1, category: 'availability', severity: 'critical',
-    title: 'Page returned an HTTP error',
-    recommendation: 'Make the page return HTTP 200, or redirect it permanently to the page that replaces it.',
-    evaluate: (record) => record.fetch_status === 'fetched' && record.http_status !== null && record.http_status >= 400
-      ? {
-        description: `The page answered with HTTP ${record.http_status} when it was crawled, so visitors and search engines may not see its content.`,
-        evidence: { http_status: record.http_status },
-      }
-      : null,
-  },
-  {
-    id: 'availability.fetch_failed', version: 1, category: 'availability', severity: 'high',
+    id: 'availability.fetch_failed', version: 2, category: 'availability', severity: 'high',
     title: 'Page could not be fetched',
     recommendation: 'Check that the page loads for visitors. If it does, the problem may have been temporary: run the analysis again later.',
     evaluate: (record) => {
       if (record.fetch_status !== 'failed') return null;
       const code = record.fetch_error_code ?? 'UNKNOWN';
-      const cause = FAILURE_CAUSES[code] ?? 'The cause may be on the website or with the crawling service.';
+      const attribution = attributionOf(record.failure_attribution);
+      const cause = FAILURE_CAUSES[code] ?? '';
       return {
-        description: `This page could not be fetched and analysed during this crawl (${code}). ${cause} Nothing else about the page was assessed.`,
-        evidence: { error_code: code },
+        description: `This page could not be fetched and analysed during this crawl (${code}). ${cause} ${ATTRIBUTION_NOTES[attribution]} Nothing else about the page was assessed.`
+          .replace(/ {2,}/g, ' '),
+        evidence: { error_code: code, attribution },
+        attribution,
       };
     },
   },
