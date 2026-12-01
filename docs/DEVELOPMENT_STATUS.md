@@ -5,14 +5,38 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.4 complete pending human review; M4.5a not started.** Commits: `0e887f0` (extraction), `e712dbe`
-(stabilization), and "M4.4: Harden extraction provenance and edge-case handling" (follow-up review). The M4.5 plan
-is approved in principle (split 4.5a/b/c, nullable `inlinks_internal`, SimHash ≤ 3 with ≥ 50 words, bounded direct
-link verification, validation-site crawl moved to M4.9, zero Firecrawl credits). **Implementation of M4.5a waits
-for explicit approval.**
+**M4.5a complete, pending review; M4.5b not started.** Commit "M4.5a: Page audit rules and internal link
+aggregation" (`git log -1`). M4.4 (`0e887f0`, `e712dbe`, `b09d0c0`) was accepted for continued local development
+(not production release) after a targeted AI-assisted review of `b09d0c0`. **M4.5b (link verification) waits for
+explicit approval.**
 
-Review history: `e712dbe` was reviewed by an AI assistant (ChatGPT) at the owner's request. That is an AI-assisted
-review, not independent human sign-off; no human sign-off is recorded yet.
+Review history: `e712dbe` and `b09d0c0` were reviewed by an AI assistant (ChatGPT) at the owner's request. That is
+AI-assisted review, not independent human sign-off; no human sign-off is recorded yet.
+
+## M4.5a as built (details: architecture §15.5)
+
+- **Rule engine** `crawl/rules/` (engine, types, signals, availability, metadata, headings, canonical, content):
+  20 page rules, each with id, version, category, severity, title, page-specific description, evidence,
+  recommendation. Findings are produced in the page step and saved by `save_crawled_page` in the same
+  transaction; the fingerprint is `sha256(rule_id | page url | subject)` (database trigger).
+- **Evidence gates**: HTML rules only for fetched 2xx pages; a family that is `unavailable`/`not_checked` never
+  yields "missing"; truncated outlines/heads only yield findings their kept items prove; capped titles and
+  descriptions are lower bounds (long, never short or missing); thin content only from HTML word counts.
+  Length and thin-content rules carry `heuristic: true`, a threshold, and "advisory" wording.
+- **Failed pages**: a URL that fails for good (provider page failure after 3 attempts, DNS/unsafe address,
+  redirect off site) is stored as a page row with `fetch_status = 'failed'` and its availability findings, in the
+  same `complete_crawl_url` call that ends it. Leases closed by run end (`RUN_ENDED`, `NOT_COMPLETED`,
+  `LEASE_EXPIRED`) store no page.
+- **Redirect loops**: `fetchVerified` now reports `REDIRECT_LOOP` when a redirect revisits a URL (before the
+  redirect cap); site verification maps it like `TOO_MANY_REDIRECTS`.
+- **Inlinks**: `inlinks_internal` is nullable with no default (existing zeros, never calculated, set to null);
+  calculated when the run is aggregated: distinct fetched pages of the run linking to the page, self-links
+  excluded. Crawl-scoped, not website-wide.
+- **Safeguards from the approval**: extractor version bumped to `html-v3` with `fingerprintsComparable()` (both
+  versions equal and both hashes present); provider markdown no longer marks the `content` family collected
+  (`content_stats.word_count_source`: `html`, `provider_markdown`, `none`); parser CPU/memory in the Deno Edge
+  runtime, with rendered and source HTML processed together, stays a mandatory M4.9 gate; the `tree-adapter.ts`
+  relocation is now covered by a full E2E and integration run (below).
 
 ## Completed milestones
 
@@ -26,13 +50,14 @@ review, not independent human sign-off; no human sign-off is recorded yet.
 | M4.1 | Site-crawl database foundation (RLS, frontier, budget reservations) | `f957b39` |
 | M4.2 | URL normalization, scope, robots.txt, sitemaps, SSRF | `101e693` |
 | M4.3 | Site crawl coordinator (leases, retries, delays, cancellation, usage, finalization) | `51c4920`, `38c8783` |
-| M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, hardening commit |
+| M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, `b09d0c0` |
+| M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | "M4.5a: Page audit rules and internal link aggregation" |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the hardening commit (verify with `git status`).
+None after the M4.5a commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -43,7 +68,10 @@ None after the hardening commit (verify with `git status`).
 - Every signal family records `collected`, `truncated`, `unavailable` or `not_checked` (`signal_status`).
 - Main content: first eligible visible `<main>` with words, else `<body>`, minus scripts, frames, hidden elements,
   navigation and page chrome. Static visibility policy: `hidden` (not `until-found`); CSS is not evaluated.
-- Fingerprints only from complete observations (no character cap hit, no depth cut); extractor version `html-v2`.
+- Fingerprints only from complete observations (no character cap hit, no depth cut); extractor version `html-v3`
+  (M4.5a); fingerprints of different versions are never compared.
+- Page findings come only from versioned deterministic rules over stored evidence; "not collected" is never
+  "missing". Failed fetches are page rows with availability findings. Inlinks are crawl-scoped.
 - Parser budget 200,000 created nodes; over it, a document is refused as `too_complex` and its signals unavailable.
 - Entities are declarations, never verified facts. AEO/GEO observations are not measured AI visibility.
 - M4.5–M4.8 use zero Firecrawl credits; the purpose-built validation-site crawl happens in M4.9.
@@ -95,7 +123,23 @@ That cap became unreachable under the parse budget and was removed; the tests no
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
 
-## Test results (2026-12-01, hardening commit)
+## Test results (2026-12-01, M4.5a)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 402 / 402 pass (378 + 21 page-rule tests + 2 worker + 1 outbound loop; 2 outbound/scope cap tests now use distinct URLs, loops expect `REDIRECT_LOOP`) |
+| Typecheck (`npm run lint`), build | pass |
+| Database: `supabase db reset --local` (16 migrations from empty), `supabase test db` | 304 / 304 pass (258 + 46 in `page_rules_test.sql`) |
+| Deno check, all five Edge Functions | pass (exit 0 each) |
+| Secret scan, tracked files | pass |
+| Secret scan, history | fails on old commits (pre-existing, documented below, not suppressed) |
+| E2E (`npm run test:e2e`, local stack, 3 workers) | 92 / 92 pass (first full run including the `tree-adapter.ts` relocation) |
+| Local integration, 3 pages, recorded responses, fake Firecrawl | pass: run succeeded (partial: `/contact` skipped for budget), extractor `html-v3`, 5 findings persisted (`canonical.missing` ×3, `content.thin` on `/work` 35 words and `/services` 65 words), every fingerprint = sha256(rule\|url\|), inlinks 2/2/2 cross-checked against the link graph (self-links excluded), summary `{"2xx":3}`, 3 usage rows, reservation released, 3 fake provider requests, **0 Firecrawl credits** |
+
+The unit regression tests (`tests/crawl-page-rules.test.ts`, worker and outbound tests) were run and failed before
+the implementation. `page_rules_test.sql` was written before the migration but first executed after it.
+
+## Test results (2026-12-01, M4.4 hardening commit)
 
 | Check | Result |
 |---|---|
@@ -124,8 +168,18 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   levels is cut (truncated, no fingerprints); documents over 200,000 parsed nodes are refused (`too_complex`).
 - Encoding: no re-decoding after a `<meta>` beyond 1,024 bytes; no guessing for undeclared legacy encodings.
 - Resources: worst refused inputs still peak near 170 MB above Node's baseline, and linear 2 MB inputs take up to
-  0.8 s in Node; both should be re-measured in the Deno Edge runtime (2 s CPU, 256 MB) before launch (M4.9).
-- `analysis_pages.inlinks_internal` is 0 for every page until M4.5a makes it nullable and computes it.
+  0.8 s in Node. **Mandatory M4.9 release gate:** re-measure CPU and memory in the Deno Edge runtime (2 s CPU,
+  256 MB) with rendered and source HTML of the same page processed together, not isolated documents.
+- Inlinks are crawl-scoped: links from pages not crawled (limit, budget, robots) are not counted; links are matched
+  to the URL a page was requested at, not its redirect target; nofollow links count. Null for homepage runs and
+  for site runs that did not reach aggregation.
+- `indexability.noindex_in_sitemap` knows a URL is listed only when the sitemap discovered it first; the seed URL
+  (and a URL found first by link) is never reported, even if a sitemap lists it (no false positives, possible
+  misses).
+- Failed page rows have `word_count = 0` (column is not null); `fetch_status = 'failed'` and the `content` signal
+  `unavailable` mark it as not measured. Provider-wide and transient failures that reach the attempt limit are
+  also stored as failed pages; their finding names the error code and says the cause may be the crawling service.
+- Rules not in M4.5a: site rules (duplicates, orphans), link verification, `canonical.points_to_non_200`, hreflang.
 - Links are followed from the first 500 distinct targets per page.
 - The timing-ratio complexity tests compare two sizes on one machine; heavy background load could disturb them.
 
@@ -142,17 +196,17 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## API credit consumption
 
-- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since. Integration runs use a local fake
+- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a: zero). Integration runs use a local fake
   provider replaying the recorded responses, kept outside the repository in the local agent scratchpad of session
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.
 
 ## Pending approvals
 
-1. Review of the hardening commit (`git show HEAD`).
-2. Start of M4.5a (page audit rules and internal link aggregation).
+1. Review of the M4.5a commit (`git show HEAD`), including the new migration `20261203090000_page_audit_rules.sql`.
+2. Start of M4.5b (bounded internal link verification).
 
 ## Exact next actionable step
 
-Review the hardening commit; then approve M4.5a. M4.5a starts with failing tests for the page rules and the
-nullable, distinct-page, self-link-free `inlinks_internal`.
+Review M4.5a; then approve M4.5b. M4.5b starts with failing tests for confirmed-broken versus unreachable link
+targets (two attempts ≥ 30 s apart, verified host only, bounded count), writing `analysis_url_checks`.

@@ -78,6 +78,7 @@ export type OutboundErrorCode =
   | 'WEBSITE_UNREACHABLE'
   | 'WEBSITE_TIMEOUT'
   | 'TOO_MANY_REDIRECTS'
+  | 'REDIRECT_LOOP'
   | 'RESPONSE_TOO_LARGE'
   | 'RESPONSE_READ_FAILED'
   | 'INVALID_HTTP_RESPONSE'
@@ -397,9 +398,13 @@ export async function fetchVerified(
   const maxRedirects = options.maxRedirects ?? MAX_REDIRECTS;
   const deadline = createDeadline(options.timeoutMs ?? TOTAL_TIMEOUT_MS);
   const redirectChain: VerifiedResponse['redirectChain'] = [];
+  // URLs already requested (without fragment): a redirect back to one of them is a loop.
+  const visited = new Set<string>();
+  const withoutFragment = (value: URL) => value.href.replace(/#.*$/, '');
   try {
     let url = origin;
     for (let redirects = 0; ; redirects += 1) {
+      visited.add(withoutFragment(url));
       const response = await fetchOnce(url, options, deadline);
       options.onDiagnostic?.('http_response_received', { status: response.status });
       if (response.status >= 300 && response.status < 400) {
@@ -407,14 +412,17 @@ export async function fetchVerified(
         if (!location) {
           throw new OutboundError('INVALID_HTTP_RESPONSE', 'Redirect response has no Location header');
         }
-        if (redirects >= maxRedirects) {
-          throw new OutboundError('TOO_MANY_REDIRECTS', 'The website redirected too many times');
-        }
         let target: URL;
         try {
           target = new URL(location, url);
         } catch {
           throw new OutboundError('INVALID_HTTP_RESPONSE', 'Redirect response has an invalid Location header');
+        }
+        if (visited.has(withoutFragment(target))) {
+          throw new OutboundError('REDIRECT_LOOP', 'The website redirects in a loop');
+        }
+        if (redirects >= maxRedirects) {
+          throw new OutboundError('TOO_MANY_REDIRECTS', 'The website redirected too many times');
         }
         const next = parseTargetUrl(target);
         assertSameSite(origin, next);

@@ -146,9 +146,12 @@ test('redirects out of scope are refused before connecting; the chain is recorde
 });
 
 test('redirect and size caps are enforced', async () => {
+  const chain = Array.from({ length: 7 }, (_, i) => redirect(`https://example.com/hop${i}`));
+  await assert.rejects(fetchVerified('https://example.com/', crawl(transport(chain, () => ['93.184.216.34']).fake)),
+    (error: unknown) => error instanceof OutboundError && error.code === 'TOO_MANY_REDIRECTS');
   const loop = Array.from({ length: 7 }, () => redirect('https://example.com/again'));
   await assert.rejects(fetchVerified('https://example.com/', crawl(transport(loop, () => ['93.184.216.34']).fake)),
-    (error: unknown) => error instanceof OutboundError && error.code === 'TOO_MANY_REDIRECTS');
+    (error: unknown) => error instanceof OutboundError && error.code === 'REDIRECT_LOOP');
   const big = transport([ok('x'.repeat(5000))], () => ['93.184.216.34']).fake;
   await assert.rejects(fetchVerified('https://example.com/', { ...crawl(big), maxBytes: 1024 }),
     (error: unknown) => error instanceof OutboundError && error.code === 'RESPONSE_TOO_LARGE');

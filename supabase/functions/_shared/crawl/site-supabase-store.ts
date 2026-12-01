@@ -43,6 +43,7 @@ const robotsSchema = z.array(z.object({
 }));
 const claimSchema = z.array(z.object({
   id: uuid, url: z.string(), normalized_url: z.string(), depth: z.number().int(), attempts: z.number().int(),
+  source: z.enum(['seed', 'sitemap', 'link', 'redirect']),
 }));
 const count = z.number().int().min(0);
 const countsSchema = z.object({ fetched: count, failed: count, skipped: count, pending: count, leased: count });
@@ -126,10 +127,14 @@ export function createSupabaseSiteCrawlStore(): SiteCrawlStore {
     async claim(runId, leaseKey) {
       const rows = claimSchema.parse(await rpc('claim_crawl_urls', { p_run_id: runId, p_limit: 1, p_lease_key: leaseKey }) ?? []);
       const row = rows[0];
-      return row ? { id: row.id, url: row.url, normalizedUrl: row.normalized_url, depth: row.depth, attempts: row.attempts } : null;
+      return row
+        ? { id: row.id, url: row.url, normalizedUrl: row.normalized_url, depth: row.depth, attempts: row.attempts, source: row.source }
+        : null;
     },
-    async complete(runId, urlId, outcome, code) {
-      return z.string().parse(await rpc('complete_crawl_url', { p_run_id: runId, p_url_id: urlId, p_outcome: outcome, p_code: code }));
+    async complete(runId, urlId, outcome, code, failedPage) {
+      return z.string().parse(await rpc('complete_crawl_url', {
+        p_run_id: runId, p_url_id: urlId, p_outcome: outcome, p_code: code, p_failed_page: failedPage ?? null,
+      }));
     },
     async skipPending(runId, reason) {
       return z.number().int().parse(await rpc('skip_pending_crawl_urls', { p_run_id: runId, p_reason: reason }));

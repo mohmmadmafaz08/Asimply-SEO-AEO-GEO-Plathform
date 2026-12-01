@@ -18,6 +18,11 @@ export type JsonLdItem = Record<string, unknown>;
 
 export const MAX_STRUCTURED_ITEMS = 50;
 const MAX_JSON_LD_CHARS = 100_000;
+/** Stored error texts. Only INVALID is a syntax error; an oversized block was never parsed. */
+export const STRUCTURED_DATA_ERRORS = {
+  invalidJson: 'Invalid JSON',
+  tooLarge: 'Block larger than 100,000 characters',
+} as const;
 const MAX_KEYS = 100;
 const MAX_TYPES = 20;
 
@@ -80,7 +85,7 @@ export function extractStructuredData(document: ParsedDocument, observedIn: 'ren
   for (const script of scripts(document)) {
     const text = scriptText(script);
     if (text.length > MAX_JSON_LD_CHARS) {
-      items.push({ format: 'json-ld', observedIn, types: [], parseOk: false, error: 'Block larger than 100,000 characters', itemCount: 0, propertyKeys: [] });
+      items.push({ format: 'json-ld', observedIn, types: [], parseOk: false, error: STRUCTURED_DATA_ERRORS.tooLarge, itemCount: 0, propertyKeys: [] });
       continue;
     }
     try {
@@ -92,7 +97,7 @@ export function extractStructuredData(document: ParsedDocument, observedIn: 'ren
         propertyKeys: unique(parsed.flatMap((item) => Object.keys(item).filter((key) => !key.startsWith('@')))).slice(0, MAX_KEYS),
       });
     } catch {
-      items.push({ format: 'json-ld', observedIn, types: [], parseOk: false, error: 'Invalid JSON', itemCount: 0, propertyKeys: [] });
+      items.push({ format: 'json-ld', observedIn, types: [], parseOk: false, error: STRUCTURED_DATA_ERRORS.invalidJson, itemCount: 0, propertyKeys: [] });
     }
   }
   const insideMicrodata = scopedAncestorTest('itemscope');

@@ -55,7 +55,9 @@ test('recorded homepage: the record matches what the M4.0 spike observed', async
   assert.ok(links.every((l) => /^[0-9a-f]{64}$/.test(String(l.to_url_hash))));
   assert.deepEqual(p.head_source_differs, []);
   assert.equal((p.content_stats as Row).embedded_documents_excluded, 1);
-  assert.equal((p.content_stats as Row).extractor_version, 'html-v2');
+  assert.equal((p.content_stats as Row).extractor_version, 'html-v3');
+  assert.deepEqual((p.findings as Row[]).map((f) => f.rule_id), ['canonical.missing'],
+    'the recorded homepage has no canonical; every other rule passes (not listed in a sitemap here)');
   assert.deepEqual(p.structured_data_types, []);
   assert.deepEqual((p.entities as Row[]).map((e) => [e.kind, e.value, e.source]), [['organization_name', 'mafazstudios', 'footer_copyright']]);
   assert.ok(record.links.includes('https://mafazstudios.netlify.app/services'));

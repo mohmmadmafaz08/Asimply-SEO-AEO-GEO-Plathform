@@ -3,6 +3,7 @@ import { canonicalKind } from './html/head.ts';
 import { EXTRACTOR_VERSION, extractHtml, type HtmlObservation } from './html/extract.ts';
 import { assessIndexability, linkHeaderCanonicals } from './indexability.ts';
 import type { ProviderPage } from './provider.ts';
+import { evaluatePageRules } from './rules/engine.ts';
 import type { CrawlScope } from './scope.ts';
 import type { SourceObservation } from './source.ts';
 import { normalizeUrl, urlHash } from './url-normalize.ts';
@@ -10,13 +11,17 @@ import { normalizeUrl, urlHash } from './url-normalize.ts';
 export type { SourceObservation } from './source.ts';
 
 // Builds the row save_crawled_page stores from the rendered HTML (Firecrawl rawHtml) and the
-// server's own response, plus the internal links to follow. Every signal family reports whether
-// it was collected, truncated, unavailable or not checked; absent values are null or empty only
-// when the family was collected.
+// server's own response, plus the internal links to follow and the page's audit findings. Every
+// signal family reports whether it was collected, truncated, unavailable or not checked; absent
+// values are null or empty only when the family was collected. Provider markdown is a fallback
+// word count with its own provenance (content_stats.word_count_source); it never makes an HTML
+// signal family "collected".
 
 export type PageExtraction = { page: Record<string, unknown>; links: string[] };
 export type ExtractPage = (input: {
   url: string; finalUrl: string; provider: ProviderPage; source: SourceObservation; scope: CrawlScope;
+  /** True only when a sitemap is known to list the URL. */
+  inSitemap?: boolean;
 }) => Promise<PageExtraction>;
 
 type Status = 'collected' | 'truncated' | 'unavailable' | 'not_checked';
@@ -80,7 +85,7 @@ function structuredRows(rendered: HtmlObservation | null, source: HtmlObservatio
   return { rows: all.slice(0, MAX_STRUCTURED_ROWS), total: found(rendered) + found(source) };
 }
 
-export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source, scope }) => {
+export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source, scope, inSitemap = false }) => {
   const renderedObserved = await observe(provider.rawHtml, finalUrl, scope, 'rendered');
   const rendered = renderedObserved.parsed;
   const sourceObserved: Observed = source.status === 'collected'
@@ -112,13 +117,16 @@ export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source,
   const truncation = rendered && structuredTruncated
     ? { ...rendered.truncation, structured_data: { kept: structured.rows.length, total: structured.total } }
     : rendered?.truncation;
+  // Evidence for the canonical rules, from both declaration sources (bounded like the Link header list).
+  const canonicalEvidence = { candidates: [...new Set(canonicals)].slice(0, 10), invalid: invalidCanonicals };
+  const wordCountSource = rendered ? 'html' : provider.markdown ? 'provider_markdown' : 'none';
 
   const links = await Promise.all((rendered?.links ?? []).map(async (link) => ({
     to_url: link.toUrl, to_url_hash: await urlHash(link.toUrl), is_internal: link.isInternal, is_fragment: link.isFragment,
     rel: link.rel, target_blank: link.targetBlank, anchor_text: link.anchorText, in_landmark: link.landmark, occurrences: link.occurrences,
   })));
 
-  const page: Record<string, unknown> = {
+  const page = {
     final_url: finalUrl,
     http_status: provider.httpStatus,
     fetch_status: 'fetched',
@@ -155,7 +163,9 @@ export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source,
       embedded_documents_excluded: rendered.embeddedDocumentsExcluded,
       // Positions of stored questions whose answer_words is a lower bound (answer text read was capped).
       answer_words_capped: rendered.questions.flatMap((q, position) => (q.answerWordsCapped ? [position] : [])),
-    } : { extractor_version: EXTRACTOR_VERSION, rendered_html: renderedObserved.outcome },
+      word_count_source: wordCountSource, canonical: canonicalEvidence,
+    } : { extractor_version: EXTRACTOR_VERSION, rendered_html: renderedObserved.outcome, word_count_source: wordCountSource,
+      canonical: canonicalEvidence },
     signal_status: {
       rendered_head: !rendered ? 'unavailable' : truncatedFields.length > 0 ? 'truncated' : 'collected',
       source_head: sourceStatus,
@@ -167,8 +177,7 @@ export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source,
       structured_data: structuredTruncated ? 'truncated' : familyStatus(rendered, 'structured_data'),
       questions: familyStatus(rendered, 'questions'),
       entities: familyStatus(rendered, 'entities'),
-      content: rendered?.truncation.nodes || rendered?.truncation.content ? 'truncated'
-        : rendered || provider.markdown ? 'collected' : 'unavailable',
+      content: !rendered ? 'unavailable' : rendered.truncation.nodes || rendered.truncation.content ? 'truncated' : 'collected',
     },
     headings: (rendered?.headings ?? []).map((h) => ({ level: h.level, text: h.text, in_landmark: h.landmark, is_question: h.isQuestion })),
     links,
@@ -181,5 +190,5 @@ export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source,
       error: s.error, item_count: s.itemCount, property_keys: s.propertyKeys })),
   };
   const follow = (rendered?.links ?? []).filter((link) => link.isInternal).map((link) => link.toUrl);
-  return { page, links: follow };
+  return { page: { ...page, findings: evaluatePageRules(page, { inSitemap }) }, links: follow };
 };

@@ -50,7 +50,7 @@ the same model as M2.
 | Table | Change |
 |---|---|
 | `analysis_runs` | `pages_total int null` (known after discovery), `pages_failed int default 0`, `pages_skipped int default 0`, `partial boolean default false`, `engine_version text default 'v1'`, `robots_status text null` (`found`,`not_found`,`error`), `sitemap_urls_found int null`. Stage check extended with `discovering`, `verifying_links`, `aggregating`. The transition function (§4) gains the new edges. |
-| `analysis_pages` | `normalized_url text`, `url_hash bytea` (sha-256 of normalized URL), `depth smallint`, `source text` (`seed`,`sitemap`,`link`), `fetch_status text` (`fetched`,`failed`), `fetch_error_code text`, `redirect_chain jsonb` (≤10 hops), `canonical_url text`, `canonical_kind text` (`self`,`other`,`missing`,`multiple`,`invalid`), `meta_robots text`, `x_robots_tag text`, `indexability text` (`indexable`,`non_indexable`,`unknown`), `indexability_reasons text[]`, `lang text`, `hreflang jsonb`, `h1_count smallint`, `content_hash bytea`, `simhash bigint`, `structured_data_types text[]`, `inlinks_internal int default 0`. Old rows: new columns null and shown as "not collected for this run". |
+| `analysis_pages` | `normalized_url text`, `url_hash bytea` (sha-256 of normalized URL), `depth smallint`, `source text` (`seed`,`sitemap`,`link`), `fetch_status text` (`fetched`,`failed`), `fetch_error_code text`, `redirect_chain jsonb` (≤10 hops), `canonical_url text`, `canonical_kind text` (`self`,`other`,`missing`,`multiple`,`invalid`), `meta_robots text`, `x_robots_tag text`, `indexability text` (`indexable`,`non_indexable`,`unknown`), `indexability_reasons text[]`, `lang text`, `hreflang jsonb`, `h1_count smallint`, `content_hash bytea`, `simhash bigint`, `structured_data_types text[]`, `inlinks_internal int` (built with default 0; since 4.5a nullable, null until calculated, see §15.5). Old rows: new columns null and shown as "not collected for this run". |
 | `analysis_findings` | `scope text default 'page'` (`page`,`site`), `page_id` nullable when `scope='site'` (check constraint), `fingerprint bytea` (rule + subject; for comparison), `subject text` (e.g. the duplicated title, the broken target URL), `severity_rank smallint generated always as (…) stored`. Unique `(run_id, page_id, rule_id)` is replaced by unique `(run_id, fingerprint)`, because one page can have several broken links. Existing rows are backfilled with `fingerprint = sha256(rule_id || page url)` in the same migration. |
 
 ### 2.2 New tables
@@ -403,7 +403,8 @@ pre-approved credit budget, happens in 4.9.
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
-| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01) |
+| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5) |
+| 4.9 gate | Parser CPU and memory in the Deno Edge runtime with rendered and source HTML processed together | Mandatory before release |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
 | 4.8 | Historical comparison | RPC + UI tests |
@@ -603,9 +604,79 @@ cap; Supabase Edge Functions allow 256 MB memory and 2 s CPU per worker):
 
 RSS includes Node's ~55 MB baseline. The post-parse depth limit does not bound the parser; the node budget does.
 
-Not yet: `inlinks_internal` has no writer (4.5); `srcset`/`picture`/lazy `data-src` are not read; links are
+Not yet (as of 4.4): `inlinks_internal` has no writer (done in 4.5a); `srcset`/`picture`/lazy `data-src` are not read; links are
 followed from the first 500 distinct targets only; the worst refused inputs still reach about 170 MB above the
 runtime baseline, so memory headroom under the 256 MB Edge limit should be re-measured in the Deno runtime (4.9).
+
+### 15.5 Phase 4.5a as built (page rules and internal inlinks)
+
+Migration `20261203090000_page_audit_rules.sql`; rules in `supabase/functions/_shared/crawl/rules/`
+(`engine.ts` catalog and evaluation, `types.ts`, `signals.ts` evidence gates, one module per category);
+`failed-page.ts`; changes in `page-builder.ts`, `page-step.ts`, `outbound.ts` and the site store.
+
+- **Engine.** `evaluatePageRules(record, { inSitemap })` reads only the stored page record, so the same record
+  always gives the same findings and a stored page can be re-evaluated. Every finding has `rule_id`,
+  `rule_version`, `category`, `severity`, `title`, page-specific `description`, `evidence` (JSON object ≤ 32 KB),
+  `recommendation` and `subject` (null for page rules). The fingerprint is `sha256(rule_id | page url | subject)`,
+  filled by the existing trigger, so the same issue on the same URL matches across runs.
+- **Persistence.** `save_crawled_page` validates (≤ 50 findings per page, evidence objects ≤ 32 KB; column checks
+  for id, category, severity and lengths) and stores the findings with the page in one transaction, once (a
+  retried save stores nothing twice; `on conflict (run_id, fingerprint) do nothing`). `fetch_status` is always
+  `fetched` there. `complete_crawl_url` gained `p_failed_page jsonb default null` (the 4-argument form was replaced
+  by the 5-argument one): when the URL ends as `failed`, a page row with `fetch_status = 'failed'`,
+  `fetch_error_code`, redirect chain (if our request got one), signal provenance and findings is stored in the
+  same transaction, and the frontier row points at it. Retries and skips store nothing. `pages_done` counts fetched
+  and failed rows alike (consistent with `pages_total` = fetched + failed). `claim_crawl_urls` also returns
+  `source`, so the worker knows sitemap-listed URLs. All functions stay service-role only.
+- **Evidence gates** (`signals.ts`). HTML rules apply only to fetched pages with a 2xx status (error pages get
+  `availability.http_error` only). A family that is `unavailable` or `not_checked` never yields a "missing"
+  finding. A truncated family yields only what its kept items prove (two H1s; never "no H1" or a level skip). A
+  head field cut at its storage limit is a lower bound: reported long, never short or missing. Lengths count code
+  points. `canonical.missing` needs the rendered head, the response headers (Link header) and the parsed source
+  head all without a canonical. `content.thin` uses HTML word counts only (`word_count_source = 'html'`, content
+  `collected`). Structured data counts syntax errors only, not blocks too large to parse.
+- **Provenance fix.** Provider markdown no longer makes the `content` family `collected`; `word_count` may still
+  come from markdown and says so in `content_stats.word_count_source` (`html` | `provider_markdown` | `none`).
+  Canonical declarations from both sources are kept as evidence (`content_stats.canonical`: ≤ 10 candidates and
+  the invalid count).
+- **Extractor `html-v3`.** The hardening commit changed hidden-content handling and fingerprint completeness, so
+  the version moved from `html-v2`; `fingerprintsComparable()` allows a comparison only when both versions are
+  equal and both hashes exist.
+- **Redirect loops.** `fetchVerified` keeps the URLs it requested (without fragment) and throws `REDIRECT_LOOP` when
+  a redirect target repeats one, before the redirect cap applies.
+- **Inlinks.** `inlinks_internal` is nullable with no default; existing zeros (never calculated) were set to null.
+  `write_run_summary` first calculates, per page of the run, the number of distinct fetched pages of the same run
+  with an internal link whose target hash equals the page's URL hash, excluding the page itself. Idempotent;
+  homepage runs and runs that end before aggregation keep null. The summary now classifies failed pages as
+  `failed` instead of `unknown`.
+
+Rule catalog (engine v2; version 2 marks rules carried over from M2 with changed evaluation):
+
+| Rule | v | Severity | Fires when | Not when |
+|---|---|---|---|---|
+| `availability.http_error` | 1 | critical | fetched, status ≥ 400 | status unknown |
+| `availability.fetch_failed` | 1 | high | failed page row (error code in evidence) | fetched pages |
+| `availability.redirect_chain` | 1 | medium | own request: > 2 hops, or `TOO_MANY_REDIRECTS` (hops ≥ 6, lower bound) | redirects not checked, other errors, loop |
+| `availability.redirect_loop` | 1 | high | own request: `REDIRECT_LOOP` (also for failed pages) | `TOO_MANY_REDIRECTS` |
+| `metadata.title.missing/long/short` | 2 | medium/low/low | rendered head read; none or empty / > 60 / < 10 characters | head unavailable; capped title not short or missing |
+| `metadata.description.missing/long/short` | 2 | low | rendered head read; none or empty / > 160 / < 50 characters | as above |
+| `headings.h1.missing` | 2 | medium | complete outline, 0 H1 | truncated or unavailable outline |
+| `headings.h1.multiple` | 2 | low | ≥ 2 H1 seen (`lower_bound` when truncated) | outline unavailable |
+| `headings.level_skipped` | 2 | low | complete outline, level jumps by > 1 (first skip and count) | truncated; starting below H1 |
+| `canonical.missing` | 1 | low | no canonical in rendered head, Link header or parsed source head | headers or rendered head not read |
+| `canonical.multiple` | 1 | medium | different canonical targets (candidates) | |
+| `canonical.invalid` | 1 | medium | any declaration not a valid http(s) URL | |
+| `canonical.points_elsewhere` | 1 | low | single canonical to another URL ("often intended") | |
+| `structured_data.parse_error` | 1 | medium | JSON-LD syntax error, rendered or source | oversized unparsed block, no HTML |
+| `content.thin` | 2 | low | HTML main content < 150 words (heuristic) | markdown fallback, truncated content |
+| `indexability.noindex_in_sitemap` | 1 | high | sitemap-sourced URL with a noindex meta (rendered/source) or header | not known to be listed, directives unchecked, canonical elsewhere |
+
+Length and thin-content findings carry `heuristic: true` and `threshold` and describe themselves as advisory
+guidelines. Indexability wording is "technical signals", never index status.
+
+Local integration (same recipe as 4.4, fake Firecrawl replaying the recorded responses, 3-page cap): 3 pages,
+5 findings (`canonical.missing` ×3, `content.thin` on `/work` and `/services`), inlinks 2/2/2 matching the link
+graph with self-links excluded, 0 Firecrawl credits.
 
 ## 16. Acceptance criteria
 

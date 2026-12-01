@@ -32,6 +32,7 @@ function harness(setup: Setup) {
     return ownFetcher(url, request);
   };
   const scraped: string[] = [];
+  const extracted: Array<{ url: string; inSitemap: boolean | undefined }> = [];
   const calls = new Map<string, number>();
   const clock = setup.clock ?? { now: 1_000_000 };
   const deps: SiteWorkerDeps = {
@@ -51,17 +52,20 @@ function harness(setup: Setup) {
     assertPublicDestination: async (url) => {
       if (setup.unsafe?.includes(new URL(url).hostname)) throw new OutboundError('UNSAFE_DESTINATION', 'private');
     },
-    extract: async ({ url, provider, source }) => ({
-      page: { final_url: provider.finalUrl, http_status: provider.httpStatus, fetch_status: 'fetched',
-        head_source: { status: source.status, reason: source.status === 'collected' ? null : source.reason } },
-      links: setup.links?.[url] ?? [],
-    }),
+    extract: async ({ url, provider, source, inSitemap }) => {
+      extracted.push({ url, inSitemap });
+      return {
+        page: { final_url: provider.finalUrl, http_status: provider.httpStatus, fetch_status: 'fetched',
+          head_source: { status: source.status, reason: source.status === 'collected' ? null : source.reason } },
+        links: setup.links?.[url] ?? [],
+      };
+    },
     now: () => clock.now,
     pause: async (ms) => {
       events.push(`pause:${ms}`);
     },
   };
-  return { store, steps, deps, scraped, site, clock, events };
+  return { store, steps, deps, scraped, site, clock, events, extracted };
 }
 
 /** Re-invokes the worker like Inngest: memoized steps replay, a thrown step is retried. */
@@ -212,7 +216,7 @@ test('more than half of at least five completed pages failing fails the run', as
   assert.equal(result.code, 'TOO_MANY_PAGE_FAILURES');
 });
 
-test('unsafe destinations, off-site redirects and non-HTML responses never become pages', async () => {
+test('unsafe destinations, off-site redirects and non-HTML responses never become fetched pages', async () => {
   const h = harness({
     files: { '/robots.txt': 'Sitemap: https://example.com/s.xml', '/s.xml': urlset(page('/a'), page('/b'), 'https://www.example.com/c') },
     pages: {
@@ -226,6 +230,31 @@ test('unsafe destinations, off-site redirects and non-HTML responses never becom
   assert.equal(h.store.status(page('/b')), 'skipped:non_html');
   assert.equal(h.store.status('https://www.example.com/c'), 'failed:UNSAFE_DESTINATION');
   assert.ok(!h.scraped.includes('https://www.example.com/c'), 'no provider request for an unsafe destination');
+  assert.deepEqual([...h.store.failedPages.values()].map((failed) => failed.page.fetch_error_code).sort(),
+    ['REDIRECTED_OFF_SITE', 'UNSAFE_DESTINATION'], 'each failure is recorded as a failed page; a skipped URL is not');
+});
+
+test('a page that fails for good is stored once as a failed page with an availability finding', async () => {
+  const broken = new FirecrawlApiError('FIRECRAWL_SCRAPE_FAILED', 'cannot scrape', 502);
+  const h = harness({ files: { '/robots.txt': 'Sitemap: https://example.com/s.xml', '/s.xml': urlset(page('/a')) },
+    pages: { [page('/')]: broken } });
+  await drive(h);
+  assert.equal(h.store.failedPages.size, 1, 'retried attempts store nothing; the final failure stores one page');
+  const failed = [...h.store.failedPages.values()][0].page;
+  assert.equal(failed.fetch_status, 'failed');
+  assert.equal(failed.fetch_error_code, 'FIRECRAWL_SCRAPE_FAILED');
+  const findings = failed.findings as Array<{ rule_id: string; evidence: Record<string, unknown> }>;
+  assert.deepEqual(findings.map((f) => f.rule_id), ['availability.fetch_failed']);
+  assert.equal(findings[0].evidence.error_code, 'FIRECRAWL_SCRAPE_FAILED');
+  assert.equal(h.store.pages.size, 1, 'the other page is fetched normally');
+});
+
+test('the extractor learns whether the sitemap lists the page', async () => {
+  const h = harness({ files: { '/robots.txt': 'Sitemap: https://example.com/s.xml', '/s.xml': urlset(page('/a')) },
+    links: { [page('/')]: ['/b'] } });
+  await drive(h);
+  assert.deepEqual(h.extracted.map((e) => `${new URL(e.url).pathname}:${e.inSitemap}`).sort(),
+    ['/:false', '/a:true', '/b:false'], 'only a sitemap-sourced URL is known to be listed');
 });
 
 test('an in-scope redirect target is recorded so it is not fetched again', async () => {

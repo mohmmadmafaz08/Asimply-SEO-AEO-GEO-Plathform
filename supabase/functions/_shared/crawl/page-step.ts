@@ -2,6 +2,7 @@ import { RunFinishedError } from '../analysis/store.ts';
 import { OutboundError } from '../outbound.ts';
 import { enqueueAll } from './discover-step.ts';
 import { classifyDiscovered, toFrontierEntries } from './discovery.ts';
+import { buildFailedPageRecord } from './failed-page.ts';
 import { classifyProviderError, type ProviderPage, successUsage } from './provider.ts';
 import { createRobotsCache, type RobotsSource } from './robots.ts';
 import { createCrawlScope, type CrawlScope } from './scope.ts';
@@ -11,8 +12,9 @@ import { urlHash } from './url-normalize.ts';
 import type { SiteWorkerDeps } from './worker-deps.ts';
 
 // One page step: claim (idempotent per lease key), re-check scope, robots and DNS, record the
-// provider request before sending it, scrape, then save page and usage in one database call.
-// Returns a few fields only; page bodies never leave this function.
+// provider request before sending it, scrape, then save page, findings and usage in one database
+// call. A failure that ends the URL stores a failed page with its availability findings in the
+// same call that completes it. Returns a few fields only; page bodies never leave this function.
 
 export type PageStepKind =
   | 'empty' | 'saved' | 'skipped' | 'page_failed' | 'page_retry' | 'transient' | 'provider_stop' | 'ended';
@@ -48,7 +50,8 @@ async function rejectBeforeRequest(deps: SiteWorkerDeps, input: PageStepInput, c
   } catch (error) {
     if (!(error instanceof OutboundError)) throw error;
     const retry = error.code === 'DNS_RESOLUTION_FAILED' || error.code === 'WEBSITE_TIMEOUT';
-    const status = await deps.store.complete(input.runId, claimed.id, retry ? 'retry' : 'failed', error.code);
+    const status = await deps.store.complete(input.runId, claimed.id, retry ? 'retry' : 'failed', error.code,
+      buildFailedPageRecord({ code: error.code, source: null }));
     return status === 'failed' ? 'page_failed' : 'page_retry';
   }
   return null;
@@ -63,8 +66,9 @@ async function persist(deps: SiteWorkerDeps, input: PageStepInput, claimed: Clai
   const finalUrl = provider.finalUrl ?? claimed.url;
   const final = scope.classify(finalUrl);
   if (final.decision === 'invalid' || final.decision === 'out_of_scope' || !final.normalizedUrl || !final.url) {
-    await deps.store.complete(input.runId, claimed.id, 'failed', 'REDIRECTED_OFF_SITE');
-    return { kind: 'page_failed', code: 'REDIRECTED_OFF_SITE' };
+    const code = 'REDIRECTED_OFF_SITE';
+    await deps.store.complete(input.runId, claimed.id, 'failed', code, buildFailedPageRecord({ code, source }));
+    return { kind: 'page_failed', code };
   }
   if (final.normalizedUrl !== claimed.normalizedUrl) {
     await deps.store.enqueue(input.runId, [{
@@ -72,7 +76,9 @@ async function persist(deps: SiteWorkerDeps, input: PageStepInput, claimed: Clai
       source: 'redirect', depth: claimed.depth, skip_reason: 'duplicate_redirect',
     }]);
   }
-  const extraction = await deps.extract({ url: claimed.url, finalUrl: final.url, provider, source, scope });
+  const extraction = await deps.extract({
+    url: claimed.url, finalUrl: final.url, provider, source, scope, inSitemap: claimed.source === 'sitemap',
+  });
   const pageId = await deps.store.savePage(input.runId, claimed.id, extraction.page, provider.creditsUsed, key);
   if (extraction.links.length > 0) {
     const seen = new Set(await deps.store.knownUrls(input.runId));
@@ -112,7 +118,9 @@ export async function processNextUrl(deps: SiteWorkerDeps, input: PageStepInput)
       if (!failure) throw error;
       settlement = failure.usage;
       await deps.store.settleRequest(key, failure.usage);
-      const status = await deps.store.complete(input.runId, claimed.id, 'retry', failure.code);
+      // Stored only if this was the last attempt (the database decides).
+      const status = await deps.store.complete(input.runId, claimed.id, 'retry', failure.code,
+        buildFailedPageRecord({ code: failure.code, source }));
       if (failure.scope === 'provider') return await finish('provider_stop', { code: failure.code });
       if (failure.scope === 'transient') return await finish('transient', { code: failure.code, retryAfterMs: failure.retryAfterMs });
       return await finish(status === 'failed' ? 'page_failed' : 'page_retry', { code: failure.code });

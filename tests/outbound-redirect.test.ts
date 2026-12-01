@@ -224,10 +224,23 @@ test('refuses redirects to non-HTTP schemes', async () => {
 });
 
 test('stops after the redirect limit', async () => {
-  const loop = { response: 'HTTP/1.1 302 Found\r\nLocation: /again\r\n\r\n' };
-  const { transport } = fakeTransport([loop, loop, loop, loop, loop]);
+  const hops = [1, 2, 3, 4, 5].map((n) => ({ response: `HTTP/1.1 302 Found\r\nLocation: /hop${n}\r\n\r\n` }));
+  const { transport } = fakeTransport(hops);
 
   await assertOutboundError(fetchVerifiedText('https://example.com/', { transport }), 'TOO_MANY_REDIRECTS');
+});
+
+test('reports a redirect loop as soon as a URL is revisited', async () => {
+  const again = { response: 'HTTP/1.1 302 Found\r\nLocation: /again\r\n\r\n' };
+  const { transport, connectedHosts } = fakeTransport([again, again, again, again, again]);
+
+  await assertOutboundError(fetchVerifiedText('https://example.com/', { transport }), 'REDIRECT_LOOP');
+  assert.equal(connectedHosts.length, 2, 'the loop is detected before connecting a third time');
+  const back = fakeTransport([
+    { response: 'HTTP/1.1 301 Moved\r\nLocation: /b\r\n\r\n' },
+    { response: 'HTTP/1.1 301 Moved\r\nLocation: https://example.com/#top\r\n\r\n' },
+  ]);
+  await assertOutboundError(fetchVerifiedText('https://example.com/', { transport: back.transport }), 'REDIRECT_LOOP');
 });
 
 test('times out a website that never responds and releases the socket', async () => {

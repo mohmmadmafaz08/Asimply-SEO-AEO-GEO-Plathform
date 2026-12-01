@@ -20,7 +20,11 @@ export type SiteRunSnapshot = {
   seed: { url: string; normalizedUrl: string } | null;
 };
 
-export type ClaimedUrl = { id: string; url: string; normalizedUrl: string; depth: number; attempts: number };
+export type ClaimedUrl = {
+  id: string; url: string; normalizedUrl: string; depth: number; attempts: number;
+  /** How the URL was first discovered; 'sitemap' means a sitemap is known to list it. */
+  source: 'seed' | 'sitemap' | 'link' | 'redirect';
+};
 
 export type StoredRobots = {
   origin: string;
@@ -54,7 +58,9 @@ export interface SiteCrawlStore {
   knownUrls(runId: string): Promise<string[]>;
   /** Claims one URL, or returns the URL already leased under this key (idempotent on retry). */
   claim(runId: string, leaseKey: string): Promise<ClaimedUrl | null>;
-  complete(runId: string, urlId: string, outcome: 'retry' | 'failed' | 'skipped', code: string): Promise<string>;
+  /** failedPage is stored (page row plus findings, same transaction) only when the URL ends as failed. */
+  complete(runId: string, urlId: string, outcome: 'retry' | 'failed' | 'skipped', code: string,
+    failedPage?: Record<string, unknown>): Promise<string>;
   skipPending(runId: string, reason: StopReason): Promise<number>;
   beginRequest(runId: string, key: string, keyPrefix: string): Promise<void>;
   settleRequest(key: string, settlement: UsageSettlement): Promise<void>;

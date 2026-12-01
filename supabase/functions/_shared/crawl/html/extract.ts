@@ -10,8 +10,19 @@ import { extractStructuredData, MAX_STRUCTURED_ITEMS, type StructuredDataObserva
 
 /** Stored with every page so observations can be traced to the rules that produced them. */
 // html-v2 (M4.4 stabilization): main-content region rules changed word counts, content hashes,
-// SimHash and content statistics, so v1 and v2 fingerprints must not be compared.
-export const EXTRACTOR_VERSION = 'html-v2';
+// SimHash and content statistics.
+// html-v3 (M4.4 hardening, b09d0c0): hidden content is excluded and fingerprints are null for any
+// truncated or depth-cut observation, so v3 hashes and SimHash differ from v2 for the same page.
+// Fingerprints of different versions must never be compared (fingerprintsComparable).
+export const EXTRACTOR_VERSION = 'html-v3';
+
+export type FingerprintRef = { extractorVersion: string | null; contentHash: string | null };
+
+/** Two content fingerprints may be compared only when both exist and share an extractor version. */
+export function fingerprintsComparable(a: FingerprintRef, b: FingerprintRef): boolean {
+  return a.extractorVersion !== null && a.extractorVersion === b.extractorVersion
+    && a.contentHash !== null && b.contentHash !== null;
+}
 
 export type TruncatedFamily = 'nodes' | 'content' | 'links' | 'images' | 'headings' | 'questions' | 'structured_data' | 'entities';
 /** kept: items stored; total: items found (null when counting stopped at the node limit). */

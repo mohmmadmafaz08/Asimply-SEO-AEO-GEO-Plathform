@@ -27,6 +27,8 @@ export class FakeSiteStore implements SiteCrawlStore {
   reservation = { reserved: 10, issued: 0, status: 'active' };
   urls: UrlRow[] = [];
   pages = new Map<string, { urlId: string; page: Record<string, unknown> }>();
+  /** Pages stored by complete() when a URL ended as failed (complete_crawl_url's failed page). */
+  failedPages = new Map<string, { urlId: string; page: Record<string, unknown> }>();
   usage = new Map<string, UsageRow>();
   robots: StoredRobots[] = [];
   summaries = 0;
@@ -142,17 +144,28 @@ export class FakeSiteStore implements SiteCrawlStore {
       this.reservation.issued += 1;
       return next;
     })();
-    return pick ? { id: pick.id, url: pick.url, normalizedUrl: pick.normalizedUrl, depth: pick.depth, attempts: pick.attempts } : null;
+    return pick
+      ? { id: pick.id, url: pick.url, normalizedUrl: pick.normalizedUrl, depth: pick.depth, attempts: pick.attempts,
+        source: pick.source as ClaimedUrl['source'] }
+      : null;
   }
 
-  async complete(_runId: string, urlId: string, outcome: 'retry' | 'failed' | 'skipped', code: string): Promise<string> {
+  async complete(_runId: string, urlId: string, outcome: 'retry' | 'failed' | 'skipped', code: string,
+    failedPage?: Record<string, unknown>): Promise<string> {
     this.active('complete', ['fetching']);
     const row = this.urls.find((candidate) => candidate.id === urlId);
     if (!row) throw new Error('unknown url');
     if (['fetched', 'failed', 'skipped'].includes(row.status)) return row.status;
     if (outcome === 'retry' && row.attempts < 3) Object.assign(row, { status: 'pending', lastError: code, leaseKey: undefined });
     else if (outcome === 'skipped') Object.assign(row, { status: 'skipped', skipReason: code });
-    else Object.assign(row, { status: 'failed', lastError: code });
+    else {
+      Object.assign(row, { status: 'failed', lastError: code });
+      if (failedPage) {
+        const pageId = `failed-${row.id}`;
+        this.failedPages.set(pageId, { urlId, page: { ...failedPage, fetch_error_code: code } });
+        row.pageId = pageId;
+      }
+    }
     return row.status;
   }
 
