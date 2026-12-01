@@ -1,19 +1,24 @@
-import { attr, type Element, type ParsedDocument, SECTIONING_TAGS, textOf, type TextFilter } from './document.ts';
+import { ancestorMatcher, attr, collectText, type Element, isElement, type ParsedDocument, SECTIONING_TAGS, type TextFilter } from './document.ts';
 
 // Main-content text, its statistics, an exact hash and a 64-bit SimHash over word 3-shingles for
 // near-duplicates. The text itself is never stored.
 //
 // Content region (deterministic):
-//  1. the first <main> or role="main" element without the hidden attribute, if it holds any words;
+//  1. the first eligible <main> or role="main" element (see contentRegion) whose text has words;
 //  2. otherwise the <body>.
 // Inside the region these subtrees are not content: script, style, template, noscript and
-// Firecrawl-inlined frames (always); nav, aside and role navigation/complementary/banner/contentinfo;
-// header and footer that are page chrome (not inside article, aside, main, nav or section); form
-// option lists (select, datalist); and embedded non-text media (svg, canvas, iframe, object, embed).
+// Firecrawl-inlined frames (always); hidden elements (see isHidden); nav, aside and role
+// navigation/complementary/banner/contentinfo; header and footer that are page chrome (not inside
+// article, aside, main, nav or section); form option lists (select, datalist); and embedded
+// non-text media (svg, canvas, iframe, object, embed).
 // Paragraph, list, table, form and image counts are taken over the same region.
+// Fingerprints are produced only from complete observations: not when the text was capped at
+// MAX_CONTENT_CHARS, and not when the document was cut at the node or depth limit.
 
 export type ContentObservation = {
   wordCount: number;
+  /** The text reached MAX_CONTENT_CHARS; wordCount is then a lower bound. */
+  textTruncated: boolean;
   contentHash: string | null;
   /** Signed 64-bit integer as a decimal string (fits Postgres bigint). */
   simhash: string | null;
@@ -26,7 +31,11 @@ export type ContentObservation = {
   landmarks: Record<'header' | 'nav' | 'main' | 'aside' | 'footer', number>;
 };
 
-const MAX_TEXT = 1_000_000;
+/**
+ * Characters of main-content text read per page. Longer content is truncated: the word count is a
+ * lower bound and no fingerprint is produced, so a prefix can never pass for the whole page.
+ */
+export const MAX_CONTENT_CHARS = 1_000_000;
 const WORD = /[\p{L}\p{N}]/u;
 
 function words(text: string): string[] {
@@ -38,24 +47,43 @@ const NOT_CONTENT_ROLES = new Set(['navigation', 'complementary', 'banner', 'con
 
 const role = (element: Element) => attr(element, 'role')?.trim().toLowerCase() ?? null;
 
+/**
+ * Static visibility policy (markup only; CSS, scripts and computed styles are not evaluated):
+ * an element with the `hidden` attribute is not presented, except hidden="until-found", which
+ * browsers reveal for find-in-page and fragment navigation. aria-hidden is not a visibility signal
+ * (the text is still shown to sighted readers) and is kept.
+ */
+export function isHidden(element: Element): boolean {
+  const hidden = attr(element, 'hidden');
+  return hidden !== null && hidden.trim().toLowerCase() !== 'until-found';
+}
+
 /** Subtrees that are not main content (see the region rules above). */
 export const notContent: TextFilter = (element, sectioned) => {
-  if (NOT_CONTENT_TAGS.has(element.tagName)) return true;
+  if (isHidden(element) || NOT_CONTENT_TAGS.has(element.tagName)) return true;
   const elementRole = role(element);
   if (elementRole && NOT_CONTENT_ROLES.has(elementRole)) return true;
   return (element.tagName === 'header' || element.tagName === 'footer') && !sectioned;
 };
 
-type Region = { root: Element; text: string };
+type Region = { root: Element; text: string; truncated: boolean };
 
+/**
+ * The content region: the first eligible <main>/role="main" whose text has words, else the body.
+ * A main is eligible when neither it nor an ancestor is hidden, and no ancestor is excluded
+ * chrome (nav, aside, landmark roles, page-level header or footer).
+ */
 function contentRegion(document: ParsedDocument): Region | null {
-  const main = document.elements.find(({ element }) => (element.tagName === 'main' || role(element) === 'main')
-    && attr(element, 'hidden') === null);
-  if (main) {
-    const text = textOf(main.element, MAX_TEXT, notContent);
-    if (WORD.test(text)) return { root: main.element, text };
+  const excludedAncestor = ancestorMatcher((node) => notContent(node, false), () => false);
+  for (const { element } of document.elements) {
+    if (element.tagName !== 'main' && role(element) !== 'main') continue;
+    const parent = element.parentNode;
+    if (isHidden(element) || (parent && isElement(parent) && excludedAncestor(parent))) continue;
+    const { text, truncated } = collectText(element, MAX_CONTENT_CHARS, notContent);
+    if (WORD.test(text)) return { root: element, text, truncated };
   }
-  return document.body ? { root: document.body, text: textOf(document.body, MAX_TEXT, notContent) } : null;
+  if (!document.body) return null;
+  return { root: document.body, ...collectText(document.body, MAX_CONTENT_CHARS, notContent) };
 }
 
 /** Elements of the content region, after the same exclusions as its text. */
@@ -123,10 +151,13 @@ export async function extractContent(document: ParsedDocument): Promise<ContentO
   const count = (tags: string[]) => elements.filter((element) => tags.includes(element.tagName)).length;
   const landmarkCount = (tag: string, landmarkRole: string) =>
     document.elements.filter(({ element }) => element.tagName === tag || role(element) === landmarkRole).length;
+  const textTruncated = region?.truncated ?? false;
+  const complete = !textTruncated && !document.depthLimitReached;
   return {
     wordCount: tokens.length,
-    contentHash: tokens.length ? await sha256Hex(tokens.join(' ')) : null,
-    simhash: simhash(tokens),
+    textTruncated,
+    contentHash: complete && tokens.length ? await sha256Hex(tokens.join(' ')) : null,
+    simhash: complete ? simhash(tokens) : null,
     paragraphs: count(['p']),
     lists: count(['ul', 'ol']),
     listItems: count(['li']),

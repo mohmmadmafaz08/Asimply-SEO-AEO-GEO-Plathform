@@ -1,13 +1,18 @@
 import { type DefaultTreeAdapterTypes, parse } from 'parse5';
+import { budgetedTreeAdapter, ownAttr, ParseBudgetExceeded } from './tree-adapter.ts';
 
 // HTML is parsed as data with parse5 (WHATWG-compliant tree construction). Nothing is executed
 // and nothing is loaded: parse5 has no network or script engine. Three rules keep a page's
 // observations its own (M4.0 spike: Firecrawl inlines iframe documents into rawHtml):
 //  1. head signals come from the document's <head> only;
 //  2. <html>/<body> attributes are read from their own start tags, so attributes that HTML5 error
-//     recovery copies from a stray embedded <html>/<body> are ignored;
+//     recovery copies from a stray embedded <html>/<body> are ignored (tree-adapter.ts);
 //  3. subtrees Firecrawl marks as inlined frames (data-original-tag="iframe"|"frame") are skipped
 //     entirely and counted.
+//
+// Parser resources: the parser's node creation is budgeted (tree-adapter.ts); past
+// HTML_LIMITS.maxParsedNodes the parse is abandoned before memory or time can grow further, and the
+// document is reported as too complex. Nothing is extracted from it.
 
 export type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -16,8 +21,13 @@ type ParentNode = DefaultTreeAdapterTypes.ParentNode;
 export const HTML_LIMITS = {
   /** Larger documents are refused (Firecrawl responses are capped at 2 MB anyway). */
   maxInputChars: 2_000_000,
-  /** Nodes visited per document; the rest is not observed and the cap is reported. */
-  maxNodes: 200_000,
+  /**
+   * Nodes (elements, text and comments) the parser may create. Beyond it the parse is abandoned and
+   * the document refused as too complex. Ordinary pages have a few thousand nodes. Measured: an
+   * ordinary 200,000-node page peaks at about 182 MB RSS in Node (420,000 nodes reach 256 MB, the
+   * Supabase Edge Function memory limit), and a page step may parse two documents.
+   */
+  maxParsedNodes: 200_000,
   /**
    * Elements nested deeper than this are cut from the tree (and the cut is reported). Real pages
    * stay far below it; the limit bounds every walk over ancestors or nested subtrees, so
@@ -44,7 +54,6 @@ export type ParsedDocument = {
   /** Body elements in document order, outside inlined frames, template and noscript content. */
   elements: VisitedElement[];
   embeddedDocuments: number;
-  nodeLimitReached: boolean;
   /** Elements below HTML_LIMITS.maxDepth were cut from the tree. */
   depthLimitReached: boolean;
   nodesVisited: number;
@@ -68,15 +77,6 @@ export function attr(element: Element, name: string): string | null {
 
 export function isElement(node: ChildNode | ParentNode): node is Element {
   return 'tagName' in node && typeof (node as Element).tagName === 'string';
-}
-
-/** Attributes written in the element's own start tag (not merged in by error recovery). */
-export function ownAttr(element: Element, name: string): string | null {
-  // An implied element (no start tag in the source) has no attributes of its own; every
-  // attribute it carries was merged in from a later, stray start tag.
-  const location = element.sourceCodeLocation;
-  if (!location?.startTag) return null;
-  return name in (location.attrs ?? {}) ? attr(element, name) : null;
 }
 
 export function isInlinedFrame(element: Element): boolean {
@@ -133,6 +133,14 @@ export type TextFilter = (element: Element, sectioned: boolean) => boolean;
  * An optional filter leaves out further subtrees (used for main-content text).
  */
 export function textOf(root: Element, maxChars = 100_000, exclude?: TextFilter): string {
+  return collectText(root, maxChars, exclude).text;
+}
+
+/**
+ * Like textOf, and reports whether the character cap cut the text. `truncated` is conservative:
+ * it is true whenever the cap was reached while unread nodes remained.
+ */
+export function collectText(root: Element, maxChars: number, exclude?: TextFilter): { text: string; truncated: boolean } {
   const parts: string[] = [];
   let length = 0;
   const rootSectioned = SECTIONING_TAGS.has(root.tagName);
@@ -156,7 +164,8 @@ export function textOf(root: Element, maxChars = 100_000, exclude?: TextFilter):
     for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push({ node: node.childNodes[i], sectioned: inner });
     if (block) parts.push(' ');
   }
-  return parts.join('').replace(/\s+/g, ' ').trim().slice(0, maxChars);
+  const collapsed = parts.join('').replace(/\s+/g, ' ').trim();
+  return { text: collapsed.slice(0, maxChars), truncated: collapsed.length > maxChars || (length >= maxChars && stack.length > 0) };
 }
 
 /**
@@ -205,9 +214,17 @@ function limitDepth(root: ParentNode): boolean {
   return cut;
 }
 
-export function parseDocument(html: string, documentUrl: string): ParsedDocument | null {
-  if (html.length > HTML_LIMITS.maxInputChars) return null;
-  const document = parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: true });
+export type ParseRefusal = { error: 'too_large' | 'too_complex' };
+
+export function parseDocument(html: string, documentUrl: string): ParsedDocument | ParseRefusal {
+  if (html.length > HTML_LIMITS.maxInputChars) return { error: 'too_large' };
+  let document: DefaultTreeAdapterTypes.Document;
+  try {
+    document = parse(html, { scriptingEnabled: true, treeAdapter: budgetedTreeAdapter(HTML_LIMITS.maxParsedNodes) });
+  } catch (error) {
+    if (error instanceof ParseBudgetExceeded) return { error: 'too_complex' };
+    throw error;
+  }
   const depthLimitReached = limitDepth(document);
   const root = childElement(document, 'html');
   const head = childElement(root, 'head');
@@ -219,15 +236,11 @@ export function parseDocument(html: string, documentUrl: string): ParsedDocument
 
   const elements: VisitedElement[] = [];
   let embeddedDocuments = 0;
+  // Every body node is visited: the parse budget (maxParsedNodes) already bounds how many exist.
   let nodesVisited = 0;
-  let nodeLimitReached = false;
   if (body) {
     const stack: Array<{ node: ChildNode; landmark: Landmark }> = [...body.childNodes].reverse().map((node) => ({ node, landmark: 'none' }));
     while (stack.length > 0) {
-      if (nodesVisited >= HTML_LIMITS.maxNodes) {
-        nodeLimitReached = true;
-        break;
-      }
       const { node, landmark } = stack.pop() as { node: ChildNode; landmark: Landmark };
       nodesVisited += 1;
       traversal.visits += 1;
@@ -251,7 +264,6 @@ export function parseDocument(html: string, documentUrl: string): ParsedDocument
     body,
     elements,
     embeddedDocuments,
-    nodeLimitReached,
     depthLimitReached,
     nodesVisited,
   };

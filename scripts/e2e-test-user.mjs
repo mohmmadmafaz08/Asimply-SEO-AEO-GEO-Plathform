@@ -1,25 +1,28 @@
 #!/usr/bin/env node
-// Creates (or reuses) the dedicated Clerk test user in the DEVELOPMENT instance and, only
-// when run with --grant-viewer, gives it read-only viewer access to the E2E project's
-// organization. Never prints secret values.
-// Usage: npm run test:e2e:user                     (create or reuse the Clerk user)
-//        npm run test:e2e:user -- --grant-viewer   (also add viewer membership; asks Supabase to confirm)
-import { spawnSync } from 'node:child_process';
+// Creates (or reuses) the dedicated Clerk test user in the DEVELOPMENT instance. Never prints
+// secret values. Database access for signed-in E2E comes from the isolated local stack
+// (npm run test:e2e:db -- load makes this user a viewer there); this script writes to no database.
+// Usage: npm run test:e2e:user
 import { config as loadEnv } from 'dotenv';
+
+function stop(message) {
+  console.error(`✗ ${message}`);
+  process.exit(1);
+}
+
+// The former --grant-viewer option wrote a membership to the hosted (linked) project. Signed-in
+// E2E runs only against the local stack (ADR 0004), so the option is refused, not silently ignored.
+if (process.argv.includes('--grant-viewer')) {
+  stop('--grant-viewer is no longer supported: it wrote to the hosted Supabase project. Signed-in E2E uses the '
+    + 'isolated local stack. Run: npm run test:e2e:db -- load   (the test user becomes a viewer there)');
+}
 
 loadEnv({ path: '.env.e2e.local', quiet: true });
 loadEnv({ path: '.env.local', quiet: true });
 
 const secret = process.env.CLERK_SECRET_KEY ?? '';
 const email = process.env.E2E_CLERK_USER_EMAIL ?? '';
-const projectId = process.env.E2E_PROJECT_ID ?? '';
-const grantViewer = process.argv.includes('--grant-viewer');
 const maskEmail = (value) => value.replace(/^(.{2}).*(@.*)$/, '$1…$2');
-
-function stop(message) {
-  console.error(`✗ ${message}`);
-  process.exit(1);
-}
 
 if (!secret || !email) stop('Set CLERK_SECRET_KEY and E2E_CLERK_USER_EMAIL in .env.e2e.local first (see docs/testing/authenticated-e2e.md).');
 if (!secret.startsWith('sk_test_')) stop('Refusing to continue: CLERK_SECRET_KEY must be a DEVELOPMENT key (sk_test_…). Never use a production key for tests.');
@@ -49,22 +52,5 @@ if (user) {
 }
 if (user.two_factor_enabled) stop('The test user has MFA enabled. Disable it: sign-in tokens do not satisfy MFA.');
 
-if (!grantViewer) {
-  console.log('\nNext: give it read-only access to the E2E project\'s organization:\n  npm run test:e2e:user -- --grant-viewer');
-  process.exit(0);
-}
-
-if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId)) stop('Set E2E_PROJECT_ID to the project UUID in .env.e2e.local.');
-if (!/^user_[A-Za-z0-9]+$/.test(user.id)) stop('Unexpected Clerk user ID format.');
-
-// Viewer = read-only. Adds a membership row only; nothing else is changed.
-const sql = `insert into public.organization_members (organization_id, user_id, role)
-select p.organization_id, '${user.id}', 'viewer' from public.projects p where p.id = '${projectId}'
-on conflict (organization_id, user_id) do nothing
-returning role;`;
-console.log('\nAdding viewer membership for the test user to the organization that owns E2E_PROJECT_ID.');
-console.log('The Supabase CLI targets the linked project and will ask you to confirm this write.\n');
-// No shell, so the SQL reaches the CLI as a single, unmodified argument.
-const result = spawnSync('supabase', ['db', 'query', '--linked', sql], { stdio: 'inherit' });
-if (result.status !== 0) stop('The membership was not added. Re-run and confirm the prompt, or run the SQL from docs/testing/authenticated-e2e.md in the Supabase SQL editor.');
-console.log('\n✓ Done. Check everything with: npm run test:e2e:preflight');
+console.log('\nNext: load the E2E data into the local stack (the test user becomes a viewer there):\n'
+  + '  npm run test:e2e:db -- load\nThen check everything with: npm run test:e2e:preflight');

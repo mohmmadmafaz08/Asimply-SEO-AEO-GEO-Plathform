@@ -165,12 +165,16 @@ test('structured data from the server source counts toward truncation, not only 
   assert.deepEqual(((record.page.content_stats as Row).truncation as Row).structured_data, { kept: 50, total: 60 });
 });
 
-test('a node-capped document reports its content as truncated, not collected', async () => {
-  // 1.7 M characters (under the 2 M input cap) but about 420,000 nodes (over the 200,000 node cap).
+test('a document over the parse budget is refused: HTML signals unavailable, no fingerprints', async () => {
+  // 1.7 M characters (under the 2 M input cap) but about 420,000 nodes (over the 200,000-node parse budget).
   const huge = page('<i>w</i>'.repeat(210_000));
   const record = await buildPageRecord({ url: 'https://example.com/page', finalUrl: 'https://example.com/page', scope: example,
     provider: provider(huge), source: { status: 'not_checked', reason: 'crawl_delay' } });
-  assert.equal((record.page.signal_status as Row).content, 'truncated');
+  assert.equal((record.page.content_stats as Row).rendered_html, 'too_complex');
+  assert.equal((record.page.signal_status as Row).headings, 'unavailable');
+  assert.equal((record.page.signal_status as Row).links, 'unavailable');
+  assert.equal(record.page.content_hash, null);
+  assert.equal(record.page.simhash, null);
 });
 
 test('without any HTML to read robots directives from, indexability is unknown even with headers', async () => {

@@ -39,8 +39,10 @@ Run everything from the repository root (the folder containing `package.json`).
    npm run test:e2e:db -- load     # into the local stack; the test user becomes a viewer there
    ```
    The copy holds that organization's real analysis rows; owner identities are replaced by a local placeholder.
-   Do **not** use `--grant-viewer`: the test user must hold no membership in the hosted project.
-4. **Check everything** (prints no secret values):
+   The test user must hold no membership in the hosted project. The former `--grant-viewer` option wrote one
+   there; it is now refused.
+4. **Check everything** (prints no secret values). The membership and data checks query the **local** stack
+   (`supabase db query` without `--linked`), so it must be running:
    ```bash
    npm run test:e2e:preflight
    ```

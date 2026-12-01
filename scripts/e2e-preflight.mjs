@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { config as loadEnv } from 'dotenv';
+import { localQueryArgs } from './e2e-local-stack.mjs';
 
 const require = createRequire(import.meta.url);
 const results = [];
@@ -100,21 +101,23 @@ if (env.CLERK_PUBLISHABLE_KEY && env.CLERK_SECRET_KEY) {
   }
 }
 
-// 6. Project access for the test user (read-only query through the linked Supabase CLI)
+// 6. Project access for the test user, on the isolated local stack the signed-in E2E tests use
+//    (ADR 0004). Never the hosted project: the local snapshot loader grants the viewer role there.
 if (clerkUserId && /^[0-9a-f-]{36}$/i.test(env.E2E_PROJECT_ID)) {
   const sql = `select coalesce((select m.role from public.organization_members m join public.projects p on p.organization_id = m.organization_id where p.id = '${env.E2E_PROJECT_ID}' and m.user_id = '${clerkUserId.replace(/[^A-Za-z0-9_]/g, '')}'), 'none') as role, (select count(*) from public.analysis_runs where project_id = '${env.E2E_PROJECT_ID}' and status = 'succeeded') as succeeded_runs`;
+  const load = 'Run: npm run test:e2e:db -- load   (loads the snapshot into the local stack; the test user becomes a viewer there)';
   try {
     // No shell: the SQL is passed as one argument, unmodified (a shell would split and re-quote it).
-    const out = execFileSync('supabase', ['db', 'query', '--linked', '--read-only', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync('supabase', localQueryArgs(sql), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const role = /"role":\s*"([a-z]+)"/.exec(out)?.[1] ?? 'unknown';
     const runs = Number(/"succeeded_runs":\s*(\d+)/.exec(out)?.[1] ?? 0);
-    if (role === 'viewer') ok('Test user can read the project', 'viewer');
-    else if (role === 'none') fail('Test user can read the project', 'No membership. Run: npm run test:e2e:user -- --grant-viewer');
-    else warn('Test user role', `${role}: viewer is recommended so the database refuses writes`);
-    if (runs >= 2) ok('Project has at least two succeeded analyses', String(runs));
-    else fail('Project has at least two succeeded analyses', `Found ${runs}. Choose a project with two or more succeeded runs.`);
+    if (role === 'viewer') ok('Test user can read the project (local stack)', 'viewer');
+    else if (role === 'none') fail('Test user can read the project (local stack)', `No membership. ${load}`);
+    else warn('Test user role (local stack)', `${role}: viewer is recommended so the database refuses writes`);
+    if (runs >= 2) ok('Project has at least two succeeded analyses (local stack)', String(runs));
+    else fail('Project has at least two succeeded analyses (local stack)', `Found ${runs}. ${load}`);
   } catch {
-    warn('Project access', 'Skipped: the Supabase CLI is not linked or not logged in. Membership cannot be checked here.');
+    fail('Local Supabase stack reachable', `Could not query the local stack. Start Docker, run: supabase start, then ${load.slice(5)}`);
   }
 }
 

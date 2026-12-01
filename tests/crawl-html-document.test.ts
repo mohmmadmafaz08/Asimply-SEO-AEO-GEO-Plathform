@@ -87,7 +87,9 @@ test('deep nesting and huge node counts stay bounded and say they were truncated
   const page = await observe(`<html><body>${'<div>'.repeat(60_000)}<a href="/deep">deep</a>${'</div>'.repeat(60_000)}</body></html>`);
   assert.ok(Date.now() - started < 5000);
   assert.ok(page.truncation.nodes || page.links.length === 1);
-  // 130,000 spans (1.8 MB, under the input cap) are 260,000 nodes, over the 200,000-node cap.
-  const wide = await observe(`<html><body>${'<span>a</span>'.repeat(130_000)}<a href="/late">late</a></body></html>`);
-  assert.equal(wide.truncation.nodes?.kept, 200_000);
+  // 130,000 spans (1.8 MB, under the input cap) are 260,000 nodes, over the 200,000-node parse
+  // budget: the document is refused while parsing, not partially observed.
+  const wide = await extractHtml(`<html><body>${'<span>a</span>'.repeat(130_000)}<a href="/late">late</a></body></html>`,
+    { documentUrl: 'https://example.com/', hosts: new Set(['example.com']), observedIn: 'rendered' });
+  assert.deepEqual(wide, { error: 'too_complex' });
 });

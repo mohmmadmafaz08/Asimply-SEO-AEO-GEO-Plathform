@@ -380,6 +380,10 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 
 ## 14. Controlled real-website validation
 
+**Scheduled for phase 4.9** (decision 2026-12-01): phases 4.5–4.8 use zero Firecrawl credits and are validated with
+fixtures, fake fetchers and the recorded M4.0 responses. Building and crawling the validation site below, with its
+pre-approved credit budget, happens in 4.9.
+
 1. **Validation site you own** (for example a second Netlify site), verified through the normal flow, with about
    12 static pages deliberately containing: missing and duplicate titles, duplicate descriptions, a `noindex` page
    listed in the sitemap, a canonical to another page, a broken internal link, a redirect chain, an orphan sitemap
@@ -399,7 +403,7 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
-| 4.5 | Rules v2 and site rules, summary | Rule tests; validation site in a local dev run |
+| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01) |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
 | 4.8 | Historical comparison | RPC + UI tests |
@@ -515,7 +519,7 @@ the API or UI yet: `start-analysis` still creates homepage runs only.
 
 ### 15.4 Phase 4.4 as built
 
-Commits `0e887f0` (extraction) and the M4.4 stabilization commit (review fixes). Migration
+Commits `0e887f0` (extraction), `e712dbe` (stabilization) and the M4.4 hardening commit (follow-up review). Migration
 `20261202090000_page_signal_truncation.sql` adds the `truncated` signal status. Modules in
 `supabase/functions/_shared/crawl/html/` (parse5 8.1.1): `document.ts`, `head.ts`, `headings.ts`, `links.ts`,
 `images.ts`, `questions.ts`, `structured-data.ts`, `entities.ts`, `content.ts`, `extract.ts`; plus `source.ts`
@@ -523,8 +527,11 @@ Commits `0e887f0` (extraction) and the M4.4 stabilization commit (review fixes).
 `content_stats.extractor_version`; fingerprints of different versions must not be compared.
 
 - **Two observations per page.** `rendered` = Firecrawl `rawHtml`; `source` = our pinned fetch of the same URL
-  (status, redirect chain, `X-Robots-Tag`, `Link`, HTML). Source HTML is decoded by BOM, then the `Content-Type`
-  charset, then a `<meta>` declaration in the first 1,024 bytes, then UTF-8. Source head values are stored in
+  (status, redirect chain, `X-Robots-Tag`, `Link`, HTML). Source HTML is decoded (`charset.ts`) by BOM, then the
+  `Content-Type` charset, then the WHATWG prescan of the first 1,024 bytes (comments and other tags skipped; `<meta
+  charset>` or `http-equiv` + `content` pragma only; unknown labels skipped; UTF-16 → UTF-8, `x-user-defined` →
+  windows-1252), then UTF-8. Not implemented: re-decoding after a later `<meta>`, and guessing undeclared legacy
+  encodings. Source head values are stored in
   `head_source`; `head_source_differs` lists title, description, canonical, robots, lang, hreflang and
   structured-data differences. The source request and the provider request are spaced by the crawl delay inside
   the step; delays over the inline maximum leave the source `not_checked`.
@@ -539,18 +546,30 @@ Commits `0e887f0` (extraction) and the M4.4 stabilization commit (review fixes).
   (http(s), no credentials, ≤ 2,048 characters); invalid ones are counted and make `canonical_kind = invalid`
   when nothing valid remains.
 - **Main content** (word count, `content_hash` = SHA-256 of normalized words, 64-bit SimHash over word
-  3-shingles, paragraph/list/table/form/image counts): the first visible `<main>`/`role=main` with words,
-  otherwise `<body>`. Excluded inside it: script, style, template, noscript, inlined frames, nav, aside,
-  navigation/complementary/banner/contentinfo roles, page-level header and footer (kept inside article, aside,
-  main, nav or section), select/datalist, svg, canvas, iframe, object, embed. Landmark counts stay page-wide.
-- **Questions**: headings, `details>summary`, `dt`, question buttons (a button wrapped by a heading with the same
-  question is not counted twice), FAQPage/QAPage JSON-LD. Answer text is never stored: `answer_words` counts at
-  most 20,000 characters read after the question.
+  3-shingles, paragraph/list/table/form/image counts): the first eligible `<main>`/`role=main` with words,
+  otherwise `<body>`. A main is eligible when neither it nor an ancestor is hidden and no ancestor is excluded
+  chrome. Excluded inside the region: script, style, template, noscript, inlined frames, hidden elements, nav,
+  aside, navigation/complementary/banner/contentinfo roles, page-level header and footer (kept inside article,
+  aside, main, nav or section), select/datalist, svg, canvas, iframe, object, embed. Landmark counts stay
+  page-wide.
+- **Static visibility policy** (markup only; CSS and scripts are not evaluated): the `hidden` attribute hides,
+  except `hidden="until-found"` (revealed by find-in-page). `aria-hidden` is not a visibility signal and is kept.
+  Applies to content text, fingerprints and statistics; questions record answers present in the DOM, hidden or not.
+- **Content provenance**: text is read up to 1,000,000 characters. Beyond that, `truncation.content` is set, the
+  content signal is `truncated`, `word_count` is a lower bound and `content_hash`/`simhash` are null. Fingerprints
+  are also null when the document was cut at the depth limit. A null fingerprint is never a duplicate candidate.
+- **Questions**: headings, `details>summary`, `dt`, question buttons, FAQPage/QAPage JSON-LD. A button wrapped by a
+  heading with the same question is counted once, as the heading, and its `aria-controls` answer is used when the
+  target exists (explicit association beats sibling position). Answer text is never stored: `answer_words` counts
+  at most 20,000 characters; `content_stats.answer_words_capped` lists the positions where that cap made it a
+  lower bound.
 - **Entities** are declarations (`og`, `json-ld`, `footer_copyright`), never verified facts; e-mail as domain only,
   telephone and address as presence only.
-- **Bounds and truncation.** Input ≤ 2,000,000 characters (else `rendered_html: too_large`); ≤ 200,000 body nodes;
-  elements nested deeper than 256 levels are cut. Hitting either limit sets `truncation.nodes` and marks every
-  family `truncated`. Per-family caps (links 500, images 200, headings 200, questions 100, structured data 50,
+- **Bounds and truncation.** Input ≤ 2,000,000 characters (else `too_large`). The parser may create at most
+  200,000 nodes (counted in the parse5 tree adapter, `tree-adapter.ts`); beyond that the parse is abandoned and
+  the document refused as `too_complex` (rendered: `content_stats.rendered_html`, source: `head_source.html`;
+  every HTML family `unavailable`). Elements nested deeper than 256 levels are cut after parsing; that sets
+  `truncation.nodes` and marks every family `truncated`. Per-family caps (links 500, images 200, headings 200, questions 100, structured data 50,
   entities 50) keep the found total in `content_stats.truncation`.
 - **Linear work.** One detection pass; answers and FAQ context are measured only for stored questions; ids are
   indexed once for `aria-controls`; ancestor lookups (FAQ sections, nested Microdata/RDFa, copyright holders)
@@ -570,8 +589,23 @@ responses, page limit 3 through `organization_usage_limits`): `/`, `/work`, `/se
 metadata, questions and fingerprints; `/contact` skipped (`budget`); 3 usage rows; reservation released; largest
 step output 211 bytes. Content hashes and SimHash equal the Node extraction of the same pages.
 
-Not yet: `inlinks_internal` has no writer (4.5); `srcset`/`picture`/`data-src` are not read; links are followed
-from the first 500 distinct targets only.
+Parser resources (follow-up review, Node 26 on the development laptop, fresh process per case, 2,000,000-character
+cap; Supabase Edge Functions allow 256 MB memory and 2 s CPU per worker):
+
+| Crafted input | Before (no parse budget) | After |
+|---|---|---|
+| 500 distinct unclosed `<b>` + 500 `<p>` (7 KB) | 0.5 s parse, 364 MB RSS | refused in 0.2 s, 140 MB |
+| 2,000 × 2,000 of the same (29 KB) | 10.1 s parse, 1.8 GB RSS | refused in 0.3 s, 141 MB |
+| 4,000 × 4,000 (57 KB) | process crashed (heap exhausted) | refused in 0.2 s, 144 MB |
+| 2 MB of nested `<div>` | 1.6 s parse, 681 MB | refused in 0.4 s, 226 MB |
+| 2 MB of unclosed `<b>` | 3.9 s parse, 809 MB | refused in 0.8 s, 223 MB |
+| 2 MB ordinary text / attributes / comment | 0.1–0.6 s parse, ≤ 233 MB | parsed in 0.2–0.5 s, ≤ 182 MB |
+
+RSS includes Node's ~55 MB baseline. The post-parse depth limit does not bound the parser; the node budget does.
+
+Not yet: `inlinks_internal` has no writer (4.5); `srcset`/`picture`/lazy `data-src` are not read; links are
+followed from the first 500 distinct targets only; the worst refused inputs still reach about 170 MB above the
+runtime baseline, so memory headroom under the 256 MB Edge limit should be re-measured in the Deno runtime (4.9).
 
 ## 16. Acceptance criteria
 

@@ -1,4 +1,6 @@
-import { ancestorMatcher, attr, descendants, type Element, isElement, type ParsedDocument, textOf, traversal } from './document.ts';
+import {
+  ancestorMatcher, attr, collectText, descendants, type Element, isElement, type ParsedDocument, textOf, traversal,
+} from './document.ts';
 import { type JsonLdItem, jsonLdTypes } from './structured-data.ts';
 
 // Question-form content and whether an answer exists in the HTML. Answer text is only counted,
@@ -14,6 +16,8 @@ export type QuestionObservation = {
   question: string;
   answerPresent: boolean;
   answerWords: number | null;
+  /** The answer text reached MAX_ANSWER_CHARS, so answerWords is a lower bound. */
+  answerWordsCapped: boolean;
   inFaqSection: boolean;
 };
 
@@ -33,7 +37,12 @@ const isHeading = (element: Element) => /^h[1-6]$/.test(element.tagName);
 const isQuestionText = (text: string) => text.length > 1 && text.endsWith('?');
 const isBoundary = (element: Element) => element.tagName === 'body' || element.tagName === 'html' || element.tagName === 'main';
 
-type Candidate = { kind: 'heading' | 'summary' | 'button' | 'dt'; element: Element; text: string; questionElement: Element };
+type Candidate = {
+  kind: 'heading' | 'summary' | 'button' | 'dt'; element: Element; text: string; questionElement: Element;
+  /** For a heading that wraps a button asking the same question: that button (its answer link counts). */
+  control?: Element;
+};
+type Measured = { words: number; capped: boolean };
 
 function questionInButton(button: Element): Element | null {
   const inner = descendants(button, 200).find((child) => isQuestionText(textOf(child, 400)) && !/^(div|p|section)$/.test(child.tagName));
@@ -53,14 +62,15 @@ function wrappingHeading(button: Element): Element | null {
 /** One pass over the document: every question element, with bounded text per candidate. */
 function findQuestions(document: ParsedDocument): { candidates: Candidate[]; questionButtons: Set<Element> } {
   const candidates: Candidate[] = [];
-  const headingQuestions = new Map<Element, string>();
+  const headingQuestions = new Map<Element, Candidate>();
   const questionButtons = new Set<Element>();
   for (const { element } of document.elements) {
     if (isHeading(element)) {
       const text = textOf(element, 400);
       if (!isQuestionText(text)) continue;
-      headingQuestions.set(element, text);
-      candidates.push({ kind: 'heading', element, text, questionElement: element });
+      const candidate: Candidate = { kind: 'heading', element, text, questionElement: element };
+      headingQuestions.set(element, candidate);
+      candidates.push(candidate);
     } else if (element.tagName === 'summary') {
       const parent = element.parentNode;
       if (!parent || !isElement(parent) || parent.tagName !== 'details') continue;
@@ -75,8 +85,13 @@ function findQuestions(document: ParsedDocument): { candidates: Candidate[]; que
       questionButtons.add(element);
       const text = textOf(questionElement, 400);
       const heading = wrappingHeading(element);
-      // The heading already records this question; the button is its control, not a second question.
-      if (heading && headingQuestions.get(heading) === text) continue;
+      const headingCandidate = heading ? headingQuestions.get(heading) : undefined;
+      // The heading already records this question; the button is its control, not a second
+      // question. The heading keeps the button so its explicit answer link is not lost.
+      if (headingCandidate && headingCandidate.text === text) {
+        headingCandidate.control ??= element;
+        continue;
+      }
       candidates.push({ kind: 'button', element, text, questionElement });
     }
   }
@@ -84,24 +99,49 @@ function findQuestions(document: ParsedDocument): { candidates: Candidate[]; que
 }
 
 /** Words in the siblings after an element, up to a stop sibling, reading at most MAX_ANSWER_CHARS. */
-function wordsInSiblingsAfter(element: Element, stop: (sibling: Element) => boolean, include: (sibling: Element) => boolean): number {
+function wordsInSiblingsAfter(element: Element, stop: (sibling: Element) => boolean, include: (sibling: Element) => boolean): Measured {
   const siblings = element.parentNode?.childNodes ?? [];
   let words = 0;
   let budget = MAX_ANSWER_CHARS;
-  for (let i = siblings.indexOf(element) + 1; i < siblings.length && budget > 0; i += 1) {
+  let capped = false;
+  for (let i = siblings.indexOf(element) + 1; i < siblings.length; i += 1) {
     const sibling = siblings[i];
     traversal.visits += 1;
     let text = '';
-    if (sibling.nodeName === '#text') text = (sibling as unknown as { value: string }).value.slice(0, budget);
-    else if (isElement(sibling)) {
+    if (sibling.nodeName === '#text') {
+      const value = (sibling as unknown as { value: string }).value;
+      text = value.slice(0, Math.max(budget, 0));
+      // Capped only when unread text with content remains.
+      capped = value.slice(text.length).trim() !== '';
+    } else if (isElement(sibling)) {
       if (stop(sibling)) break;
       if (!include(sibling)) continue;
-      text = textOf(sibling, budget);
+      if (budget <= 0) {
+        capped = true;
+        break;
+      }
+      const read = collectText(sibling, budget);
+      text = read.text;
+      capped ||= read.truncated;
     }
     budget -= text.length;
     words += countWords(text);
+    if (capped) break;
   }
-  return words;
+  return { words, capped };
+}
+
+/** Answer evidence of a button: its own text beyond the question, plus its aria-controls target. */
+function buttonAnswer(button: Element, question: string, byId: () => Map<string, Element>): (Measured & { linked: boolean }) {
+  const controlled = attr(button, 'aria-controls')?.trim();
+  const target = controlled ? byId().get(controlled) : undefined;
+  const own = collectText(button, MAX_ANSWER_CHARS);
+  const linked = target ? collectText(target, MAX_ANSWER_CHARS) : { text: '', truncated: false };
+  return {
+    words: Math.max(countWords(own.text) - countWords(question), 0) + countWords(linked.text),
+    capped: own.truncated || linked.truncated,
+    linked: target !== undefined,
+  };
 }
 
 function faqSectionTest(document: ParsedDocument): (element: Element) => boolean {
@@ -138,24 +178,26 @@ function measure(candidate: Candidate, context: {
   questionButtons: Set<Element>; byId: () => Map<string, Element>; inFaq: (element: Element) => boolean;
 }): QuestionObservation {
   const { element, text } = candidate;
-  let words = 0;
+  let answer: Measured;
   if (candidate.kind === 'heading') {
+    // An explicit aria-controls link from the heading's own button is the strongest evidence; the
+    // position-based answer (siblings up to the next question) is used only without one.
+    const linked = candidate.control ? buttonAnswer(candidate.control, text, context.byId) : null;
     const startsQuestion = (sibling: Element) => isHeading(sibling) || sibling.tagName === 'details' || sibling.tagName === 'dl'
       || context.questionButtons.has(sibling);
-    words = wordsInSiblingsAfter(element, startsQuestion, () => true);
+    answer = linked?.linked ? linked : wordsInSiblingsAfter(element, startsQuestion, () => true);
   } else if (candidate.kind === 'summary') {
-    words = countWords(textOf(element.parentNode as Element, MAX_ANSWER_CHARS)) - countWords(text);
+    const details = collectText(element.parentNode as Element, MAX_ANSWER_CHARS);
+    answer = { words: Math.max(countWords(details.text) - countWords(text), 0), capped: details.truncated };
   } else if (candidate.kind === 'dt') {
-    words = wordsInSiblingsAfter(element, (sibling) => sibling.tagName === 'dt', (sibling) => sibling.tagName === 'dd');
+    answer = wordsInSiblingsAfter(element, (sibling) => sibling.tagName === 'dt', (sibling) => sibling.tagName === 'dd');
   } else {
-    const controlled = attr(element, 'aria-controls')?.trim();
-    const target = controlled ? context.byId().get(controlled) : undefined;
-    words = countWords(textOf(element, MAX_ANSWER_CHARS)) - countWords(text) + (target ? countWords(textOf(target, MAX_ANSWER_CHARS)) : 0);
+    answer = buttonAnswer(element, text, context.byId);
   }
-  words = Math.max(words, 0);
+  const words = answer.words;
   return {
     sourceKind: candidate.kind, question: text.slice(0, MAX_QUESTION), answerPresent: words > 0, answerWords: words > 0 ? words : null,
-    inFaqSection: context.inFaq(element),
+    answerWordsCapped: answer.capped, inFaqSection: context.inFaq(element),
   };
 }
 
@@ -175,7 +217,7 @@ function fromJsonLd(items: JsonLdItem[]): QuestionObservation[] {
       const words = typeof text === 'string' ? countWords(text) : 0;
       questions.push({
         sourceKind: 'json_ld', question: name.replace(/\s+/g, ' ').trim().slice(0, MAX_QUESTION),
-        answerPresent: words > 0, answerWords: words > 0 ? words : null, inFaqSection: false,
+        answerPresent: words > 0, answerWords: words > 0 ? words : null, answerWordsCapped: false, inFaqSection: false,
       });
     }
   }

@@ -25,17 +25,23 @@ type Status = 'collected' | 'truncated' | 'unavailable' | 'not_checked';
 const MAX_STRUCTURED_ROWS = 50;
 const MAX_STRUCTURED_TYPES = 50;
 
-async function observe(html: string | null, documentUrl: string, scope: CrawlScope, observedIn: 'rendered' | 'source') {
-  if (!html) return null;
+/** What happened to one HTML observation: parsed, absent, or refused by the parser limits. */
+type HtmlOutcome = 'parsed' | 'missing' | 'too_large' | 'too_complex';
+type Observed = { parsed: HtmlObservation | null; outcome: HtmlOutcome };
+
+async function observe(html: string | null, documentUrl: string, scope: CrawlScope, observedIn: 'rendered' | 'source'): Promise<Observed> {
+  if (!html) return { parsed: null, outcome: 'missing' };
   const result = await extractHtml(html, { documentUrl, hosts: scope.hosts, observedIn });
-  return 'error' in result ? null : result;
+  return 'error' in result ? { parsed: null, outcome: result.error } : { parsed: result, outcome: 'parsed' };
 }
 
-function sourceHead(source: SourceObservation, parsed: HtmlObservation | null, linkCanonicals: string[]): Record<string, unknown> {
+function sourceHead(source: SourceObservation, observed: Observed, linkCanonicals: string[]): Record<string, unknown> {
   if (source.status !== 'collected') return { status: source.status, reason: source.reason };
+  const parsed = observed.parsed;
   return {
     status: 'collected', http_status: source.httpStatus, final_url: source.finalUrl, content_type: source.contentType,
-    x_robots_tag: source.xRobotsTag, link_header_canonicals: linkCanonicals, html: parsed ? 'parsed' : 'not_html_or_too_large',
+    x_robots_tag: source.xRobotsTag, link_header_canonicals: linkCanonicals,
+    html: observed.outcome === 'missing' ? 'not_html' : observed.outcome,
     title: parsed?.head.title ?? null, meta_description: parsed?.head.metaDescription ?? null,
     canonicals: parsed?.head.canonicals ?? [], meta_robots: parsed?.head.metaRobots ?? null,
     lang: parsed?.head.lang ?? null, hreflang_count: parsed?.head.hreflang.length ?? 0,
@@ -75,8 +81,11 @@ function structuredRows(rendered: HtmlObservation | null, source: HtmlObservatio
 }
 
 export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source, scope }) => {
-  const rendered = await observe(provider.rawHtml, finalUrl, scope, 'rendered');
-  const sourceParsed = source.status === 'collected' ? await observe(source.html, source.finalUrl, scope, 'source') : null;
+  const renderedObserved = await observe(provider.rawHtml, finalUrl, scope, 'rendered');
+  const rendered = renderedObserved.parsed;
+  const sourceObserved: Observed = source.status === 'collected'
+    ? await observe(source.html, source.finalUrl, scope, 'source') : { parsed: null, outcome: 'missing' };
+  const sourceParsed = sourceObserved.parsed;
   const linkHeader = source.status === 'collected' ? linkHeaderCanonicals(source.linkHeader, source.finalUrl) : { canonicals: [], invalid: 0 };
   const linkCanonicals = linkHeader.canonicals;
   const canonicals = [...(rendered?.head.canonicals ?? []), ...linkCanonicals];
@@ -132,7 +141,7 @@ export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source,
     structured_data_types: types?.slice(0, MAX_STRUCTURED_TYPES) ?? null,
     redirect_chain: headersChecked ? source.redirectChain : null,
     social: rendered?.head.social ?? null,
-    head_source: sourceHead(source, sourceParsed, linkCanonicals),
+    head_source: sourceHead(source, sourceObserved, linkCanonicals),
     head_source_differs: rendered && sourceParsed ? differences(rendered, sourceParsed) : null,
     content_stats: rendered ? {
       extractor_version: EXTRACTOR_VERSION,
@@ -144,7 +153,9 @@ export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source,
       hreflang_invalid: rendered.head.hreflangInvalid, social_invalid_urls: rendered.head.socialInvalidUrls,
       truncated_fields: truncatedFields, truncation,
       embedded_documents_excluded: rendered.embeddedDocumentsExcluded,
-    } : { extractor_version: EXTRACTOR_VERSION, rendered_html: provider.rawHtml ? 'too_large' : 'missing' },
+      // Positions of stored questions whose answer_words is a lower bound (answer text read was capped).
+      answer_words_capped: rendered.questions.flatMap((q, position) => (q.answerWordsCapped ? [position] : [])),
+    } : { extractor_version: EXTRACTOR_VERSION, rendered_html: renderedObserved.outcome },
     signal_status: {
       rendered_head: !rendered ? 'unavailable' : truncatedFields.length > 0 ? 'truncated' : 'collected',
       source_head: sourceStatus,
@@ -156,7 +167,8 @@ export const buildPageRecord: ExtractPage = async ({ finalUrl, provider, source,
       structured_data: structuredTruncated ? 'truncated' : familyStatus(rendered, 'structured_data'),
       questions: familyStatus(rendered, 'questions'),
       entities: familyStatus(rendered, 'entities'),
-      content: rendered?.truncation.nodes ? 'truncated' : rendered || provider.markdown ? 'collected' : 'unavailable',
+      content: rendered?.truncation.nodes || rendered?.truncation.content ? 'truncated'
+        : rendered || provider.markdown ? 'collected' : 'unavailable',
     },
     headings: (rendered?.headings ?? []).map((h) => ({ level: h.level, text: h.text, in_landmark: h.landmark, is_question: h.isQuestion })),
     links,

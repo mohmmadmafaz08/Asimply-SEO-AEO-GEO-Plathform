@@ -1,5 +1,5 @@
 import { type ContentObservation, extractContent } from './content.ts';
-import { parseDocument } from './document.ts';
+import { parseDocument, type ParseRefusal } from './document.ts';
 import { type EntityObservation, extractEntities, MAX_ENTITIES } from './entities.ts';
 import { extractHead, type HeadSignals } from './head.ts';
 import { extractHeadings, type HeadingObservation, MAX_HEADINGS } from './headings.ts';
@@ -13,7 +13,7 @@ import { extractStructuredData, MAX_STRUCTURED_ITEMS, type StructuredDataObserva
 // SimHash and content statistics, so v1 and v2 fingerprints must not be compared.
 export const EXTRACTOR_VERSION = 'html-v2';
 
-export type TruncatedFamily = 'nodes' | 'links' | 'images' | 'headings' | 'questions' | 'structured_data' | 'entities';
+export type TruncatedFamily = 'nodes' | 'content' | 'links' | 'images' | 'headings' | 'questions' | 'structured_data' | 'entities';
 /** kept: items stored; total: items found (null when counting stopped at the node limit). */
 export type Truncation = Partial<Record<TruncatedFamily, { kept: number; total: number | null }>>;
 
@@ -33,9 +33,9 @@ export type HtmlObservation = {
 
 export type ExtractInput = { documentUrl: string; hosts: ReadonlySet<string>; observedIn: 'rendered' | 'source' };
 
-export async function extractHtml(html: string, input: ExtractInput): Promise<HtmlObservation | { error: 'too_large' }> {
+export async function extractHtml(html: string, input: ExtractInput): Promise<HtmlObservation | ParseRefusal> {
   const document = parseDocument(html, input.documentUrl);
-  if (!document) return { error: 'too_large' };
+  if ('error' in document) return { error: document.error };
   const head = extractHead(document);
   const headings = extractHeadings(document);
   const links = extractLinks(document, input.hosts);
@@ -49,7 +49,9 @@ export async function extractHtml(html: string, input: ExtractInput): Promise<Ht
   const note = (family: TruncatedFamily, kept: number, total: number, cap: number) => {
     if (total > cap) truncation[family] = { kept, total };
   };
-  if (document.nodeLimitReached || document.depthLimitReached) truncation.nodes = { kept: document.nodesVisited, total: null };
+  if (document.depthLimitReached) truncation.nodes = { kept: document.nodesVisited, total: null };
+  // kept = words read before the character cap; the total is unknown.
+  if (content.textTruncated) truncation.content = { kept: content.wordCount, total: null };
   note('links', links.links.length, links.distinctTotal, MAX_LINKS);
   note('images', images.images.length, images.total, MAX_IMAGES);
   note('headings', headings.headings.length, headings.total, MAX_HEADINGS);
