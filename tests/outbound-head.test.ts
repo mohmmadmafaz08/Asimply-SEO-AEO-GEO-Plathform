@@ -60,6 +60,16 @@ test('an oversized header block is refused', async () => {
     (error: unknown) => error instanceof OutboundError && error.code === 'RESPONSE_TOO_LARGE');
 });
 
+test('a request whose send window closed before writing is not written', async () => {
+  const { fake, written } = transport('HTTP/1.1 200 OK\r\n\r\n');
+  await assert.rejects(fetchResponseHead('https://example.com/', { method: 'HEAD', transport: fake, writeBy: Date.now() - 1 }),
+    (error: unknown) => error instanceof OutboundError && error.code === 'SEND_WINDOW_EXPIRED');
+  assert.deepEqual(written, [], 'nothing reached the website');
+  const open = transport('HTTP/1.1 200 OK\r\n\r\n');
+  const head = await fetchResponseHead('https://example.com/', { method: 'HEAD', transport: open.fake, writeBy: Date.now() + 5000 });
+  assert.equal(head.status, 200, 'inside its window the request is sent');
+});
+
 test('unsafe addresses and refused destinations never connect', async () => {
   const unsafe = transport('HTTP/1.1 200 OK\r\n\r\n', ['169.254.169.254']);
   await assert.rejects(fetchResponseHead('https://example.com/', { method: 'HEAD', transport: unsafe.fake }),

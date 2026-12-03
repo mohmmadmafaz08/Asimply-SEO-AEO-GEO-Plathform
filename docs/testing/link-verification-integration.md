@@ -12,6 +12,13 @@ confirmation wait, a 429 recorded before an injected crash and replay, a crash a
 recorded, and redirects (HEAD 405 → GET → redirect, loop, off-site, changing destination, redirect to a
 404). Each checks outcomes, request sequence, the crawl delay between requests (≥ 1 s) and timing.
 
+Since M4.5c two scenarios also check site-wide findings (rule → count and affected pages) after the real
+aggregation step: `site-rules` (a complete crawl of fixture pages with a duplicate title, identical and near-identical
+content, a canonical to a 404 page, a missing hreflang return link, a sitemap-only page and a link to a
+robots-blocked page) and `site-links` (a crawl capped at two pages whose left-out targets are link-checked: a broken
+link from two pages, a redirect to a broken page and a redirected link). `LINK_HARNESS_ONLY=site-rules,site-links`
+runs a subset. Page limits are set per scenario on the test organization.
+
 ## Run
 
 1. `supabase start`, then `npm run test:e2e:db -- load` (the harness uses the E2E project
@@ -27,5 +34,5 @@ recorded, and redirects (HEAD 405 → GET → redirect, loop, off-site, changing
    Each scenario prints one JSON line with `PASS`/`FAIL`; the exit code is non-zero on any failure. The
    two stack traces in the output are the injected crashes, logged by the Inngest SDK.
 4. Delete any root `deno.lock`, stop the Dev Server and reload the snapshot (`npm run test:e2e:db -- load`):
-   the harness creates six site runs (the daily site-run limit is raised for the test organization
+   the harness creates eight site runs (the daily site-run limit is raised for the test organization
    while it runs, and the limits row is deleted at the end).

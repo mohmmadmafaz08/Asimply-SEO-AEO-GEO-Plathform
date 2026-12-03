@@ -26,6 +26,7 @@ const gateSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('wait'), wait_ms: z.number().int().min(1).max(60_000) }),
   z.object({ kind: z.literal('budget') }),
   z.object({ kind: z.literal('stopped') }),
+  z.object({ kind: z.literal('lost') }),
 ]);
 
 export function supabaseLinkCheckStore(rpc: Rpc): LinkCheckStore {

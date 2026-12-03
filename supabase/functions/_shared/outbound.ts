@@ -84,7 +84,8 @@ export type OutboundErrorCode =
   | 'RESPONSE_TOO_LARGE'
   | 'RESPONSE_READ_FAILED'
   | 'INVALID_HTTP_RESPONSE'
-  | 'HTTP_ERROR_STATUS';
+  | 'HTTP_ERROR_STATUS'
+  | 'SEND_WINDOW_EXPIRED';
 
 export class OutboundError extends Error {
   constructor(
@@ -346,9 +347,13 @@ async function sendRequest(
   socket: OutboundSocket,
   url: URL,
   method: 'GET' | 'HEAD',
-  options: FetchVerifiedTextOptions,
+  options: FetchVerifiedTextOptions & { writeBy?: number },
   deadline: Deadline,
 ): Promise<void> {
+  // An authorized link check must be written inside its window, or not at all (crawl delay).
+  if (options.writeBy !== undefined && Date.now() > options.writeBy) {
+    throw new OutboundError('SEND_WINDOW_EXPIRED', 'The request was not sent within its authorized window');
+  }
   // URL.host omits the scheme's default port, as the Host header requires.
   const request = [
     `${method} ${url.pathname || '/'}${url.search} HTTP/1.1`,
@@ -492,7 +497,7 @@ export type ResponseHead = { status: number; headers: Map<string, string> };
  */
 export async function fetchResponseHead(
   rawUrl: string,
-  options: FetchVerifiedTextOptions & { method: 'GET' | 'HEAD' },
+  options: FetchVerifiedTextOptions & { method: 'GET' | 'HEAD'; writeBy?: number },
 ): Promise<ResponseHead> {
   const url = parseTargetUrl(rawUrl);
   options.validateUrl?.(url);

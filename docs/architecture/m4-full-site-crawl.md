@@ -404,7 +404,7 @@ pre-approved credit budget, happens in 4.9.
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
-| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5); **4.5b built 2026-12-03, awaiting review** (see §15.6) |
+| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5); **4.5b built 2026-12-03** (see §15.6); **4.5c built 2026-12-03, awaiting review** (see §15.7) |
 | 4.9 gate | Parser CPU and memory in the Deno Edge runtime with rendered and source HTML processed together | Mandatory before release |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
@@ -787,6 +787,76 @@ migration `20261206090000_link_verification_hardening.sql`):
   (confirmed only) and the summary's `broken_links_via_redirect` separate links that redirect to a broken page.
 - **Integration**: `supabase/functions/_integration/` (docs/testing/link-verification-integration.md) runs the real
   worker, store and Inngest durable execution against the local database with scripted status answers.
+
+### 15.7 Phase 4.5c as built (site-wide rules and aggregation)
+
+Migration `20261207090000_site_rules.sql`; engine in `supabase/functions/_shared/crawl/site-rules/` (`types.ts`,
+`common.ts`, `duplicates.ts`, `links.ts`, `declared-targets.ts`, `orphans.ts`, `engine.ts`,
+`supabase-site-rule-store.ts`); `crawl/url-redact.ts`.
+
+- **Final M4.5b safeguard (send window).** Reproduced first: a worker authorized at t0 that stalled before writing
+  could send after a second worker authorized at t0 + delay. Now every authorization opens a 1 s send window that
+  starts before the authorization is requested; `fetchResponseHead` refuses to write after it
+  (`SEND_WINDOW_EXPIRED`, nothing sent) and the step asks for a fresh authorization (the expired one stays counted;
+  after two retries the step fails and its retry resumes the held check; an unsent request is never recorded as
+  an observation). `begin_link_request` authorizes nothing before `max(last authorization + 1 s, end of last
+  observation) + crawl delay` (`link_last_grant_at`), so any two writes are at least the crawl delay apart, whatever
+  stalls, retries or duplicates occur. A check no longer held under the key answers `lost` (the duplicate drops it).
+  Cost: up to 1 s more per request.
+- **Sensitive query values** (names matching token, secret, password, session/sid, signature/sig, api key/key,
+  auth, credential, code, otp, nonce, jwt, ticket) are replaced by `REDACTED` in link-check evidence (request URLs,
+  `final_url`) and in every site-finding description and evidence. URL identity (frontier, link graph,
+  `analysis_url_checks.url`, page URLs) keeps the URL as the website published it. Outbound diagnostics log no URLs.
+- **Flow.** The `summarize` step: transition to `aggregating` → `site_rule_input` (one bounded snapshot; calculates
+  crawl-scoped inlinks first) → `evaluateSiteRules` (pure, deterministic; no network request) →
+  `save_site_findings` (findings, `analysis_finding_pages`, per-rule coverage; one transaction) →
+  `write_run_summary`. The step returns counts only.
+- **Persistence.** A finding about one page is page-scoped (`page_id`); groups and link targets are site-scoped.
+  Fingerprint `sha256(rule_id | page url | subject)` with stable subjects (`title:<sha256 of normalized title>`,
+  `content:<extractor>:<hash>`, `near:<extractor>:<sha256 of member URLs>`, `url:<sha256 of target>`,
+  `canonical:…`, `alternate:…`). Retries insert nothing twice (fingerprint and primary-key conflicts); affected
+  pages must belong to the run; at most 1,000 findings per run and 300 affected pages per finding (the page ceiling);
+  evidence ≤ 32 KB. Page-level findings are untouched.
+- **Snapshot bounds.** Pages of the run (≤ 300), link checks (≤ 200), link targets with outcomes plus at most 500
+  robots-blocked targets, each with up to 300 linking pages, and frontier counts. The 300-page / 200-target worst case
+  (with 20 hreflang alternates per page) is evaluated in 0.59 s in Node on the development laptop (unit test, one
+  run, including test setup); CPU in the Deno Edge runtime (2 s limit) is part of the mandatory M4.9 measurement.
+
+Rule coverage matrix (engine v2 site rules, all `website` attribution):
+
+| Rule | v | Severity | Evidence used | Compared / judged only when | Never |
+|---|---|---|---|---|---|
+| `metadata.title.duplicate` | 1 | medium | normalized title (NFKC, whitespace, case) | fetched 2xx, rendered head read, title not capped, not noindex, not canonicalized elsewhere | missing or empty titles |
+| `metadata.description.duplicate` | 1 | low | normalized meta description | as above | as above |
+| `content.duplicate` | 1 | medium | `content_hash` | content `collected` from HTML, `fingerprintsComparable()` (same extractor), not noindex/canonicalized | truncated or markdown-only content, other extractor versions |
+| `content.near_duplicate` | 1 | low, advisory (`heuristic`) | SimHash Hamming ≤ 3 | as above and ≥ 50 HTML words; exact groups compared once by a representative | a cluster that is one exact group (already reported) |
+| `links.internal.broken` | 1 | high | link check `confirmed_broken`, not via redirect | — | 429, 401/403, 5xx, timeouts, DNS, unchecked, inconclusive, budget-skipped |
+| `links.internal.redirects_to_broken` | 1 | high | `confirmed_broken` with `broken_via_redirect` | — | as above |
+| `links.internal.redirected` | 1 | low | check `redirected`, final URL | — | — |
+| `indexability.blocked_by_robots_but_linked` | 1 | medium ("can be intentional") | frontier `skip_reason = robots` or check `robots_blocked` | linked from a fetched page | — |
+| `canonical.points_to_non_200` | 1 | high | target page with a website-attributed availability finding, or check `confirmed_broken` | canonical points elsewhere, in scope | external targets; unassessed or inconclusive targets (counted in coverage) |
+| `international.hreflang_invalid` | 1 | low | `content_stats.hreflang_invalid` | head read | — |
+| `international.hreflang_target_unavailable` | 1 | medium | as canonical | in-scope alternate | external or unassessed alternates |
+| `international.hreflang_missing_return_link` | 1 | low | both pages' hreflang lists | both pages fetched 2xx with complete, untruncated head | alternates not crawled, incomplete or external |
+| `links.orphan_in_sitemap` | 1 | low, advisory ("potential") | `in_sitemap`, crawl-scoped inlinks = 0 | no frontier URL left for limit, budget, time, step, depth, provider or lease reasons, nothing pending, no failed page | seed page, failed pages, limited crawls |
+
+The architecture's earlier sketch named the hreflang rules `.missing_return_link`; they are
+`international.hreflang_missing_return_link` and `international.hreflang_target_unavailable` (new, from the brief).
+`links.internal.redirects_to_broken` is new (brief, Step 4). `links.orphan_in_sitemap` and the near-duplicate rule are
+low and advisory (the earlier sketch said medium) because a limited crawl cannot prove either.
+
+- **Coverage** (`analysis_run_summaries.site_rule_coverage`): per rule `status` (`evaluated` / `not_evaluated` with a
+  reason such as `insufficient_crawl_coverage`), items `evaluated`, `findings`, and `skipped` by reason (`missing`,
+  `capped`, `not_observed`, `not_fetched`, `http_error`, `non_indexable`, `canonicalized`, `content_incomplete`,
+  `no_simhash`, `too_few_words`, `not_confirmed`, `external_target`, `not_assessed`, `inconclusive`,
+  `alternate_not_crawled`, `alternate_incomplete`, `page_incomplete`, `finding_limit`, …).
+- **Summary additions**: `findings_by_rule`, `duplicate_groups` (title, description, exact, near),
+  `broken_link_source_pages`, `redirected_links`, `crawl_limitations` (partial, frontier skips by reason, link checks
+  without a conclusion), `usage` (`firecrawl`: requests, credits reported / estimated, requests without a credit
+  basis, by outcome; `direct_http`: link-check requests). No score, ranking or AI-visibility metric.
+- **A complete crawl has no broken-link findings by construction**: every linked in-scope page is fetched, so a
+  missing page is a page-level `availability.not_found` finding (with its crawl-scoped inlinks), not a link check;
+  broken-link findings come only from link checks of targets the crawl did not fetch.
 
 ## 16. Acceptance criteria
 

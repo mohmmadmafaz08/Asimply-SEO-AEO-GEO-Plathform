@@ -5,9 +5,31 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.5b follow-up committed ("M4.5b: Harden link verification replay and evidence"); awaiting review.** M4.5b
-(`4ef9134`) was accepted after a targeted static review subject to the corrections below. M4.5c (site rules) is
-not started. The M4.5a follow-up (`caaa7f6`, "M4.5a: Refine failure attribution and evidence persistence") is committed
+**M4.5c committed ("M4.5c: Site-wide audit rules and intelligence aggregation"); awaiting review.** M4.5b
+(`4ef9134`, `e3d9cdb`) is conditionally approved. M4.6 is not started.
+
+## M4.5c as built (details: architecture §15.7, rule coverage matrix there)
+
+- **Step 1, final M4.5b safeguards.** Reproduced before the fix: a worker authorized at t0 that stalled before writing
+  could send after a second authorization at t0 + delay (unit test: the second worker was told `send` 1 s later); a
+  stalled worker still wrote late; sensitive query values (`token`, `api_key`, session ids) were stored in evidence.
+  Fixes: a 1 s send window per authorization (`fetchResponseHead` refuses to write after it; the step re-authorizes;
+  `begin_link_request` authorizes nothing before the previous window plus the crawl delay); a `lost` gate answer for
+  duplicates; an unsent request is never recorded as an observation (found while testing: it had overwritten a
+  duplicate's real observation); sensitive query values redacted in evidence and findings (`crawl/url-redact.ts`).
+  Concurrency is tested on the real clock (the shared fake clock let one execution's sleep consume the other's window).
+- **Steps 2–6, site rules** (13 rules, deterministic, versioned, `website` attribution): duplicate titles and
+  descriptions, exact and near-duplicate content (advisory), confirmed broken links, links redirecting to broken
+  pages, redirected links, links to robots-blocked pages, canonical targets with confirmed availability problems,
+  invalid / unavailable / non-reciprocal hreflang, potential orphan pages (advisory, only with complete crawl
+  coverage). Each finding has a stable fingerprint, version, severity, explanation, evidence, remediation and its
+  affected pages (`analysis_finding_pages`).
+- **Step 7, aggregation**: one bounded snapshot (`site_rule_input`), pure evaluation, one transactional idempotent save
+  (`save_site_findings`), per-rule coverage with skip reasons, and summary aggregates (findings by rule, duplicate
+  groups, broken-link source pages, redirected targets, crawl limitations, Firecrawl and direct HTTP usage apart).
+- **Decision to review**: a complete crawl yields no broken-link findings by construction (every linked page is
+  fetched and a 404 page is a page-level `availability.not_found` finding); broken-link findings come only from
+  twice-confirmed link checks of targets the crawl did not fetch, as the brief requires. The M4.5a follow-up (`caaa7f6`, "M4.5a: Refine failure attribution and evidence persistence") is committed
 and was re-verified in this session (its pgTAP and unit tests pass in the runs below). M4.5a (`6af11bb`) was
 accepted after a targeted AI-assisted review, subject to those corrections. M4.4 (`0e887f0`, `e712dbe`, `b09d0c0`)
 is accepted for continued local development, not production release.
@@ -107,13 +129,14 @@ request. That is AI-assisted review, not independent human sign-off; no human si
 | M4.3 | Site crawl coordinator (leases, retries, delays, cancellation, usage, finalization) | `51c4920`, `38c8783` |
 | M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, `b09d0c0` |
 | M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | `6af11bb`, `caaa7f6` |
-| M4.5b | Secure internal link verification (follow-up awaiting review) | `4ef9134`, "M4.5b: Harden link verification replay and evidence" |
+| M4.5b | Secure internal link verification (conditionally approved) | `4ef9134`, `e3d9cdb` |
+| M4.5c | Site-wide audit rules and aggregation (awaiting review) | "M4.5c: Site-wide audit rules and intelligence aggregation" |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the M4.5b follow-up commit (verify with `git status`).
+None after the M4.5c commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -178,6 +201,19 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-03, M4.5c)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 466 / 466 pass (443 + 23: 13 site rules, 5 aggregation, 3 send-window/replay, 1 redaction, 1 outbound send window; the Step 1 tests failed before the fix, the site-rule tests before the engine existed) |
+| Typecheck, build | pass |
+| Database: reset (21 migrations from empty), `supabase test db` | 489 / 489 pass (38 in `site_rules_test.sql`, 1 new in `link_checks_test.sql`) |
+| Deno check, five Edge Functions + integration harness | pass (exit 0 each) |
+| Secret scan, tracked files | pass (re-run after staging) |
+| E2E (local stack, 3 workers) | 92 / 92 pass |
+| Controlled integration (real worker, store, Inngest Dev Server) | 8 / 8 scenarios pass, including `site-rules` (complete crawl: `metadata.title.duplicate` 1 finding / 2 pages, `content.duplicate` 1/2, `content.near_duplicate` 1/3, `canonical.points_to_non_200` 1/1, `international.hreflang_missing_return_link` 1/2, `links.orphan_in_sitemap` 1/1, `indexability.blocked_by_robots_but_linked` 1/1, no broken-link finding; summary: 3 duplicate groups, not partial, 0 own HTTP requests) and `site-links` (capped crawl: `links.internal.broken` 1/2, `links.internal.redirects_to_broken` 1/1, `links.internal.redirected` 1/1; 12 own HTTP requests; orphan rule not evaluated) |
+| Recorded integration, 3 pages, real Edge Function, fake Firecrawl | pass: same page findings as before, `/contact` one real HEAD → `reachable`, no site findings (none apply), orphan rule `not_evaluated: insufficient_crawl_coverage`; 3 fake usage rows, reservation released, **0 Firecrawl credits** |
 
 ## Test results (2026-12-03, M4.5b follow-up)
 
@@ -275,7 +311,20 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   every HTTP error is reported as `unknown` (low) for such sites.
 - `analysis_runs.findings_count` (set at success, used by the M3 homepage view) still counts all findings; the
   site-run summary separates website findings from limitations.
-- Rules not yet built: site rules (duplicates, orphans, broken-link findings from M4.5b checks), `canonical.points_to_non_200`, hreflang.
+- Site rules (M4.5c) compare only this run's pages: duplicates across runs, pages beyond the page limit and
+  external targets are not considered. Near-duplicate clusters can chain (A~B~C with A and C further apart); the
+  finding lists the pairs and is advisory. Duplicate metadata of noindex or canonicalized pages is not reported.
+- Canonical and hreflang targets are judged only when this run crawled or link-checked them; an in-site target
+  neither crawled nor checked is skipped (coverage `not_assessed`), and external targets are never judged.
+- Orphan candidates need a complete crawl (no limit, budget, time, step, depth, provider or lease skips, nothing
+  pending, no failed page); default 10-page runs of larger sites never evaluate the rule (coverage says why).
+- Findings are capped at 1,000 per run (lowest-ranked dropped, counted as `finding_limit`) and affected pages at
+  300 per finding (the page ceiling, so all pages of a run fit).
+- Sensitive query values are redacted in evidence by parameter name; a secret in an unusually named parameter or in
+  a URL path is not detected. Page URLs in page-level findings and `analysis_url_checks.url` keep the published URL.
+- The send window adds up to 1 s per link request; a worker that cannot write within 1 s three times fails the step
+  (Inngest retries it).
+- `pages_with_findings` counts pages that a finding is about (`page_id`), not every affected page of group findings.
 - Link verification (M4.5b): only targets on the verified host and its `www.` twin; external links are not checked
   (§17). Robots rules come from policies stored during the run; a target on an origin without one is `unchecked`
   (`ROBOTS_NOT_LOADED`). A crawl delay above 15 s checks no links. One 429 ends link verification for the run.
@@ -308,7 +357,7 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## API credit consumption
 
-- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a and M4.5b: zero). Integration runs use a local fake
+- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b and M4.5c: zero). Integration runs use a local fake
   provider replaying the recorded responses, kept outside the repository in the local agent scratchpad of session
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.
@@ -316,11 +365,10 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 ## Pending approvals
 
 1. Review of the M4.5a follow-up (`caaa7f6`, migration `20261204090000_failure_attribution_sitemap_membership.sql`).
-2. Review of the M4.5b follow-up ("M4.5b: Harden link verification replay and evidence", migration
-   `20261206090000_link_verification_hardening.sql`) on top of `4ef9134`.
-3. M4.5c (site rules and summary) is not started and needs approval.
+2. Review of M4.5c ("M4.5c: Site-wide audit rules and intelligence aggregation", migration
+   `20261207090000_site_rules.sql`), including the rule naming and severity decisions in architecture §15.7.
+3. M4.6 is not started and needs approval.
 
 ## Exact next actionable step
 
-Wait for the M4.5b review. After approval: M4.5c site rules (broken-link findings from `confirmed_broken` checks
-with linking pages, duplicates, orphans), failing tests first.
+Wait for the M4.5c review.

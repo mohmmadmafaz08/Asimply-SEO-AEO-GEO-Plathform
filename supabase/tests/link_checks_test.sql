@@ -105,10 +105,12 @@ SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::
   'a retried step with the same key resumes the held check');
 SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k1') ->> 'kind',
   'send', 'the first request of the run may be sent and is counted');
-SELECT throws_ok(format($$ SELECT public.begin_link_request(%L::uuid, %s, 'other') $$, current_setting('test.run'),
-  pg_temp.check_id(current_setting('test.run'), 'https://l.example/b')), 'P0002', NULL, 'requests need the lease key');
+SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'other') ->> 'kind',
+  'lost', 'a caller without the lease key is told the check is not its own, and nothing is counted');
 SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k1') ->> 'kind',
   'wait', 'a request within the crawl delay of the run''s last request must wait (also after a retry)');
+SELECT ok((public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k1') ->> 'wait_ms')::integer > 1000,
+  'the wait covers the previous authorization''s 1 s send window plus the 1 s crawl delay');
 SELECT is((SELECT requests FROM public.analysis_url_checks WHERE id = pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'))::integer, 1,
   'a request told to wait is not counted');
 
@@ -130,7 +132,7 @@ SELECT is(public.link_check_status(current_setting('test.run')::uuid),
   'status reports open work, the wait until the confirmation is due, and no stop');
 SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k2')), 'https://l.example/a',
   'a confirmation that is not due is passed over for the next target');
-UPDATE public.analysis_crawl_configs SET link_last_request_at = NULL WHERE run_id = current_setting('test.run')::uuid; -- the crawl delay passed
+UPDATE public.analysis_crawl_configs SET link_last_request_at = NULL, link_last_grant_at = NULL WHERE run_id = current_setting('test.run')::uuid; -- the crawl delay passed
 SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/a'), 'k2') ->> 'kind', 'send', 'sent');
 SELECT is(public.record_link_check(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/a'),
   'k2', 0, pg_temp.rec('reachable', 200, 'done', 'reachable')), 'done', 'a reachable target is done after one observation');
@@ -152,7 +154,7 @@ SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::
 SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k3', 1, %L::jsonb) $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('broken_candidate', 404, 'done', 'confirmed_broken')),
   '22023', NULL, 'every request in the evidence must have been counted');
-UPDATE public.analysis_crawl_configs SET link_last_request_at = NULL WHERE run_id = current_setting('test.run')::uuid;
+UPDATE public.analysis_crawl_configs SET link_last_request_at = NULL, link_last_grant_at = NULL WHERE run_id = current_setting('test.run')::uuid;
 SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k3') ->> 'kind', 'send', 'sent');
 SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k3', 1, %L::jsonb) $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('access_restricted', 403, 'done', 'confirmed_broken')),

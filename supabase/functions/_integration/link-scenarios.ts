@@ -4,9 +4,21 @@
 
 export type Answer = { status: number; location?: string };
 
+/** A fixture page (served to the page provider fixture and the own fetcher); status 200 unless set. */
+export type FixturePage = {
+  title?: string; words?: string; links?: string[]; canonical?: string; status?: number;
+  hreflang?: Array<{ lang: string; path: string }>;
+};
+
 export type Scenario = {
+  /** Links on the home page (link-only scenarios); ignored when `pages` defines the home page. */
   links: string[];
   answers: Record<string, Answer | Answer[]>;
+  pages?: Record<string, FixturePage>;
+  robots?: string;
+  sitemap?: string[];
+  /** organization_usage_limits.max_pages_per_site_run for the run (default 1). */
+  pageLimit?: number;
   crash?: 'after_429_recorded' | 'after_first_record';
   cancelWhileAwaiting?: boolean;
   expect: {
@@ -15,8 +27,14 @@ export type Scenario = {
     sends?: string[];
     viaRedirect?: string[];
     twoObservationsApart?: string[];
+    /** Site-rule findings: rule id → "count:affected pages" (affected pages over all findings of the rule). */
+    findings?: Record<string, string>;
   };
 };
+
+const words = (seed: string, count = 120) =>
+  Array.from({ length: count }, (_, i) => `${seed}${i % 17} word${(i * 7) % 23}`).join(' ');
+const ABOUT = `${words('studio')} we design and build websites and apps for small businesses`;
 
 export const SCENARIOS: Record<string, Scenario> = {
   'confirm-404': {
@@ -67,6 +85,54 @@ export const SCENARIOS: Record<string, Scenario> = {
       checks: {
         '/old': 'confirmed_broken:-', '/loop': 'inconclusive:REDIRECT_LOOP', '/out': 'out_of_scope:-',
         '/moved': 'inconclusive:DESTINATION_CHANGED', '/fallback': 'redirected:-',
+      },
+    },
+  },
+  // M4.5c: a complete crawl (every discovered page fetched) with site-wide issues on purpose.
+  'site-rules': {
+    links: [],
+    answers: {},
+    pageLimit: 10,
+    robots: 'User-agent: *\nDisallow: /private\nSitemap: https://mafazstudios.netlify.app/sitemap.xml',
+    sitemap: ['/', '/about', '/orphan'],
+    pages: {
+      '/': { title: 'Mafaz Studios', words: words('home'), links: ['/about', '/about-copy', '/about-near', '/services', '/de', '/private'],
+        hreflang: [{ lang: 'en', path: '/' }, { lang: 'de', path: '/de' }] },
+      '/about': { title: 'About us', words: ABOUT, links: ['/'] },
+      '/about-copy': { title: 'About us', words: ABOUT, links: ['/'] },
+      '/about-near': { title: 'About the studio', words: `${ABOUT} today`, links: ['/'] },
+      '/services': { title: 'Services', words: words('service'), links: ['/', '/retired'], canonical: '/retired' },
+      '/retired': { status: 404, title: 'Not found', words: 'This page no longer exists.' },
+      '/de': { title: 'Startseite', words: words('start'), links: ['/'] },
+      '/orphan': { title: 'Old campaign', words: words('campaign') },
+    },
+    expect: {
+      run: 'succeeded', checks: { '/private': 'robots_blocked:-' }, sends: [],
+      findings: {
+        'metadata.title.duplicate': '1:2', 'content.duplicate': '1:2', 'canonical.points_to_non_200': '1:1',
+        'international.hreflang_missing_return_link': '1:2', 'links.orphan_in_sitemap': '1:1',
+        'indexability.blocked_by_robots_but_linked': '1:1', 'links.internal.broken': '0:0',
+      },
+    },
+  },
+  // M4.5c: a crawl capped at two pages; the targets left out are link-checked and become link findings.
+  'site-links': {
+    links: [],
+    answers: {
+      '/gone': { status: 404 }, '/old': { status: 301, location: '/missing' }, '/missing': { status: 404 },
+      '/moved': { status: 301, location: '/new' }, '/new': { status: 200 },
+    },
+    pageLimit: 2,
+    pages: {
+      '/': { title: 'Home', words: words('home'), links: ['/a', '/gone', '/old', '/moved'] },
+      '/a': { title: 'Page A', words: words('alpha'), links: ['/gone', '/'] },
+    },
+    expect: {
+      run: 'succeeded', checks: { '/gone': 'confirmed_broken:-', '/old': 'confirmed_broken:-', '/moved': 'redirected:-' },
+      viaRedirect: ['/old'],
+      findings: {
+        'links.internal.broken': '1:2', 'links.internal.redirects_to_broken': '1:1', 'links.internal.redirected': '1:1',
+        'links.orphan_in_sitemap': '0:0',
       },
     },
   },

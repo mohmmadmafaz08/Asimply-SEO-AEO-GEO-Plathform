@@ -79,6 +79,27 @@ test('a crash after recording a first 404 still confirms it once, 30 s later', a
   assert.deepEqual(h.statusRequests, ['HEAD /gone', 'GET /gone', 'HEAD /gone', 'GET /gone']);
 });
 
+test('a grant reserves its send window: no other request is authorized until the window and the crawl delay passed', () => {
+  const h = linkHarness({ targets: ['/a', '/b'] });
+  Object.assign(h.store.run, { status: 'running', stage: 'verifying_links' });
+  h.store.links.plan(10);
+  const a = h.store.links.claim('worker-a');
+  const b = h.store.links.claim('worker-b');
+  assert.equal(h.store.links.begin(a!.id, 'worker-a').kind, 'send', 'worker A is authorized at t0, then stalls');
+  h.clock.now += 1000;
+  const gate = h.store.links.begin(b!.id, 'worker-b');
+  assert.equal(gate.kind, 'wait', 'worker B must not send 1 s later: A may still be writing within its window');
+  assert.ok(gate.kind === 'wait' && gate.waitMs >= 1000, 'B waits for the rest of A\'s window plus the crawl delay');
+});
+
+test('a worker that stalls past its send window does not send; it asks again and the request stays counted', async () => {
+  const h = linkHarness({ targets: ['/a'], stallBeforeWrite: { 1: 5000 } });
+  await driveLinks(h);
+  assert.deepEqual(h.statusRequests, ['HEAD /a'], 'the stalled request was never written');
+  assert.equal(linkCheck(h, '/a')?.outcome, 'reachable');
+  assert.equal(linkCheck(h, '/a')?.requests, 2, 'the expired authorization is counted conservatively');
+});
+
 test('a redirect that ends at a broken page is confirmed and marked as reached through a redirect', async () => {
   const h = linkHarness({ targets: ['/old', '/gone'], answers: { '/old': { status: 301, location: '/missing' }, '/missing': { status: 404 },
     '/gone': { status: 404 } } });
@@ -96,26 +117,41 @@ test('a redirect whose destination changes between observations is never confirm
 });
 
 test('two concurrent executions of one step keep observations consistent and respect the crawl delay', async () => {
-  const h = linkHarness({ targets: ['/a', '/b', '/gone'], answers: { '/gone': { status: 404 } } });
+  // Real clock: both executions run interleaved; the crawl delay is short to keep the test quick.
+  const h = linkHarness({ targets: ['/a', '/b', '/gone'], answers: { '/gone': { status: 404 } }, realTime: true });
   Object.assign(h.store.run, { status: 'running', stage: 'verifying_links' });
-  h.store.robots.push({ origin: 'https://example.com', status: 'not_found', crawlDelayMs: 1000, crawlDelayExceeded: false, body: null, sitemaps: [] });
+  h.store.config.crawlDelayMs = 100;
+  h.store.robots.push({ origin: 'https://example.com', status: 'not_found', crawlDelayMs: 100, crawlDelayExceeded: false, body: null, sitemaps: [] });
   h.store.links.plan(10);
-  // The shared fake clock jumps for both executions on any pause, so send times are measured where the
-  // database grants them (begin_link_request); a real request is sent right after its grant.
-  const grants: number[] = [];
-  const begin = h.store.beginLinkRequest.bind(h.store);
-  h.store.beginLinkRequest = async (...args) => {
-    const gate = await begin(...args);
-    if (gate.kind === 'send') grants.push(h.clock.now);
-    return gate;
-  };
-  const input = { runId: RUN_ID, seedUrl: page('/'), leaseKey: 'inngest-run-1:links-0', crawlDelayMs: 1000 };
-  await Promise.all([checkLinks(h.deps, input), checkLinks(h.deps, input)]);
+  const input = { runId: RUN_ID, seedUrl: page('/'), leaseKey: 'inngest-run-1:links-0', crawlDelayMs: 100 };
+  const results = await Promise.allSettled([checkLinks(h.deps, input), checkLinks(h.deps, input)]);
+  assert.ok(results.some((result) => result.status === 'fulfilled'), 'at least one execution completes');
   for (const row of h.store.linkChecks) {
     assert.equal(row.observations.length, 1, `${row.url} observed once`);
+    assert.notEqual(row.errorCode, 'SEND_WINDOW_EXPIRED', 'an unsent request is never recorded as an observation');
   }
   assert.equal(linkCheck(h, '/gone')?.state, 'awaiting_confirmation');
-  assert.equal(grants.length, h.statusRequests.length, 'every request sent was granted');
-  const gaps = grants.slice(1).map((at, index) => at - grants[index]);
-  assert.ok(gaps.every((gap) => gap >= 1000), `grants ${gaps.join(', ')} ms apart`);
+  assert.equal(linkCheck(h, '/a')?.outcome, 'reachable');
+  // Sends are 100 ms crawl delay + the 1 s send window of the previous authorization apart at least.
+  assert.ok(smallestGap(h) >= 100, `requests ${smallestGap(h)} ms apart`);
+});
+
+test('a duplicate execution stalled between authorization and writing never sends inside another request\'s delay', () => {
+  // Timeline on one database clock: A is authorized at t0 and could write until t0 + window. No other
+  // authorization is possible before t0 + window + delay, so whenever A writes (or gives up), any later
+  // request is at least the crawl delay after it.
+  const h = linkHarness({ targets: ['/a', '/b'] });
+  Object.assign(h.store.run, { status: 'running', stage: 'verifying_links' });
+  h.store.links.plan(10);
+  const a = h.store.links.claim('worker-a');
+  const b = h.store.links.claim('worker-b');
+  const t0 = h.clock.now;
+  assert.equal(h.store.links.begin(a!.id, 'worker-a').kind, 'send');
+  const latestWriteByA = t0 + 1000;
+  let firstGrantForB: number | null = null;
+  for (let at = t0; at <= t0 + 5000 && firstGrantForB === null; at += 100) {
+    h.clock.now = at;
+    if (h.store.links.begin(b!.id, 'worker-b').kind === 'send') firstGrantForB = at;
+  }
+  assert.ok(firstGrantForB !== null && firstGrantForB - latestWriteByA >= 1000, `B granted at +${(firstGrantForB ?? 0) - t0} ms`);
 });

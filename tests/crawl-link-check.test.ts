@@ -166,6 +166,14 @@ test('request evidence for loops and off-site redirects; foreign query strings a
   assert.deepEqual(observation.requests.map((r) => r.url), [page('/out')], 'the off-site hop is never requested');
 });
 
+test('sensitive query values are redacted in stored evidence; the rest of the URL identity is kept', async () => {
+  const h = harness({ '/a': { status: 302, location: '/b?page=2&token=abc123&Session_ID=s9&api_key=k&q=shoes' } });
+  const observation = await h.run('/a');
+  assert.equal(observation.final_url, page('/b?page=2&token=REDACTED&Session_ID=REDACTED&api_key=REDACTED&q=shoes'));
+  assert.equal(observation.requests[1].url, observation.final_url);
+  assert.ok(!JSON.stringify(observation).includes('abc123'), 'the secret never reaches the evidence');
+});
+
 test('stored observations are bounded', async () => {
   const h = harness({ '/a': { status: 301, location: `/${'x'.repeat(3000)}` } });
   const observation = await h.run('/a');

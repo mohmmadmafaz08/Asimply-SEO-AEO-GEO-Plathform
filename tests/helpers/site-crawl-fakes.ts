@@ -13,6 +13,7 @@ import type { VerifiedResponse } from '../../supabase/functions/_shared/outbound
 import type {
   ClaimedLinkCheck, LinkCheckRecord, LinkCheckStatus, LinkCloseReason, RequestGate,
 } from '../../supabase/functions/_shared/crawl/links/types.ts';
+import type { SiteFinding, SiteRuleInput, SiteRuleResult } from '../../supabase/functions/_shared/crawl/site-rules/types.ts';
 import { FakeLinkChecks, type FakeLinkRow } from './fake-link-checks.ts';
 
 type UrlRow = {
@@ -266,6 +267,33 @@ export class FakeSiteStore implements SiteCrawlStore {
   async linkCheckStatus(): Promise<LinkCheckStatus> {
     this.beforeOperation('linkCheckStatus');
     return this.links.status();
+  }
+
+  /** Snapshot site_rule_input returns (tests set it); defaults to the run with no pages. */
+  siteRuleInput: SiteRuleInput | null = null;
+  /** Stored site findings by fingerprint identity (rule, page, subject), with their affected pages. */
+  siteFindings = new Map<string, { finding: SiteFinding; pages: Set<string> }>();
+  siteCoverage: SiteRuleResult['coverage'] | null = null;
+  siteSaves = 0;
+
+  async loadSiteRuleInput(): Promise<SiteRuleInput> {
+    this.active('loadSiteRuleInput', ['aggregating']);
+    return this.siteRuleInput ?? { seed_url: seedUrl(this.projectUrl), pages: [], checks: [], link_targets: [],
+      coverage: { fetched: 0, failed: 0, pending: 0, leased: 0, skipped: {}, partial: false } };
+  }
+
+  async saveSiteFindings(_runId: string, result: SiteRuleResult): Promise<number> {
+    this.active('saveSiteFindings', ['aggregating']);
+    this.siteSaves += 1;
+    let inserted = 0;
+    for (const finding of result.findings) {
+      const key = `${finding.rule_id}|${finding.page_id ?? ''}|${finding.subject}`;
+      const stored = this.siteFindings.get(key) ?? (inserted += 1, { finding, pages: new Set<string>() });
+      for (const page of finding.page_ids) stored.pages.add(page);
+      this.siteFindings.set(key, stored);
+    }
+    this.siteCoverage = result.coverage;
+    return inserted;
   }
 
   async closeLinkChecks(_runId: string, reason: LinkCloseReason): Promise<number> {

@@ -13,6 +13,7 @@ export type FakeLinkRow = {
 };
 
 const CONFIRM_AFTER_MS = 30_000;
+const SEND_WINDOW_MS = 1_000;
 const BUDGET_REASONS = new Set<string>(['TIME_LIMIT', 'STEP_LIMIT', 'REQUEST_LIMIT']);
 
 export class FakeLinkChecks {
@@ -47,13 +48,14 @@ export class FakeLinkChecks {
 
   begin(checkId: string, leaseKey: string): RequestGate {
     const row = this.held(checkId, leaseKey);
-    if (!row) throw new Error('The link check is not held under this key');
+    if (!row) return { kind: 'lost' };
     if (this.stopped()) return { kind: 'stopped' };
     const due = this.lastRequestAt === null ? 0 : this.lastRequestAt + this.crawlDelayMs() - this.now();
     if (due > 0) return { kind: 'wait', waitMs: due };
     if (this.used() >= this.requestLimit) return { kind: 'budget' };
     row.requests += 1;
-    this.lastRequestAt = this.now();
+    // The authorized request may still be written until the end of its send window.
+    this.lastRequestAt = this.now() + SEND_WINDOW_MS;
     return { kind: 'send' };
   }
 
@@ -64,7 +66,7 @@ export class FakeLinkChecks {
     Object.assign(row, { state: record.state, outcome: record.outcome, errorCode: record.errorCode, leaseKey: undefined,
       brokenViaRedirect: record.outcome === 'confirmed_broken' ? record.observation.hops > 0 : null });
     if (record.state === 'awaiting_confirmation') row.confirmAt = this.now() + CONFIRM_AFTER_MS;
-    if (row.requests > 0) this.lastRequestAt = this.now();
+    if (row.requests > 0) this.lastRequestAt = Math.max(this.lastRequestAt ?? 0, this.now());
   }
 
   status(): LinkCheckStatus {

@@ -69,6 +69,8 @@ const OUTBOUND_TO_VERIFICATION: Record<OutboundErrorCode, VerificationErrorCode>
   RESPONSE_READ_FAILED: 'INVALID_WEBSITE_RESPONSE',
   INVALID_HTTP_RESPONSE: 'INVALID_WEBSITE_RESPONSE',
   HTTP_ERROR_STATUS: 'INVALID_WEBSITE_RESPONSE',
+  // Only link checks set a send window; verification requests never raise this.
+  SEND_WINDOW_EXPIRED: 'WEBSITE_UNREACHABLE',
 };
 
 export function ownershipFailureFromOutbound(error: OutboundError): OwnershipFailure {

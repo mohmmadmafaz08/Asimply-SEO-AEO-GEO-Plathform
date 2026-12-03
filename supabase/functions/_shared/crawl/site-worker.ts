@@ -1,6 +1,7 @@
 import { discover, type DiscoverResult } from './discover-step.ts';
 import { verifyLinks } from './links/phase.ts';
 import { attemptBlocker, RUN_LIMITS } from './limits.ts';
+import { evaluateSiteRules } from './site-rules/engine.ts';
 import { processNextUrl } from './page-step.ts';
 import type { StopReason } from './site-store.ts';
 import { type Ended, type GuardedRun, guarded, isEnded } from './step-guard.ts';
@@ -124,11 +125,14 @@ async function finalize(
   const verified = await verifyLinks(deps, { ...linkInput, at: state.at }, control);
   if (verified === 'ended') return { outcome: 'ended', pages: 0, stop: state.stop, stepsUsed: stepsUsed() };
 
-  // Site rules arrive in M4.5c.
+  // Site rules (M4.5c) read one snapshot and save findings, affected pages and coverage in one
+  // transaction, so a retried step stores nothing twice; the summary is written after them.
   const summarized = await run('summarize', async () => {
     await deps.store.transition(runId, 'running', 'aggregating');
+    const result = await evaluateSiteRules(await deps.store.loadSiteRuleInput(runId));
+    const inserted = await deps.store.saveSiteFindings(runId, result);
     await deps.store.writeSummary(runId);
-    return { done: true };
+    return { done: true, siteFindings: result.findings.length, inserted };
   });
   if (isEnded(summarized)) return { outcome: 'ended', pages: 0, stop: state.stop, stepsUsed: stepsUsed() };
 

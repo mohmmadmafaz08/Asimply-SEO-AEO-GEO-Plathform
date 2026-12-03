@@ -1,5 +1,6 @@
 import { OutboundError } from '../../outbound.ts';
 import type { CrawlScope } from '../scope.ts';
+import { redactQuery } from '../url-redact.ts';
 import { type HttpMethod, LINK_CHECK_LIMITS, type LinkObservation, type StatusFetch } from './types.ts';
 
 // One observation of a link target: HEAD first, a GET to the same URL when HEAD may be
@@ -23,8 +24,8 @@ const GET_FALLBACK = new Set([400, 401, 403, 404, 405, 410, 501]);
 const withoutFragment = (url: string): string => url.replace(/#.*$/, '');
 
 /**
- * URL as stored evidence: http(s) only, no credentials or fragment, at most 2,048 characters. A
- * destination outside the site keeps only origin and path, so third-party tokens are never stored.
+ * URL as stored evidence: http(s) only, no credentials or fragment, sensitive query values redacted,
+ * at most 2,048 characters. A destination outside the site keeps only origin and path.
  */
 export function evidenceUrl(raw: string, scope: CrawlScope): string | null {
   let url: URL;
@@ -36,6 +37,7 @@ export function evidenceUrl(raw: string, scope: CrawlScope): string | null {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
   Object.assign(url, { hash: '', username: '', password: '' });
   if (!scope.hosts.has(url.hostname.toLowerCase().replace(/\.$/, ''))) url.search = '';
+  redactQuery(url);
   return url.href.length <= 2048 ? url.href : null;
 }
 

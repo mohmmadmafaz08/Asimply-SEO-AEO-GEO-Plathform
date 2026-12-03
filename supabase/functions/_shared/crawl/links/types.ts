@@ -14,12 +14,23 @@ export const LINK_CHECK_LIMITS = {
   targetsPerStep: 10,
   /** A step starts another target only if its worst case still ends within this time. */
   stepMaxMs: 100_000,
+  /**
+   * An authorized request must be written within this time of asking for authorization; the database
+   * authorizes no other request until this window and the crawl delay have passed (begin_link_request).
+   */
+  sendWindowMs: 1_000,
+  /** Fresh authorizations a request may ask for when its window closed before it was written. */
+  sendWindowRetries: 2,
 } as const;
 
 export type HttpMethod = 'HEAD' | 'GET';
 
-/** Status and Location of one response; redirects are never followed by the fetcher. */
-export type StatusFetch = (url: string, method: HttpMethod) => Promise<{ status: number; location: string | null }>;
+/**
+ * Status and Location of one response; redirects are never followed by the fetcher. With writeBy
+ * (epoch ms), a request that cannot be written by then is not sent (OutboundError SEND_WINDOW_EXPIRED).
+ */
+export type StatusFetch = (url: string, method: HttpMethod, options?: { writeBy?: number }) =>
+  Promise<{ status: number; location: string | null }>;
 
 /** One request as evidence: the URL requested (sanitized, no fragment), method, and status or error. */
 export type LinkRequest = { method: 'head' | 'get'; url: string | null; status: number | null; error: string | null };
@@ -74,9 +85,11 @@ export type LinkCheckStatus = { pending: number; awaiting: number; confirmInMs: 
 /**
  * Whether a request may be sent now. send: counted, and the run's last-request time set. wait: the
  * crawl delay since the run's last request has not passed (nothing counted). budget: the request
- * budget is spent. stopped: link verification was stopped (a 429 is recorded).
+ * budget is spent. stopped: link verification was stopped (a 429 is recorded). lost: the check is no
+ * longer held under this key (a duplicate execution finished it); the caller drops it unrecorded.
  */
-export type RequestGate = { kind: 'send' } | { kind: 'wait'; waitMs: number } | { kind: 'budget' } | { kind: 'stopped' };
+export type RequestGate =
+  | { kind: 'send' } | { kind: 'wait'; waitMs: number } | { kind: 'budget' } | { kind: 'stopped' } | { kind: 'lost' };
 
 export interface LinkCheckStore {
   /** Inserts the run's eligible internal link targets (at most `limit`) once; returns the planned count. */

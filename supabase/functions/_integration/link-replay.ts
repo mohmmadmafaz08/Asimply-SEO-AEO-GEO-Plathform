@@ -19,7 +19,7 @@ import { runSiteCrawl, type SiteStepRunner, type SiteWorkerDeps } from '../_shar
 import type { CrawlFetcher } from '../_shared/crawl/config.ts';
 import { getServiceSupabase } from '../_shared/supabase.ts';
 import { runScenarios } from './link-driver.ts';
-import { type Answer, type Scenario, SCENARIOS } from './link-scenarios.ts';
+import { type Answer, type FixturePage, type Scenario, SCENARIOS } from './link-scenarios.ts';
 
 const PORT = 8945;
 const PROJECT = Deno.env.get('LINK_HARNESS_PROJECT') ?? 'e31d67be-7c89-468f-a97c-7eeefba15a3b';
@@ -37,16 +37,32 @@ const stateFor = (runId: string): RunState => {
   return states.get(runId)!;
 };
 
-const homeHtml = (scenario: Scenario) =>
-  `<html lang="en"><head><title>Link harness</title></head><body><main><h1>Links</h1>${
-    scenario.links.map((path) => `<p><a href="${path}">${path}</a></p>`).join('')}</main></body></html>`;
+const SITE = 'https://mafazstudios.netlify.app';
+
+function pageHtml(page: FixturePage): string {
+  const head = [`<title>${page.title ?? 'Link harness'}</title>`,
+    page.canonical ? `<link rel="canonical" href="${SITE}${page.canonical}">` : '',
+    ...(page.hreflang ?? []).map((alt) => `<link rel="alternate" hreflang="${alt.lang}" href="${SITE}${alt.path}">`)].join('');
+  const links = (page.links ?? []).map((path) => `<li><a href="${path}">${path}</a></li>`).join('');
+  return `<html lang="en"><head>${head}</head><body><main><h1>${page.title ?? 'Links'}</h1><p>${page.words ?? ''}</p><ul>${links}</ul></main></body></html>`;
+}
+
+/** The fixture page at a path: the scenario's pages, or (link-only scenarios) a home page listing the links. */
+function fixturePage(scenario: Scenario, path: string): FixturePage | null {
+  if (scenario.pages) return scenario.pages[path] ?? null;
+  return path === '/' ? { links: scenario.links } : null;
+}
 
 function fixtureFetcher(scenario: Scenario): CrawlFetcher {
   return async (url) => {
     const path = new URL(url).pathname;
-    const body = path === '/robots.txt' ? 'User-agent: *\nAllow: /' : path === '/' ? homeHtml(scenario) : '';
-    const status = body ? 200 : 404;
-    const type = path === '/robots.txt' ? 'text/plain' : 'text/html; charset=utf-8';
+    const sitemap = scenario.sitemap
+      ? `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${scenario.sitemap.map((p) => `<url><loc>${SITE}${p}</loc></url>`).join('')}</urlset>`
+      : null;
+    const page = fixturePage(scenario, path);
+    const [status, type, body]: [number, string, string] = path === '/robots.txt' ? [200, 'text/plain', scenario.robots ?? 'User-agent: *\nAllow: /']
+      : path === '/sitemap.xml' && sitemap ? [200, 'application/xml', sitemap]
+      : page ? [page.status ?? 200, 'text/html; charset=utf-8', pageHtml(page)] : [404, 'text/html', ''];
     return { status, finalUrl: url, headers: new Headers({ 'content-type': type }), body: new TextEncoder().encode(body), redirectChain: [] };
   };
 }
@@ -83,10 +99,11 @@ function deps(runId: string, scenario: Scenario): SiteWorkerDeps {
       const answer = answerFor(scenario, state, method, path);
       return { status: answer.status, location: answer.location ?? null };
     },
-    scrape: async (url) => ({
-      httpStatus: 200, finalUrl: url, contentType: 'text/html; charset=utf-8', creditsUsed: null,
-      markdown: 'Links', rawHtml: homeHtml(scenario),
-    }),
+    scrape: async (url) => {
+      const page = fixturePage(scenario, new URL(url).pathname) ?? { status: 404, title: 'Not found' };
+      return { httpStatus: page.status ?? 200, finalUrl: url, contentType: 'text/html; charset=utf-8', creditsUsed: null,
+        markdown: page.words ?? 'Links', rawHtml: pageHtml(page) };
+    },
     assertPublicDestination: async () => undefined,
     extract: buildPageRecord,
     now: () => Date.now(),
