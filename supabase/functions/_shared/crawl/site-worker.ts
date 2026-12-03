@@ -1,14 +1,16 @@
-import { RunFinishedError } from '../analysis/store.ts';
 import { discover, type DiscoverResult } from './discover-step.ts';
+import { verifyLinks } from './links/phase.ts';
 import { attemptBlocker, RUN_LIMITS } from './limits.ts';
 import { processNextUrl } from './page-step.ts';
 import type { StopReason } from './site-store.ts';
+import { type Ended, type GuardedRun, guarded, isEnded } from './step-guard.ts';
 import type { SiteWorkerDeps } from './worker-deps.ts';
 
 export type { SiteWorkerDeps } from './worker-deps.ts';
 
 // Site crawl coordinator: one Inngest function run per crawl.
-//   start -> discover -> (durable crawl-delay sleep, page step)* -> close -> summarize -> finish
+//   start -> discover -> (durable crawl-delay sleep, page step)* -> close
+//   -> link verification (links/phase.ts) -> summarize -> finish
 // Every step is idempotent and returns a few fields; the database holds all state. Step ids are
 // deterministic (decisions use only memoized step results), so a replay takes the same path.
 
@@ -27,23 +29,6 @@ export type SiteCrawlResult = {
   stepsUsed: number;
 };
 
-type Ended = { ended: true };
-
-/** A finished run (cancelled, reaped, ended elsewhere) turns any step into a clean stop. */
-function guarded<T>(fn: () => Promise<T>): () => Promise<T | Ended> {
-  return async () => {
-    try {
-      return await fn();
-    } catch (error) {
-      if (error instanceof RunFinishedError) return { ended: true };
-      throw error;
-    }
-  };
-}
-
-const isEnded = (value: unknown): value is Ended =>
-  typeof value === 'object' && value !== null && (value as Ended).ended === true;
-
 type LoopState = {
   fetched: number; completed: number; pageFailures: number; consecutiveProviderErrors: number;
   stop: CrawlStop | null; providerCode?: string; at: number; ended: boolean;
@@ -56,9 +41,13 @@ export async function runSiteCrawl(
 ): Promise<SiteCrawlResult> {
   const { runId } = input;
   let stepsUsed = 0;
-  const run = <T>(id: string, fn: () => Promise<T>) => {
+  const run: GuardedRun = <T>(id: string, fn: () => Promise<T>) => {
     stepsUsed += 1;
     return step.run(id, guarded(fn));
+  };
+  const sleep = (id: string, ms: number) => {
+    stepsUsed += 1;
+    return step.sleep(id, ms);
   };
   const ended = (): SiteCrawlResult => ({ outcome: 'ended', pages: 0, stop: null, stepsUsed });
 
@@ -82,8 +71,7 @@ export async function runSiteCrawl(
       state.stop = blocker;
       break;
     }
-    stepsUsed += 1;
-    await step.sleep(`delay-${index}`, waitMs);
+    await sleep(`delay-${index}`, waitMs);
     const result = await run(`page-${index}`, () =>
       processNextUrl(deps, { runId, seedUrl: plan.seedUrl, leaseKey: `${input.instanceId}:page-${index}`, attempt: input.attempt, crawlDelayMs: plan.crawlDelayMs }));
     if (isEnded(result) || result.kind === 'ended') return ended();
@@ -104,16 +92,18 @@ export async function runSiteCrawl(
     }
     if (state.stop) break;
   }
-  return finalize(runId, state, run, deps, () => stepsUsed);
+  const linkInput = { runId, seedUrl: plan.seedUrl, instanceId: input.instanceId, crawlDelayMs: plan.crawlDelayMs, startAt: start.at };
+  return finalize(state, { run, sleep, stepsUsed: () => stepsUsed }, deps, linkInput);
 }
 
 async function finalize(
-  runId: string,
   state: LoopState,
-  run: <T>(id: string, fn: () => Promise<T>) => Promise<T | Ended>,
+  control: { run: GuardedRun; sleep: (id: string, ms: number) => Promise<void>; stepsUsed: () => number },
   deps: SiteWorkerDeps,
-  stepsUsed: () => number,
+  linkInput: { runId: string; seedUrl: string; instanceId: string; crawlDelayMs: number; startAt: number },
 ): Promise<SiteCrawlResult> {
+  const { runId } = linkInput;
+  const { run, stepsUsed } = control;
   // Failing runs end straight from fetching: unattempted URLs stay pending (honest), leases close.
   const closed = await run('close', async () => {
     const counts = await deps.store.counts(runId);
@@ -131,7 +121,10 @@ async function finalize(
   if (isEnded(closed)) return { outcome: 'ended', pages: 0, stop: state.stop, stepsUsed: stepsUsed() };
   if (closed.failed) return { outcome: 'failed', code: closed.code, pages: closed.pages, stop: state.stop, stepsUsed: stepsUsed() };
 
-  // Link verification and site rules arrive in M4.5; the stage records that none were run.
+  const verified = await verifyLinks(deps, { ...linkInput, at: state.at }, control);
+  if (verified === 'ended') return { outcome: 'ended', pages: 0, stop: state.stop, stepsUsed: stepsUsed() };
+
+  // Site rules arrive in M4.5c.
   const summarized = await run('summarize', async () => {
     await deps.store.transition(runId, 'running', 'aggregating');
     await deps.store.writeSummary(runId);

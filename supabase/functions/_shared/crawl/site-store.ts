@@ -1,5 +1,6 @@
 import type { RunStage, RunStatus } from '../analysis/store.ts';
 import type { FrontierEntry } from './discovery.ts';
+import type { LinkCheckStore } from './links/types.ts';
 import { failedPolicy, parseRobotsPolicy, type RobotsPolicy, unrestrictedPolicy } from './robots.ts';
 
 // Data access for site crawls. Implemented with the service-role client (site-supabase-store.ts)
@@ -53,7 +54,7 @@ export type UsageSettlement = {
 
 export type StopReason = 'provider_unavailable' | 'time_limit' | 'step_limit';
 
-export interface SiteCrawlStore {
+export interface SiteCrawlStore extends LinkCheckStore {
   loadSiteRun(runId: string): Promise<SiteRunSnapshot>;
   transition(runId: string, status: RunStatus, stage: RunStage | SiteStage, errorCode?: string, errorMessage?: string): Promise<void>;
   saveRobots(runId: string, policy: StoredRobots): Promise<void>;

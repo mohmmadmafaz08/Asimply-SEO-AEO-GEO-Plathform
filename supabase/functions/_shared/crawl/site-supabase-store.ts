@@ -1,6 +1,7 @@
 import { z } from 'npm:zod@4.6.7';
 import { RunFinishedError } from '../analysis/store.ts';
 import { getServiceSupabase } from '../supabase.ts';
+import { supabaseLinkCheckStore } from './links/supabase-link-store.ts';
 import type { CrawlCounts, SiteCrawlStore, StoredRobots } from './site-store.ts';
 
 // Service-role adapter for site crawls. Every response is validated; AT002 (run finished or not
@@ -60,6 +61,7 @@ export function createSupabaseSiteCrawlStore(): SiteCrawlStore {
   };
 
   return {
+    ...supabaseLinkCheckStore(rpc),
     async loadSiteRun(runId) {
       const runQuery = await db().from('analysis_runs')
         .select('id,scope,status,stage,page_limit,projects!inner(normalized_url,verification_status,verified_at,archived)')

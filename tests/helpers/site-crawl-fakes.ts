@@ -10,6 +10,10 @@ import type { ProviderPage } from '../../supabase/functions/_shared/crawl/provid
 import { seedUrl } from '../../supabase/functions/_shared/crawl/url-normalize.ts';
 import { RunFinishedError } from '../../supabase/functions/_shared/analysis/store.ts';
 import type { VerifiedResponse } from '../../supabase/functions/_shared/outbound.ts';
+import type {
+  ClaimedLinkCheck, LinkCheckRecord, LinkCheckStatus, LinkCloseReason,
+} from '../../supabase/functions/_shared/crawl/links/types.ts';
+import { FakeLinkChecks, type FakeLinkRow } from './fake-link-checks.ts';
 
 type UrlRow = {
   id: string; seq: number; url: string; normalizedUrl: string; hash: string; depth: number; source: string;
@@ -35,7 +39,16 @@ export class FakeSiteStore implements SiteCrawlStore {
   transitions: string[] = [];
   /** Called before each store operation; tests use it to cancel or crash at a chosen point. */
   beforeOperation: (name: string) => void = () => undefined;
+  /** Database clock (now()) for link-check confirmation times. */
+  now: () => number = () => Date.now();
+  readonly links = new FakeLinkChecks(() => this.now());
+  summaryLinkChecks: Record<string, number> | null = null;
   private seq = 0;
+
+  /** Eligible internal link targets the run's link graph would yield (plan_link_checks input). */
+  set linkTargets(urls: string[]) { this.links.targets = urls; }
+  get linkChecks(): FakeLinkRow[] { return this.links.rows; }
+  set linkRequestLimit(limit: number) { this.links.requestLimit = limit; }
 
   constructor(readonly projectUrl = 'https://example.com', readonly pageLimit = 10, reserved = pageLimit) {
     this.reservation.reserved = reserved;
@@ -91,6 +104,7 @@ export class FakeSiteStore implements SiteCrawlStore {
       this.reservation.status = 'released';
       for (const row of this.urls) if (row.status === 'leased') Object.assign(row, { status: 'failed', lastError: 'RUN_ENDED' });
       for (const usage of this.usage.values()) if (usage.outcome === 'pending') usage.outcome = 'unknown';
+      this.links.close('RUN_ENDED');
     }
   }
 
@@ -226,6 +240,37 @@ export class FakeSiteStore implements SiteCrawlStore {
   async writeSummary(): Promise<void> {
     this.active('writeSummary', ['aggregating']);
     this.summaries += 1;
+    this.summaryLinkChecks = this.links.summary();
+  }
+
+  async planLinkChecks(_runId: string, limit: number): Promise<number> {
+    this.active('planLinkChecks', ['verifying_links']);
+    return this.links.plan(limit);
+  }
+
+  async claimLinkCheck(_runId: string, leaseKey: string, allowNew: boolean): Promise<ClaimedLinkCheck | null> {
+    this.active('claimLinkCheck', ['verifying_links']);
+    return this.links.claim(leaseKey, allowNew);
+  }
+
+  async beginLinkRequest(_runId: string, checkId: string, leaseKey: string): Promise<boolean> {
+    this.active('beginLinkRequest', ['verifying_links']);
+    return this.links.begin(checkId, leaseKey);
+  }
+
+  async recordLinkCheck(_runId: string, checkId: string, leaseKey: string, record: LinkCheckRecord): Promise<void> {
+    this.active('recordLinkCheck', ['verifying_links']);
+    this.links.record(checkId, leaseKey, record);
+  }
+
+  async linkCheckStatus(): Promise<LinkCheckStatus> {
+    this.beforeOperation('linkCheckStatus');
+    return this.links.status();
+  }
+
+  async closeLinkChecks(_runId: string, reason: LinkCloseReason): Promise<number> {
+    this.active('closeLinkChecks', ['verifying_links', 'aggregating']);
+    return this.links.close(reason);
   }
 
   status(normalizedUrl: string): string {
@@ -250,10 +295,14 @@ export class FakeSteps {
     return JSON.parse(json) as T;
   }
 
+  /** Called when a sleep first happens (tests advance their clock by it). */
+  onSleep: (ms: number) => void = () => undefined;
+
   async sleep(id: string, ms: number): Promise<void> {
     if (this.memo.has(id)) return;
     this.memo.set(id, 'null');
     this.sleeps.push([id, ms]);
+    this.onSleep(ms);
   }
 }
 

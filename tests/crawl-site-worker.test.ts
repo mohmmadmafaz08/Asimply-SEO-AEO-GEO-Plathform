@@ -38,6 +38,9 @@ function harness(setup: Setup) {
   const deps: SiteWorkerDeps = {
     store,
     createFetcher: () => site.fetcher,
+    createStatusFetcher: () => async () => {
+      throw new Error('no link targets in these tests');
+    },
     scrape: async (url) => {
       scraped.push(url);
       events.push(`provider:${new URL(url).pathname}`);

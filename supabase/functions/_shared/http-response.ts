@@ -23,6 +23,27 @@ function findHeaderEnd(bytes: Uint8Array): number {
   return -1;
 }
 
+/** Length of the status line and header block including the blank line, or -1 while incomplete. */
+export function headBlockLength(bytes: Uint8Array): number {
+  const separator = findHeaderEnd(bytes);
+  return separator < 0 ? -1 : separator + 4;
+}
+
+/** Status and headers only (link checks never need the body). */
+export function parseHttpHead(bytes: Uint8Array): { status: number; headers: Map<string, string> } {
+  const separator = findHeaderEnd(bytes);
+  if (separator < 0) throw new InvalidHttpResponseError('Invalid HTTP response');
+  const lines = new TextDecoder('ascii').decode(bytes.slice(0, separator)).split('\r\n');
+  const statusMatch = /^HTTP\/1\.[01]\s+(\d{3})/.exec(lines[0] ?? '');
+  if (!statusMatch) throw new InvalidHttpResponseError('Invalid HTTP status line');
+  const headers = new Map<string, string>();
+  for (const line of lines.slice(1)) {
+    const colon = line.indexOf(':');
+    if (colon > 0) headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+  }
+  return { status: Number(statusMatch[1]), headers };
+}
+
 export function concatChunks(chunks: Uint8Array[]): Uint8Array {
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
   const output = new Uint8Array(total);

@@ -59,7 +59,7 @@ the same model as M2.
 |---|---|---|
 | `analysis_crawl_urls` | Persistent frontier and per-URL decision log | `url`, `normalized_url`, `url_hash`, `source`, `depth`, `status` (`pending`,`leased`,`fetched`,`failed`,`skipped`), `skip_reason` (`robots`,`out_of_scope`,`limit`,`non_html`,`duplicate_redirect`), `attempts`, `lease_until`, `discovered_from_page_id`, `page_id`; unique `(run_id, url_hash)` |
 | `analysis_page_links` | Link graph | `from_page_id`, `to_url`, `to_url_hash`, `is_internal`, `rel` (`nofollow`,`sponsored`,`ugc` flags), `anchor_text` (≤200 chars), `occurrences`; unique `(from_page_id, to_url_hash)`; ≤500 rows per page |
-| `analysis_url_checks` | Status of link targets that were not crawled | `url_hash`, `url`, `http_status`, `final_url`, `method` (`crawl`,`head`,`get`), `attempts`, `error_code`, `checked_at`; unique `(run_id, url_hash)` |
+| `analysis_url_checks` | Status of link targets that were not crawled (written since 4.5b, §15.6) | `url_hash`, `url`, `http_status`, `final_url`, `method` (`head`,`get`), `attempts`, `error_code`, `checked_at`, `state`, `outcome`, `observations` (≤ 2), `requests`, `confirm_after`, `linking_pages`; unique `(run_id, url_hash)` |
 | `analysis_structured_data` | What structured data a page declares | `page_id`, `format` (`json-ld`,`microdata`,`rdfa`), `types text[]`, `parse_ok boolean`, `error text`, `item_count`, `property_keys text[]` (no full payload) |
 | `analysis_finding_pages` | Pages affected by a site-level finding | `finding_id`, `page_id`; primary key on both |
 | `analysis_run_summaries` | Aggregates written once at completion | `run_id` PK, counts by severity, by category, pages by HTTP class, by indexability, pages with findings, broken links, duplicate groups |
@@ -299,8 +299,9 @@ only when the evidence was actually collected; "not collected" is never reported
 | `structured_data.parse_error` | page | medium | format, error |
 | `international.hreflang_invalid` / `.missing_return_link` | site | low | pairs |
 
-**Confirmed broken** means two attempts at least 30 s apart both returned 404/410, or a DNS failure on the verified
-host. A 5xx response or a timeout is reported as "unreachable during this crawl", not "broken".
+**Confirmed broken** means two observations at least 30 s apart both returned 404/410 (decision of the M4.5b review:
+a DNS failure is no longer enough, it is `temporarily_unreachable`). 401/403, 429, a 5xx response or a timeout is
+never "broken"; 5xx and timeouts are reported as "unreachable during this crawl" (§15.6).
 
 Wording rules: indexability rules say "technical signals indicate…" and never "Google has (not) indexed". No rule
 claims structured data earns rich results or AI citations, and there is no overall "SEO score".
@@ -403,7 +404,7 @@ pre-approved credit budget, happens in 4.9.
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
-| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5) |
+| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5); **4.5b built 2026-12-03, awaiting review** (see §15.6) |
 | 4.9 gate | Parser CPU and memory in the Deno Edge runtime with rendered and source HTML processed together | Mandatory before release |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
@@ -707,6 +708,52 @@ migration `20261204090000_failure_attribution_sitemap_membership.sql`; `rules/ht
   provenance. `claim_crawl_urls` returns `in_sitemap`; `indexability.noindex_in_sitemap` uses it.
 - **FAQ answer truncation** was inspected and is persisted: `content_stats.answer_words_capped` lists capped
   positions, and `analysis_page_questions.position` uses the same order (database round-trip test).
+
+### 15.6 Phase 4.5b as built (secure internal link verification)
+
+Migration `20261205090000_internal_link_verification.sql`; modules in `supabase/functions/_shared/crawl/links/`
+(`types.ts`, `observe.ts`, `classify.ts`, `step.ts`, `phase.ts`, `supabase-link-store.ts`), `step-guard.ts`,
+`fetchResponseHead` in `outbound.ts`, link limits in `limits.ts`. No site findings are created (M4.5c).
+
+- **Flow** (stage `verifying_links`, after `close`): `links-plan` → (`link-delay-n` durable sleep, `links-n`)* →
+  `links-close` → `summarize`. Durable sleeps carry both the crawl delay between steps and the 30 s confirmation
+  wait, so no function blocks for 30 s. Step outputs are counts only (tested ≤ 1 KB).
+- **Targets** (`app_private.link_check_targets`): distinct internal, non-fragment link targets on fetched pages of the
+  run, minus URLs already assessed (a fetched page, or a failed page attributed to the website). Most-linked first,
+  at most `min(200, analysis_crawl_configs.link_check_limit, planned capacity)`. The summary keeps the eligible count.
+- **Requests** (`fetchResponseHead`): one HEAD or GET over the same pinned, DNS-validated connection as
+  `fetchVerified`, reading only the status line and headers (≤ 32 KiB, 8 s); the reader is cancelled, so a GET never
+  downloads the body. Redirects are never followed by the fetcher: `observeLink` follows at most 3 hops itself and
+  re-checks scope, robots (stored policies only; an origin without one is `unchecked`, `ROBOTS_NOT_LOADED`) and DNS
+  before every hop. A GET to the same URL follows a HEAD answering 400, 401, 403, 404, 405, 410 or 501 (5xx and 429
+  are not retried). At most 5 requests per observation. The crawl delay separates every request, inside a step and
+  across steps; a delay above 15 s plans no checks (`unchecked`, `CRAWL_DELAY_TOO_LONG`).
+- **Accounting**: `begin_link_request` counts each request (HEAD, GET fallback, redirect hop) on its check before
+  it is sent and refuses beyond `analysis_crawl_configs.link_request_limit` (default 600 per run). These are our own
+  HTTP requests, summarized as `link_check_requests`; Firecrawl usage stays in `provider_usage` only.
+- **Outcomes**: `reachable`, `redirected` (2xx after ≥ 1 hop), `confirmed_broken`, `access_restricted` (401/403),
+  `rate_limited` (429; stops link verification, the rest `unchecked: RATE_LIMITED`), `temporarily_unreachable` (5xx,
+  timeouts, connection and DNS errors), `robots_blocked`, `out_of_scope` (off-site hop, unsafe address),
+  `budget_skipped` (request, time or step budget), `unchecked`, and `inconclusive` (redirect loops, more than 3
+  hops, invalid responses, other statuses such as 418). `inconclusive` was added to the requested list: those
+  targets were checked, so `unchecked` would misstate them.
+- **Confirmation**: a first 404/410 (after the GET fallback) sets `awaiting_confirmation` and `confirm_after = now() +
+  30 s`. A later step claims it only when due and observes again: 404/410 → `confirmed_broken`; anything else
+  decides the outcome (for example 404 then 200 → `reachable`). Both observations are stored. `record_link_check`
+  enforces the rule itself: `confirmed_broken` needs a first and a second 404/410 observation and `now() ≥
+  confirm_after`; 403, 429, 5xx and timeouts can never be confirmed. HEAD/GET disagreement keeps `head_status`.
+- **Idempotency**: checks are leased under the step's key (`<inngest run id>:links-<n>`); a retried step resumes the
+  held check, and `record_link_check` ignores a check no longer held under that key, so an observation is stored
+  once. Requests sent before a crash stay counted.
+- **Limits**: planning reserves 4 steps per target (two observations, worst case one target per step) and 2 ×
+  (delay + 2 s) per target in time; before each round `linkCheckBlocker` checks steps (2 + 4 finalize) and worst-case
+  time (130 s step + 10 min reserve) and closes the rest as `budget_skipped` (`STEP_LIMIT`, `TIME_LIMIT`). A step
+  checks up to 10 targets and starts another only if its worst case still ends within 100 s.
+- **Run end**: any finish (cancel, failure, reconciler) closes open checks as `unchecked` (`RUN_ENDED`); an awaiting
+  404 is never reported as broken. All link functions require `verifying_links` (close also `aggregating`) and are
+  service-role only; members read checks of their organization through the existing RLS policy.
+- **Summary**: `broken_links` (confirmed only), `link_targets_eligible`, `link_targets_planned`,
+  `link_check_requests`, `link_checks_by_outcome`.
 
 ## 16. Acceptance criteria
 

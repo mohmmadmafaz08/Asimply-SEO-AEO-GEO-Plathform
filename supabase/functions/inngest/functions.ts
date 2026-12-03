@@ -3,7 +3,7 @@ import { z } from 'npm:zod@4.6.7';
 import { FirecrawlClient } from '../_shared/firecrawl.ts';
 import { firecrawlBaseUrl } from '../_shared/firecrawl-endpoint.ts';
 import { inngest } from '../_shared/inngest.ts';
-import { fetchVerified } from '../_shared/outbound.ts';
+import { fetchResponseHead, fetchVerified } from '../_shared/outbound.ts';
 import { validatePublicWebsiteUrl } from '../_shared/public-website-url.ts';
 import { getServiceSupabase } from '../_shared/supabase.ts';
 import { AnalysisError, failureReason } from '../_shared/analysis/errors.ts';
@@ -12,6 +12,7 @@ import { createSupabaseAnalysisStore } from '../_shared/analysis/supabase-store.
 import { markRunFailed, runAnalysis, type StepRunner } from '../_shared/analysis/worker.ts';
 import { CRAWLER_USER_AGENT } from '../_shared/crawl/config.ts';
 import { assertPublicDestination } from '../_shared/crawl/destination.ts';
+import { LINK_CHECK_LIMITS } from '../_shared/crawl/links/types.ts';
 import { buildPageRecord } from '../_shared/crawl/page-builder.ts';
 import { createSupabaseSiteCrawlStore } from '../_shared/crawl/site-supabase-store.ts';
 import { runSiteCrawl, type SiteStepRunner, type SiteWorkerDeps } from '../_shared/crawl/site-worker.ts';
@@ -34,6 +35,12 @@ function siteDeps(): SiteWorkerDeps {
     store: createSupabaseSiteCrawlStore(),
     createFetcher: (scope) => (url, request) =>
       fetchVerified(url, { ...request, userAgent: CRAWLER_USER_AGENT, validateUrl: scope.assertFetchable }),
+    createStatusFetcher: (scope) => async (url, method) => {
+      const head = await fetchResponseHead(url, {
+        method, userAgent: CRAWLER_USER_AGENT, validateUrl: scope.assertFetchable, timeoutMs: LINK_CHECK_LIMITS.requestTimeoutMs,
+      });
+      return { status: head.status, location: head.headers.get('location') ?? null };
+    },
     scrape: (url) => firecrawl().scrapePage(url),
     assertPublicDestination: (url) => assertPublicDestination(url),
     extract: buildPageRecord,

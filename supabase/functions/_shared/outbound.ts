@@ -1,8 +1,10 @@
 import { lookup } from 'node:dns/promises';
 import {
   concatChunks,
+  headBlockLength,
   InvalidHttpResponseError,
   messageFraming,
+  parseHttpHead,
   parseHttpResponse,
 } from './http-response.ts';
 import { isUnsafeAddress } from './public-website-url.ts';
@@ -340,6 +342,37 @@ function getSocketRuntime(): OutboundSocketRuntime {
   return runtime.Deno;
 }
 
+async function sendRequest(
+  socket: OutboundSocket,
+  url: URL,
+  method: 'GET' | 'HEAD',
+  options: FetchVerifiedTextOptions,
+  deadline: Deadline,
+): Promise<void> {
+  // URL.host omits the scheme's default port, as the Host header requires.
+  const request = [
+    `${method} ${url.pathname || '/'}${url.search} HTTP/1.1`,
+    `Host: ${url.host}`,
+    `User-Agent: ${options.userAgent ?? DEFAULT_USER_AGENT}`,
+    `Accept: ${options.accept ?? DEFAULT_ACCEPT}`,
+    'Accept-Encoding: identity',
+    'Connection: close',
+    '',
+    '',
+  ].join('\r\n');
+  const writer = socket.writable.getWriter();
+  try {
+    await deadline.race(writer.write(new TextEncoder().encode(request)));
+  } catch (error) {
+    if (error instanceof OutboundError) throw error;
+    options.onDiagnostic?.('request_write_failed', errorDetails(error));
+    throw new OutboundError('WEBSITE_UNREACHABLE', 'Could not send the request to the website');
+  } finally {
+    writer.releaseLock();
+  }
+  options.onDiagnostic?.('request_sent', { protocol: url.protocol });
+}
+
 async function fetchOnce(
   url: URL,
   options: FetchVerifiedTextOptions,
@@ -348,28 +381,7 @@ async function fetchOnce(
   const addresses = await resolveSafeAddresses(bareHostname(url), options, deadline);
   const socket = await connectPinned(url, addresses, options, deadline);
   try {
-    // URL.host omits the scheme's default port, as the Host header requires.
-    const request = [
-      `GET ${url.pathname || '/'}${url.search} HTTP/1.1`,
-      `Host: ${url.host}`,
-      `User-Agent: ${options.userAgent ?? DEFAULT_USER_AGENT}`,
-      `Accept: ${options.accept ?? DEFAULT_ACCEPT}`,
-      'Accept-Encoding: identity',
-      'Connection: close',
-      '',
-      '',
-    ].join('\r\n');
-    const writer = socket.writable.getWriter();
-    try {
-      await deadline.race(writer.write(new TextEncoder().encode(request)));
-    } catch (error) {
-      if (error instanceof OutboundError) throw error;
-      options.onDiagnostic?.('request_write_failed', errorDetails(error));
-      throw new OutboundError('WEBSITE_UNREACHABLE', 'Could not send the request to the website');
-    } finally {
-      writer.releaseLock();
-    }
-    options.onDiagnostic?.('request_sent', { protocol: url.protocol });
+    await sendRequest(socket, url, 'GET', options, deadline);
     const bytes = await readAll(socket, options, deadline);
     try {
       return parseHttpResponse(bytes);
@@ -439,6 +451,68 @@ export async function fetchVerified(
         body: response.body,
         redirectChain,
       };
+    }
+  } finally {
+    deadline.clear();
+  }
+}
+
+const MAX_HEAD_BYTES = 32 * 1024;
+
+/** Reads until the status line and headers are complete; the body is never downloaded. */
+async function readHead(socket: OutboundSocket, deadline: Deadline): Promise<Uint8Array> {
+  const reader = socket.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  try {
+    while (true) {
+      const { done, value } = await deadline.race(reader.read());
+      if (done) throw new OutboundError('INVALID_HTTP_RESPONSE', 'The website closed the connection before the headers');
+      chunks.push(value);
+      const bytes = concatChunks(chunks);
+      const length = headBlockLength(bytes);
+      if (length >= 0 && length <= MAX_HEAD_BYTES) return bytes;
+      if (length >= 0 || bytes.length > MAX_HEAD_BYTES) {
+        throw new OutboundError('RESPONSE_TOO_LARGE', 'The website response headers exceeded the size limit');
+      }
+    }
+  } catch (error) {
+    if (error instanceof OutboundError) throw error;
+    throw new OutboundError('RESPONSE_READ_FAILED', 'The website response could not be read');
+  } finally {
+    // Cancelling the reader abandons the rest of the body (a GET may announce megabytes).
+    void reader.cancel().catch(() => undefined);
+  }
+}
+
+export type ResponseHead = { status: number; headers: Map<string, string> };
+
+/**
+ * One HEAD or GET over a pinned, validated connection, reading only the status line and headers
+ * (at most 32 KiB). Redirects are not followed: the caller re-validates every hop itself.
+ */
+export async function fetchResponseHead(
+  rawUrl: string,
+  options: FetchVerifiedTextOptions & { method: 'GET' | 'HEAD' },
+): Promise<ResponseHead> {
+  const url = parseTargetUrl(rawUrl);
+  options.validateUrl?.(url);
+  const deadline = createDeadline(options.timeoutMs ?? TOTAL_TIMEOUT_MS);
+  try {
+    const addresses = await resolveSafeAddresses(bareHostname(url), options, deadline);
+    const socket = await connectPinned(url, addresses, options, deadline);
+    try {
+      await sendRequest(socket, url, options.method, options, deadline);
+      const bytes = await readHead(socket, deadline);
+      try {
+        return parseHttpHead(bytes);
+      } catch (error) {
+        if (error instanceof InvalidHttpResponseError) {
+          throw new OutboundError('INVALID_HTTP_RESPONSE', 'The website returned an invalid HTTP response');
+        }
+        throw error;
+      }
+    } finally {
+      closeQuietly(socket, options);
     }
   } finally {
     deadline.clear();

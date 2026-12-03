@@ -55,6 +55,34 @@ export function plannedPageLimit(input: { pageLimit: number; crawlDelayMs: numbe
   return candidates.reduce((smallest, candidate) => (candidate.limit < smallest.limit ? candidate : smallest));
 }
 
+// Link verification (M4.5b) runs after fetching: a durable delay and a link step per round.
+const LINK_STEPS_PER_ROUND = 2;
+/** Worst case for one target: two observations, each a durable delay plus a step. */
+const LINK_STEPS_PER_TARGET_WORST = 4;
+/** Worst case for one link step: its in-step budget plus the in-flight observation and database calls. */
+const LINK_STEP_WORST_MS = 130_000;
+/** Typical observation (one or two status requests), used only for planning. */
+const LINK_OBSERVATION_TYPICAL_MS = 2_000;
+
+/** Targets the remaining steps and time can verify, keeping room for every confirmation. */
+export function linkCheckPlanLimit(input: { stepsUsed: number; elapsedMs: number; crawlDelayMs: number; configured: number }): number {
+  // Redirect hops and GET fallbacks are spaced inside the step, so the delay must fit in one.
+  if (input.crawlDelayMs > RUN_LIMITS.inlineDelayMaxMs) return 0;
+  const stepCapacity = Math.floor(
+    (RUN_LIMITS.maxSteps - input.stepsUsed - RUN_LIMITS.finalizeSteps - 1) / LINK_STEPS_PER_TARGET_WORST,
+  );
+  const remainingMs = RUN_LIMITS.finishTimeoutMs - RUN_LIMITS.finalizeReserveMs - input.elapsedMs;
+  const timeCapacity = Math.floor(remainingMs / (2 * (input.crawlDelayMs + LINK_OBSERVATION_TYPICAL_MS)));
+  return Math.max(0, Math.min(input.configured, stepCapacity, timeCapacity));
+}
+
+/** Whether another link round (delay and step) still fits, with worst-case costs. */
+export function linkCheckBlocker(input: { stepsUsed: number; elapsedMs: number; waitMs: number }): 'step_limit' | 'time_limit' | null {
+  if (input.stepsUsed + LINK_STEPS_PER_ROUND + RUN_LIMITS.finalizeSteps > RUN_LIMITS.maxSteps) return 'step_limit';
+  const needed = input.elapsedMs + input.waitMs + LINK_STEP_WORST_MS + RUN_LIMITS.finalizeReserveMs;
+  return needed > RUN_LIMITS.finishTimeoutMs ? 'time_limit' : null;
+}
+
 /** Whether another fetch attempt still fits; checked before every attempt with worst-case costs. */
 export function attemptBlocker(input: { stepsUsed: number; elapsedMs: number; crawlDelayMs: number }): 'step_limit' | 'time_limit' | null {
   if (input.stepsUsed + RUN_LIMITS.stepsPerAttempt + RUN_LIMITS.finalizeSteps > RUN_LIMITS.maxSteps) return 'step_limit';

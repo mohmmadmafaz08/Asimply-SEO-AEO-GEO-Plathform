@@ -1,13 +1,37 @@
 # Development status
 
-Last updated: 2026-12-02. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-03. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
 ## Current milestone
 
-**M4.5a follow-up committed ("M4.5a: Refine failure attribution and evidence persistence"); M4.5b in progress.**
-M4.5a (`6af11bb`) was accepted after a targeted AI-assisted review, subject to the corrections below. M4.4
-(`0e887f0`, `e712dbe`, `b09d0c0`) is accepted for continued local development, not production release.
+**M4.5b committed ("M4.5b: Secure internal link verification"); awaiting review.** M4.5c (site rules) is not
+started. The M4.5a follow-up (`caaa7f6`, "M4.5a: Refine failure attribution and evidence persistence") is committed
+and was re-verified in this session (its pgTAP and unit tests pass in the runs below). M4.5a (`6af11bb`) was
+accepted after a targeted AI-assisted review, subject to those corrections. M4.4 (`0e887f0`, `e712dbe`, `b09d0c0`)
+is accepted for continued local development, not production release.
+
+## M4.5b as built (details: architecture §15.6)
+
+- **What it does**: after fetching, the internal link targets the crawl did not assess (at most 200, most-linked
+  first, fewer when steps or time are short) are checked with our own pinned fetcher, status line and headers only.
+  HEAD first; GET to the same URL when HEAD answers 400/401/403/404/405/410/501; redirects followed by us, at most
+  3 hops, each re-checked for scope, robots and DNS; the crawl delay between every request. Every request is
+  counted before it is sent (`begin_link_request`, run budget 600).
+- **Confirmation**: a 404/410 waits (durable sleep, not a blocked function) and is observed again at least 30 s
+  later; only a second 404/410 makes `confirmed_broken`. The database refuses any other path to that outcome.
+  401/403, 429, 5xx and timeouts are never broken. A 429 stops link verification (rest `unchecked`).
+- **Outcomes**: reachable, redirected, confirmed_broken, access_restricted, rate_limited, temporarily_unreachable,
+  robots_blocked, out_of_scope, budget_skipped, unchecked, plus **inconclusive** (redirect loops, too many hops,
+  invalid responses, unexpected statuses) — added because those targets were checked and `unchecked` would misstate
+  them.
+- **Not included** (M4.5c): site-wide broken-link findings. The summary carries counts only (`broken_links`,
+  `link_targets_eligible`, `link_targets_planned`, `link_check_requests`, `link_checks_by_outcome`).
+- **Changes to the drafted tests** (written in the previous session, never run before this one): the "404 then
+  200" case configured answers that repeat 404 for the second HEAD and GET (the fake counts per method), so it could
+  not express the scenario; the answers were corrected. The cancellation case expected an awaiting check to keep a
+  null outcome; run end now closes open checks as `unchecked` (`RUN_ENDED`) so nothing stays open, and the test
+  asserts that.
 
 Review history: `e712dbe`, `b09d0c0` and `6af11bb` were reviewed by an AI assistant (ChatGPT) at the owner's
 request. That is AI-assisted review, not independent human sign-off; no human sign-off is recorded yet.
@@ -60,13 +84,14 @@ request. That is AI-assisted review, not independent human sign-off; no human si
 | M4.2 | URL normalization, scope, robots.txt, sitemaps, SSRF | `101e693` |
 | M4.3 | Site crawl coordinator (leases, retries, delays, cancellation, usage, finalization) | `51c4920`, `38c8783` |
 | M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, `b09d0c0` |
-| M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | `6af11bb`, "M4.5a: Refine failure attribution and evidence persistence" |
+| M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | `6af11bb`, `caaa7f6` |
+| M4.5b | Secure internal link verification (awaiting review) | "M4.5b: Secure internal link verification" |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the follow-up commit (verify with `git status`).
+None after the M4.5b commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -131,6 +156,18 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-03, M4.5b)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 433 / 433 pass (407 + 26: `outbound-head` 4, `crawl-link-check` 11, `crawl-link-worker` 11; all failed before the implementation, modules missing) |
+| Typecheck, build | pass |
+| Database: reset (19 migrations from empty), `supabase test db` | 389 / 389 pass (331 + 58 in `link_checks_test.sql`, incl. the M4.5a follow-up tests) |
+| Deno check, five Edge Functions | pass (exit 0 each) |
+| Secret scan, tracked files | pass (re-run after staging the new files) |
+| E2E (local stack, 3 workers) | 92 / 92 pass |
+| Local integration, 3 pages, fake Firecrawl | pass: run succeeded (partial, `/contact` skipped for budget); `pages_done` = `pages_total` = page rows = 3; same 5 findings as before; `/contact` became the one eligible link target and was checked with **one real HEAD to the validation site** → `reachable` (200); summary `link_check_requests` 1, `broken_links` 0; 3 Firecrawl usage rows (fake), reservation released; **0 Firecrawl credits**. A confirmed-broken path was not exercised against a live site (the validation site has no broken internal link); it is covered by unit and pgTAP tests |
 
 ## Test results (2026-12-02, M4.5a follow-up)
 
@@ -203,7 +240,12 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   every HTTP error is reported as `unknown` (low) for such sites.
 - `analysis_runs.findings_count` (set at success, used by the M3 homepage view) still counts all findings; the
   site-run summary separates website findings from limitations.
-- Rules not in M4.5a: site rules (duplicates, orphans), link verification, `canonical.points_to_non_200`, hreflang.
+- Rules not yet built: site rules (duplicates, orphans, broken-link findings from M4.5b checks), `canonical.points_to_non_200`, hreflang.
+- Link verification (M4.5b): only targets on the verified host and its `www.` twin; external links are not checked
+  (§17). Robots rules come from policies stored during the run; a target on an origin without one is `unchecked`
+  (`ROBOTS_NOT_LOADED`). A crawl delay above 15 s checks no links. One 429 ends link verification for the run.
+  Targets beyond the plan (200, or fewer by remaining steps/time) are counted as eligible but not checked. Status
+  is our own request's view; it can differ from what a browser or search engine sees (geo, bot handling).
 - Links are followed from the first 500 distinct targets per page.
 - The timing-ratio complexity tests compare two sizes on one machine; heavy background load could disturb them.
 
@@ -220,17 +262,19 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## API credit consumption
 
-- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a: zero). Integration runs use a local fake
+- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a and M4.5b: zero). Integration runs use a local fake
   provider replaying the recorded responses, kept outside the repository in the local agent scratchpad of session
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.
 
 ## Pending approvals
 
-1. Review of the M4.5a follow-up commit and migration `20261204090000_failure_attribution_sitemap_membership.sql`.
-2. M4.5b (secure internal link verification) is approved and in progress.
+1. Review of the M4.5a follow-up (`caaa7f6`, migration `20261204090000_failure_attribution_sitemap_membership.sql`).
+2. Review of M4.5b ("M4.5b: Secure internal link verification", migration
+   `20261205090000_internal_link_verification.sql`), including the added `inconclusive` outcome.
+3. M4.5c (site rules and summary) is not started and needs approval.
 
 ## Exact next actionable step
 
-Implement M4.5b with failing tests first: confirmed-broken (two 404/410 at least 30 s apart, durable wait) versus
-restricted, rate-limited, unreachable and policy outcomes, writing `analysis_url_checks`.
+Wait for the M4.5b review. After approval: M4.5c site rules (broken-link findings from `confirmed_broken` checks
+with linking pages, duplicates, orphans), failing tests first.

@@ -1,4 +1,5 @@
 import type { CrawlFetcher } from './config.ts';
+import type { StatusFetch } from './links/types.ts';
 import type { ExtractPage } from './page-builder.ts';
 import type { ScrapePage } from './provider.ts';
 import type { CrawlScope } from './scope.ts';
@@ -8,6 +9,8 @@ export type SiteWorkerDeps = {
   store: SiteCrawlStore;
   /** Own pinned fetcher (robots.txt, sitemaps, server source), validating every destination against the scope. */
   createFetcher: (scope: CrawlScope) => CrawlFetcher;
+  /** Own pinned status requests for link checks (one request, headers only, no redirects followed). */
+  createStatusFetcher: (scope: CrawlScope) => StatusFetch;
   scrape: ScrapePage;
   /** Resolves the host and throws OutboundError unless every address is public. */
   assertPublicDestination: (url: string) => Promise<void>;
