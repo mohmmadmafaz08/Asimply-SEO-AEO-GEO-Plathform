@@ -1,0 +1,107 @@
+// Test double of the audit RPCs over the synthetic fixtures (tests only, never app code). It answers in
+// the server's response format so UI and E2E tests exercise the real API client, schemas and components.
+// It is not a second implementation of the contract: the server behaviour (filters, cursors, counts,
+// redaction, isolation) is tested against the database by supabase/tests/audit_*_test.sql.
+import type { AuditFindingDetail, AuditPageDetail } from '../../src/lib/api/auditSchemas.ts';
+import { historyRuns, PROJECT_ID, RUN_DATA } from './audit-fixtures.ts';
+
+type Args = Record<string, unknown>;
+type Filters = Record<string, unknown>;
+const RANK = { critical: 1, high: 2, medium: 3, low: 4 } as const;
+const NOT_FOUND = { status: 'not_found' };
+
+const list = (value: unknown): string[] | null => (Array.isArray(value) ? value.map(String) : null);
+const text = (value: string | null | undefined) => (value ?? '').toLowerCase();
+
+function page<T>(rows: T[], args: Args) {
+  const limit = Number(args.p_limit ?? 25);
+  const offset = typeof args.p_cursor === 'string' ? Number(args.p_cursor.slice(1)) : 0;
+  const items = rows.slice(offset, offset + limit);
+  const more = offset + limit < rows.length;
+  return { status: 'ok', snapshot: 'final', items, total: rows.length, returned: items.length, has_more: more, next_cursor: more ? `o${offset + limit}` : null, limit };
+}
+
+function listItem({ evidence: _evidence, ...item }: AuditFindingDetail) {
+  return item;
+}
+
+function matchingFindings(findings: AuditFindingDetail[], filters: Filters): AuditFindingDetail[] {
+  const q = text(filters.q as string | undefined).trim();
+  return findings.filter((finding) =>
+    (!list(filters.severity) || list(filters.severity)?.includes(finding.severity))
+    && (!list(filters.category) || list(filters.category)?.includes(finding.category))
+    && (!list(filters.attribution) || list(filters.attribution)?.includes(finding.attribution))
+    && (!list(filters.rule) || list(filters.rule)?.includes(finding.rule_id))
+    && (!filters.page_id || finding.page?.id === filters.page_id)
+    && (!filters.affects_page_id || false)
+    && (!q || text(finding.title).includes(q) || text(finding.rule_id).includes(q) || text(finding.page?.url).includes(q)));
+}
+
+function sortFindings(findings: AuditFindingDetail[], sort: unknown): AuditFindingDetail[] {
+  return [...findings].sort((a, b) => {
+    const rank = RANK[a.severity] - RANK[b.severity];
+    const title = a.title.localeCompare(b.title, 'en');
+    return (sort === 'title' ? title || rank : rank || title) || a.id.localeCompare(b.id);
+  });
+}
+
+function pageItem(detail: AuditPageDetail, findings: AuditFindingDetail[]) {
+  return {
+    id: detail.id, url: detail.url, final_url: detail.final_url, http_status: detail.http_status, fetch_status: detail.fetch_status,
+    title: detail.title, indexability: detail.indexability ?? 'not_collected', word_count: detail.word_count, depth: detail.depth,
+    in_sitemap: detail.in_sitemap, internal_link_count: detail.internal_link_count, external_link_count: detail.external_link_count,
+    fetched_at: detail.fetched_at, findings: findings.filter((f) => f.page?.id === detail.id && f.attribution === 'website').length,
+    site_findings: detail.site_findings,
+  };
+}
+
+function overview(runId: string, findings: AuditFindingDetail[], pages: AuditPageDetail[]) {
+  const website = findings.filter((finding) => finding.attribution === 'website');
+  const tally = (values: string[]) => values.reduce<Record<string, number>>((acc, key) => ({ ...acc, [key]: (acc[key] ?? 0) + 1 }), {});
+  return {
+    status: 'ok', snapshot: 'final',
+    run: { id: runId, scope: 'homepage', status: 'succeeded', partial: false, pages_total: pages.length, rule_manifest_source: 'homepage_v1', sitemap_truncated: false },
+    counts: {
+      findings_total: findings.length, website_findings: website.length, limitations: findings.length - website.length,
+      page_findings: findings.filter((f) => f.origin === 'page_rule').length, site_findings: findings.filter((f) => f.origin === 'site_rule').length,
+      by_severity: tally(website.map((f) => f.severity)), by_category: tally(website.map((f) => f.category)),
+      by_attribution: tally(findings.map((f) => f.attribution)),
+    },
+    pages: { total: pages.length, fetched: pages.filter((p) => p.fetch_status === 'fetched').length, failed: 0, by_status_class: {} },
+    link_targets: { total: 0, checked: 0, unchecked: 0, by_outcome: {} },
+    summary: null,
+  };
+}
+
+/** The response body the database would return for this RPC, or not_found for other projects and runs. */
+export function fixtureRpc(fn: string, args: Args, projectId: string = PROJECT_ID): unknown {
+  if (args.p_project_id !== projectId) return NOT_FOUND;
+  if (fn === 'audit_history') return page(historyRuns, args);
+  const data = RUN_DATA[String(args.p_run_id)];
+  if (!data) return NOT_FOUND;
+  const filters = (args.p_filters ?? {}) as Filters;
+  switch (fn) {
+    case 'audit_run_overview':
+      return overview(String(args.p_run_id), data.findings, data.pages);
+    case 'audit_findings':
+      return page(sortFindings(matchingFindings(data.findings, filters), args.p_sort).map(listItem), args);
+    case 'audit_finding': {
+      const found = data.findings.find((item) => item.id === args.p_finding_id);
+      return found ? { status: 'ok', snapshot: 'final', finding: found } : NOT_FOUND;
+    }
+    case 'audit_finding_pages':
+      return page([], args);
+    case 'audit_pages': {
+      const q = text(filters.q as string | undefined).trim();
+      const rows = data.pages.map((detail) => pageItem(detail, data.findings))
+        .filter((row) => (!q || text(row.url).includes(q) || text(row.title).includes(q)) && (!filters.has_findings || row.findings + row.site_findings > 0));
+      return page(rows, args);
+    }
+    case 'audit_page': {
+      const found = data.pages.find((item) => item.id === args.p_page_id);
+      return found ? { status: 'ok', snapshot: 'final', page: found } : NOT_FOUND;
+    }
+    default:
+      return NOT_FOUND;
+  }
+}

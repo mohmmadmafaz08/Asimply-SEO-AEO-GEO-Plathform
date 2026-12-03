@@ -41,7 +41,7 @@ export function AuditHeader(props: Props) {
           </p>
           <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
             <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Domain</dt><dd className="font-mono text-[var(--text-primary)]">{props.domain}</dd></div>
-            <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[viewedRun?.scope ?? 'homepage']} (other pages are not crawled yet)</dd></div>
+            <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[viewedRun?.scope ?? 'homepage']}{(viewedRun?.scope ?? 'homepage') === 'homepage' && ' (other pages are not crawled yet)'}</dd></div>
             <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Latest successful analysis</dt><dd className="text-[var(--text-primary)]">{latest ? formatDateTime(latest.finishedAt) : 'None'}</dd></div>
             <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Status</dt><dd className="text-[var(--text-primary)]" role="status">{statusText(summary)}</dd></div>
           </dl>

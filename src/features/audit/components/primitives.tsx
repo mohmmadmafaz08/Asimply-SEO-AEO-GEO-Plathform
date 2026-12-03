@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
-import type { FindingCategory, FindingSeverity } from '@/src/lib/api/auditApi';
+import { Button } from '@/src/components/ui/button';
+import type { FindingAttribution, FindingCategory, FindingSeverity, Snapshot } from '@/src/lib/api/auditSchemas';
 import { cn } from '@/src/lib/utils';
-import { CATEGORY_LABELS, SEVERITY_LABELS } from '../model';
+import { ATTRIBUTION_LABELS, CATEGORY_LABELS, pageCount, SEVERITY_LABELS } from '../model';
 
 const SEVERITY_SWATCH: Record<FindingSeverity, string> = {
   critical: 'bg-[var(--critical)]',
@@ -58,6 +59,39 @@ export function DetailSection({ title, children }: { title: string; children: Re
       <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}</h3>
       {children}
     </section>
+  );
+}
+
+/** Marks a finding that is not about the website (rendering service, crawler policy, unknown cause). */
+export function AttributionNote({ attribution }: { attribution: FindingAttribution }) {
+  if (attribution === 'website') return null;
+  return <span className="text-[11px] text-[var(--text-muted)]">{ATTRIBUTION_LABELS[attribution]}</span>;
+}
+
+type PagerProps = {
+  label: string;
+  pageNumber: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+  snapshot: Snapshot;
+  onPrevious: () => void;
+  onNext: () => void;
+};
+
+/**
+ * Previous / Next over server pages. "Page n of m" only for a final snapshot: while a run is active the
+ * total can change between requests, so only the current page number is shown.
+ */
+export function Pager({ label, pageNumber, pageSize, total, hasMore, snapshot, onPrevious, onNext }: PagerProps) {
+  const pages = pageCount(total, pageSize, snapshot);
+  if (pageNumber === 1 && !hasMore) return null;
+  return (
+    <nav className="flex items-center justify-between text-[12px]" aria-label={label}>
+      <Button size="sm" variant="outline" disabled={pageNumber <= 1} onClick={onPrevious}>Previous</Button>
+      <span className="text-[var(--text-muted)]">{pages === null ? `Page ${pageNumber}` : `Page ${pageNumber} of ${pages}`}</span>
+      <Button size="sm" variant="outline" disabled={!hasMore} onClick={onNext}>Next</Button>
+    </nav>
   );
 }
 

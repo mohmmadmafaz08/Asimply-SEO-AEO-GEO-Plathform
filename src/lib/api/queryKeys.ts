@@ -2,9 +2,17 @@ export const queryKeys = {
   businessContext: (projectId: string) => ['business-context', projectId] as const,
   verificationAuditLog: (projectId: string) => ['verification-audit-log', projectId] as const,
   analysisRuns: (projectId: string) => ['analysis-runs', projectId] as const,
-  // Audit keys always include the project so cached data never crosses projects.
+  // Audit keys start with 'audit' (cleared together when the signed-in user or organization changes)
+  // and always include the project and every input of the query, so cached data never crosses
+  // projects, runs, filters, sorts or pages.
+  audit: () => ['audit'] as const,
   auditRun: (projectId: string, runId: string) => ['audit', projectId, 'run', runId] as const,
-  runFindings: (projectId: string, runId: string) => ['audit', projectId, 'findings', runId] as const,
-  runPages: (projectId: string, runId: string) => ['audit', projectId, 'pages', runId] as const,
+  auditOverview: (projectId: string, runId: string) => ['audit', projectId, 'overview', runId] as const,
+  auditFindings: (projectId: string, runId: string, input: object) => ['audit', projectId, 'findings', runId, input] as const,
+  auditFinding: (projectId: string, runId: string, findingId: string) => ['audit', projectId, 'finding', runId, findingId] as const,
+  auditFindingPages: (projectId: string, runId: string, findingId: string, cursor: string | null) =>
+    ['audit', projectId, 'finding-pages', runId, findingId, cursor] as const,
+  auditPages: (projectId: string, runId: string, input: object) => ['audit', projectId, 'pages', runId, input] as const,
+  auditPage: (projectId: string, runId: string, pageId: string) => ['audit', projectId, 'page', runId, pageId] as const,
   runHistory: (projectId: string) => ['audit', projectId, 'history'] as const,
 };

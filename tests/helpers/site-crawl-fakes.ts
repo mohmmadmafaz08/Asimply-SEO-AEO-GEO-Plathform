@@ -14,6 +14,7 @@ import type {
   ClaimedLinkCheck, LinkCheckRecord, LinkCheckStatus, LinkCloseReason, RequestGate,
 } from '../../supabase/functions/_shared/crawl/links/types.ts';
 import type { SiteFinding, SiteRuleInput, SiteRuleResult } from '../../supabase/functions/_shared/crawl/site-rules/types.ts';
+import type { RuleManifest } from '../../supabase/functions/_shared/crawl/rule-manifest.ts';
 import { FakeLinkChecks, type FakeLinkRow } from './fake-link-checks.ts';
 
 type UrlRow = {
@@ -112,6 +113,16 @@ export class FakeSiteStore implements SiteCrawlStore {
 
   async cancel(): Promise<void> {
     await this.transition(RUN_ID, 'failed', 'failed', 'RUN_CANCELLED');
+  }
+
+  /** record_rule_manifest: written once (a retried start step sends the same manifest). */
+  ruleManifest: RuleManifest | null = null;
+  ruleManifestWrites = 0;
+
+  async recordRuleManifest(_runId: string, manifest: RuleManifest): Promise<void> {
+    this.active('recordRuleManifest', ['discovering']);
+    this.ruleManifestWrites += 1;
+    this.ruleManifest ??= manifest;
   }
 
   async saveRobots(_runId: string, policy: StoredRobots): Promise<void> {

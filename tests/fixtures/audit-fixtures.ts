@@ -1,7 +1,7 @@
 // Controlled synthetic fixtures for automated tests only. They are never written to the
 // database and are never imported by application code.
 import type { AnalysisRun, AnalysisRunsSummary } from '../../src/lib/api/analysisApi.ts';
-import type { AuditFinding, AuditPage, BoundedList } from '../../src/lib/api/auditApi.ts';
+import type { AuditFindingDetail, AuditHistoryItem, AuditPageDetail } from '../../src/lib/api/auditSchemas.ts';
 import type { WorkspaceContextValue } from '../../src/features/workspace/ProjectWorkspace.tsx';
 
 export const PROJECT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -49,55 +49,76 @@ export const summaries: Record<'settled' | 'active' | 'failed' | 'empty', Analys
   empty: { active: null, latestSucceeded: null, latestFailed: null },
 };
 
-function finding(id: string, overrides: Partial<AuditFinding>): AuditFinding {
+function finding(id: string, overrides: Partial<AuditFindingDetail>): AuditFindingDetail {
   return {
-    id, runId: LATEST_RUN, pageId: HOME_PAGE, pageUrl: 'https://fixture.example/', ruleId: 'content.thin', ruleVersion: 1,
-    category: 'content', severity: 'low', title: 'Little text content', description: 'The main content has about 90 words.',
+    id, rule_id: 'content.thin', rule_version: 1, category: 'content', severity: 'low', title: 'Little text content',
+    description: 'The main content has about 90 words.',
     recommendation: 'Explain what you offer, who it is for and how to get started in plain text on the page.',
-    evidence: { word_count: 90 }, detectedAt: '2026-11-28T09:00:07Z', ...overrides,
+    attribution: 'website', origin: 'page_rule', scope: 'page',
+    page: { id: HOME_PAGE, url: 'https://fixture.example/', http_status: 503, fetch_status: 'fetched' },
+    affected_pages: 0, detected_at: '2026-11-28T09:00:07Z', evidence: { word_count: 90 }, ...overrides,
   };
 }
 
-export const latestFindings: AuditFinding[] = [
+export const latestFindings: AuditFindingDetail[] = [
   finding('f0000001-0000-4000-8000-000000000001', {
-    ruleId: 'availability.http_error', category: 'availability', severity: 'critical', title: 'Page returned HTTP 503',
+    rule_id: 'availability.http_error', category: 'availability', severity: 'critical', title: 'Page returned HTTP 503',
     description: 'The page responded with an error status, so visitors and crawlers may not see its content.',
     recommendation: 'Make the page return HTTP 200, or redirect it to a working page.', evidence: { http_status: 503 },
   }),
   finding('f0000002-0000-4000-8000-000000000002', {
-    ruleId: 'metadata.title.missing', category: 'metadata', severity: 'high', title: 'Page title is missing',
+    rule_id: 'metadata.title.missing', category: 'metadata', severity: 'high', title: 'Page title is missing',
     description: 'No <title> was found.', recommendation: 'Add a unique, descriptive title for this page.', evidence: {},
   }),
   finding('f0000003-0000-4000-8000-000000000003', {
-    ruleId: 'metadata.description.missing', category: 'metadata', severity: 'medium', title: 'Meta description is missing',
+    rule_id: 'metadata.description.missing', category: 'metadata', severity: 'medium', title: 'Meta description is missing',
     description: 'No meta description was found.', recommendation: 'Add a meta description.', evidence: {},
   }),
   finding('f0000004-0000-4000-8000-000000000004', {
-    ruleId: 'links.internal.none', category: 'links', severity: 'medium', title: 'No internal links found',
+    rule_id: 'links.internal.none', category: 'links', severity: 'medium', title: 'No internal links found',
     description: 'The main content does not link to other pages on this website.', recommendation: 'Link to your key pages.', evidence: {},
   }),
   finding('f0000005-0000-4000-8000-000000000005', {
-    ruleId: 'headings.level_skipped', category: 'headings', severity: 'low', title: 'Heading levels are skipped',
+    rule_id: 'headings.level_skipped', category: 'headings', severity: 'low', title: 'Heading levels are skipped',
     description: 'An H1 is followed by an H3.', recommendation: 'Use heading levels in order.',
     evidence: { from_level: 1, to_level: 3, heading: 'Our services' },
   }),
   finding('f0000006-0000-4000-8000-000000000006', {}),
 ];
 
-export const latestPages: AuditPage[] = [{
-  id: HOME_PAGE, runId: LATEST_RUN, url: 'https://fixture.example/', finalUrl: 'https://fixture.example/', httpStatus: 503,
-  title: null, metaDescription: null,
+function page(overrides: Partial<AuditPageDetail> & Pick<AuditPageDetail, 'id'>): AuditPageDetail {
+  return {
+    url: 'https://fixture.example/', final_url: 'https://fixture.example/', http_status: 200, fetch_status: 'fetched',
+    fetch_error_code: null, failure_attribution: null, title: null, meta_description: null, headings: [], internal_link_count: 0,
+    external_link_count: 0, word_count: 0, word_count_source: null, canonical_url: null, canonical_kind: null, indexability: null,
+    depth: null, inlinks_internal: null, signal_status: null, in_sitemap: false, fetched_at: '2026-11-28T09:00:05Z', findings: 0,
+    site_findings: 0, ...overrides,
+  };
+}
+
+export const latestPages: AuditPageDetail[] = [page({
+  id: HOME_PAGE, http_status: 503, internal_link_count: 0, external_link_count: 3, word_count: 90, findings: 6,
   headings: [{ level: 1, text: 'Fixture website' }, { level: 3, text: 'Our services' }, { level: 2, text: 'Contact' }],
-  internalLinkCount: 0, externalLinkCount: 3, wordCount: 90, fetchedAt: '2026-11-28T09:00:05Z',
-}];
+})];
 
-export const olderPages: AuditPage[] = [{
-  id: OLDER_PAGE, runId: OLDER_RUN, url: 'https://fixture.example/', finalUrl: 'https://fixture.example/', httpStatus: 200,
-  title: 'Fixture website — Studio', metaDescription: 'A fixture page used only by automated tests to check layouts.',
+export const olderPages: AuditPageDetail[] = [page({
+  id: OLDER_PAGE, title: 'Fixture website — Studio', meta_description: 'A fixture page used only by automated tests to check layouts.',
   headings: [{ level: 1, text: 'Fixture website' }, { level: 2, text: 'Services' }],
-  internalLinkCount: 4, externalLinkCount: 1, wordCount: 410, fetchedAt: '2026-11-20T10:00:05Z',
-}];
+  internal_link_count: 4, external_link_count: 1, word_count: 410, fetched_at: '2026-11-20T10:00:05Z',
+})];
 
-export const bounded = <T>(items: T[]): BoundedList<T> => ({ items, total: items.length, truncated: false });
+function historyItem(source: AnalysisRun): AuditHistoryItem {
+  return {
+    id: source.id, scope: source.scope, status: source.status, stage: source.stage, error_code: source.errorCode,
+    error_message: source.errorMessage, partial: false, pages_done: source.pagesDone, findings_count: source.findingsCount,
+    created_at: source.createdAt, started_at: source.startedAt, finished_at: source.finishedAt, summary: null,
+  };
+}
 
-export const historyRuns = [runs.failed, runs.latest, runs.older];
+export const historyRuns: AuditHistoryItem[] = [runs.failed, runs.latest, runs.older].map(historyItem);
+
+/** The stored rows of each succeeded fixture run. */
+export const RUN_DATA: Record<string, { findings: AuditFindingDetail[]; pages: AuditPageDetail[] }> = {
+  [LATEST_RUN]: { findings: latestFindings, pages: latestPages },
+  [OLDER_RUN]: { findings: [], pages: olderPages },
+};

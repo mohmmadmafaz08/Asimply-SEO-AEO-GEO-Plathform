@@ -1,5 +1,9 @@
 import type { AnalysisRun } from '@/src/lib/api/analysisApi';
-import type { AuditFinding, AuditPage, FindingCategory, FindingSeverity } from '@/src/lib/api/auditApi';
+import type { FindingFilters as QueryFilters } from '@/src/lib/api/auditApi';
+import type { AuditPageDetail, FindingAttribution, FindingCategory, FindingSeverity } from '@/src/lib/api/auditSchemas';
+
+// Display helpers for the Website Audit. Filtering, sorting, counting and pagination happen on the
+// server (audit_* RPCs); nothing here derives a number from a partial list.
 
 /** Most severe first. These are the only levels the audit engine produces. */
 export const SEVERITIES: FindingSeverity[] = ['critical', 'high', 'medium', 'low'];
@@ -11,89 +15,79 @@ export const SEVERITY_LABELS: Record<FindingSeverity, string> = {
   low: 'Low',
 };
 
-/** The categories the implemented rules use, in display order. */
-export const CATEGORIES: FindingCategory[] = ['availability', 'metadata', 'headings', 'links', 'content'];
+/** Every category the rule engines store (homepage, page and site rules), in display order. */
+export const CATEGORIES: FindingCategory[] = [
+  'availability', 'indexability', 'canonical', 'metadata', 'headings', 'content', 'links', 'structured_data', 'international',
+];
+
+/** The categories the homepage engine (M2) checks: a homepage run never assessed the others. */
+export const HOMEPAGE_CATEGORIES: FindingCategory[] = ['availability', 'metadata', 'headings', 'content', 'links'];
 
 export const CATEGORY_LABELS: Record<FindingCategory, string> = {
   availability: 'HTTP accessibility',
+  indexability: 'Indexability',
+  canonical: 'Canonical links',
   metadata: 'Metadata',
   headings: 'Heading structure',
-  links: 'Internal linking',
   content: 'Content',
+  links: 'Internal linking',
+  structured_data: 'Structured data',
+  international: 'Language versions',
+};
+
+/** Who a finding is about: only "website" findings are issues of the site; the rest are analysis limitations. */
+export const ATTRIBUTION_LABELS: Record<FindingAttribution, string> = {
+  website: 'Website issue',
+  provider: 'Analysis limitation: page rendering service',
+  crawler_policy: 'Analysis limitation: crawler safety rules',
+  unknown: 'Analysis limitation: cause unknown',
 };
 
 export type SeverityCounts = Record<FindingSeverity, number> & { total: number };
 
-export function severityCounts(findings: Pick<AuditFinding, 'severity'>[]): SeverityCounts {
+/** Severity counts from a server-side count map (missing severities are zero). */
+export function severityCountsFrom(bySeverity: Partial<Record<string, number>>): SeverityCounts {
   const counts: SeverityCounts = { critical: 0, high: 0, medium: 0, low: 0, total: 0 };
-  for (const finding of findings) {
-    counts[finding.severity] += 1;
-    counts.total += 1;
+  for (const severity of SEVERITIES) {
+    counts[severity] = bySeverity[severity] ?? 0;
+    counts.total += counts[severity];
   }
   return counts;
 }
 
-/** Categories with at least one finding, in display order, with their counts. */
-export function categoryCounts(findings: Pick<AuditFinding, 'category'>[]): { category: FindingCategory; count: number }[] {
-  return CATEGORIES
-    .map((category) => ({ category, count: findings.filter((finding) => finding.category === category).length }))
-    .filter((entry) => entry.count > 0);
-}
-
 export type FindingSort = 'severity' | 'title';
+/** Website issues, analysis limitations, or both (null). */
+export type FindingSource = 'website' | 'limitations' | null;
 
 export type FindingFilters = {
   query: string;
   severities: FindingSeverity[];
   categories: FindingCategory[];
+  source: FindingSource;
   sort: FindingSort;
 };
 
-export const EMPTY_FILTERS: FindingFilters = { query: '', severities: [], categories: [], sort: 'severity' };
+export const EMPTY_FILTERS: FindingFilters = { query: '', severities: [], categories: [], source: null, sort: 'severity' };
 
 export function hasActiveFilters(filters: FindingFilters): boolean {
-  return filters.query.trim() !== '' || filters.severities.length > 0 || filters.categories.length > 0;
+  return filters.query.trim() !== '' || filters.severities.length > 0 || filters.categories.length > 0 || filters.source !== null;
 }
 
-function severityRank(severity: FindingSeverity): number {
-  return SEVERITIES.indexOf(severity);
-}
+const LIMITATIONS: FindingAttribution[] = ['provider', 'crawler_policy', 'unknown'];
 
-/** Deterministic order: severity, then title, then affected URL, then ID. */
-export function compareFindings(a: AuditFinding, b: AuditFinding, sort: FindingSort = 'severity'): number {
-  const bySeverity = severityRank(a.severity) - severityRank(b.severity);
-  const byTitle = a.title.localeCompare(b.title, 'en');
-  const primary = sort === 'severity' ? bySeverity || byTitle : byTitle || bySeverity;
-  return primary || a.pageUrl.localeCompare(b.pageUrl, 'en') || a.id.localeCompare(b.id);
-}
-
-/** Search (issue title or affected URL), severity and category filters, then sorting. */
-export function applyFindingFilters(findings: AuditFinding[], filters: FindingFilters): AuditFinding[] {
-  const query = filters.query.trim().toLowerCase();
-  return findings
-    .filter((finding) =>
-      !query || finding.title.toLowerCase().includes(query) || finding.pageUrl.toLowerCase().includes(query))
-    .filter((finding) => filters.severities.length === 0 || filters.severities.includes(finding.severity))
-    .filter((finding) => filters.categories.length === 0 || filters.categories.includes(finding.category))
-    .sort((a, b) => compareFindings(a, b, filters.sort));
-}
-
-/** The most severe findings first, for previews. */
-export function prioritizedFindings(findings: AuditFinding[], limit: number): AuditFinding[] {
-  return [...findings].sort((a, b) => compareFindings(a, b)).slice(0, limit);
-}
-
-export type PageSlice<T> = { items: T[]; page: number; pageCount: number; total: number };
-
-export function paginate<T>(items: T[], page: number, pageSize: number): PageSlice<T> {
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
-  const current = Math.min(Math.max(1, Math.floor(page) || 1), pageCount);
+/** The server query for the UI filters. Lists are sorted so equal filters share one cache entry. */
+export function findingQuery(filters: FindingFilters): QueryFilters {
   return {
-    items: items.slice((current - 1) * pageSize, current * pageSize),
-    page: current,
-    pageCount,
-    total: items.length,
+    q: filters.query.trim() || undefined,
+    severity: [...filters.severities].sort(),
+    category: [...filters.categories].sort(),
+    attribution: filters.source === 'website' ? ['website'] : filters.source === 'limitations' ? LIMITATIONS : undefined,
   };
+}
+
+/** Number of pages for a total, or null while the dataset can still change (a live run). */
+export function pageCount(total: number, pageSize: number, snapshot: 'final' | 'live'): number | null {
+  return snapshot === 'live' ? null : Math.max(1, Math.ceil(total / pageSize));
 }
 
 /** Character count as the audit rules measure it (JavaScript string length). Null when absent. */
@@ -107,7 +101,7 @@ export type HeadingNode = { index: number; level: number; text: string; depth: n
  * Headings in document order with a display depth. Depth follows the actual levels
  * (H1 = 0 ... H6 = 5) so a skipped level stays visible instead of being smoothed over.
  */
-export function headingOutline(headings: AuditPage['headings']): HeadingNode[] {
+export function headingOutline(headings: AuditPageDetail['headings']): HeadingNode[] {
   return headings.map((heading, index) => ({
     index,
     level: heading.level,
@@ -116,42 +110,17 @@ export function headingOutline(headings: AuditPage['headings']): HeadingNode[] {
   }));
 }
 
-/** Heading indexes named by a heading finding's evidence (e.g. headings.level_skipped). */
-export function flaggedHeadingIndexes(headings: AuditPage['headings'], findings: AuditFinding[]): Set<number> {
+/** The heading a headings.level_skipped finding's evidence names, as an index into the outline. */
+export function flaggedHeadingIndexes(headings: AuditPageDetail['headings'], evidence: unknown[]): Set<number> {
   const flagged = new Set<number>();
-  for (const finding of findings) {
-    if (finding.category !== 'headings') continue;
-    const text = finding.evidence.heading;
-    const level = finding.evidence.to_level;
+  for (const item of evidence) {
+    if (typeof item !== 'object' || item === null) continue;
+    const { heading: text, to_level: level } = item as Record<string, unknown>;
     if (typeof text !== 'string' || typeof level !== 'number') continue;
     const index = headings.findIndex((heading) => heading.text === text && heading.level === level);
     if (index >= 0) flagged.add(index);
   }
   return flagged;
-}
-
-export function findingsPerPage(findings: Pick<AuditFinding, 'pageId'>[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const finding of findings) counts.set(finding.pageId, (counts.get(finding.pageId) ?? 0) + 1);
-  return counts;
-}
-
-export type PageSort = 'url' | 'findings' | 'words';
-export type PageFilters = { query: string; onlyWithFindings: boolean; sort: PageSort };
-export const EMPTY_PAGE_FILTERS: PageFilters = { query: '', onlyWithFindings: false, sort: 'url' };
-
-/** Search by URL or title, optionally only pages with findings, sorted deterministically. */
-export function applyPageFilters(pages: AuditPage[], findingCounts: Map<string, number>, filters: PageFilters): AuditPage[] {
-  const query = filters.query.trim().toLowerCase();
-  const count = (page: AuditPage) => findingCounts.get(page.id) ?? 0;
-  return pages
-    .filter((page) => !query || page.url.toLowerCase().includes(query) || (page.title ?? '').toLowerCase().includes(query))
-    .filter((page) => !filters.onlyWithFindings || count(page) > 0)
-    .sort((a, b) => {
-      const primary = filters.sort === 'findings' ? count(b) - count(a)
-        : filters.sort === 'words' ? b.wordCount - a.wordCount : 0;
-      return primary || a.url.localeCompare(b.url, 'en') || a.id.localeCompare(b.id);
-    });
 }
 
 /** Execution time from start to finish, or null when the run has not both started and finished. */

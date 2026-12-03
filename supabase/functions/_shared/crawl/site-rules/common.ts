@@ -1,6 +1,7 @@
 import { createCrawlScope } from '../scope.ts';
 import { normalizeUrl } from '../url-normalize.ts';
 import { redactUrl } from '../url-redact.ts';
+import { SITE_RULE_VERSIONS } from './catalog.ts';
 import type { RuleCoverage, SiteFinding, SitePage } from './types.ts';
 
 // Shared helpers for site rules: stable subjects, comparable keys, evidence gates and coverage.
@@ -67,6 +68,10 @@ export class Coverage {
 export type RuleText = Pick<SiteFinding, 'rule_id' | 'rule_version' | 'category' | 'severity' | 'title' | 'recommendation'>;
 
 export function finding(rule: RuleText, parts: Pick<SiteFinding, 'description' | 'evidence' | 'subject' | 'page_id' | 'page_ids'>): SiteFinding {
+  // The run's rule manifest is built from the catalog: a rule that disagrees with it must not be stored.
+  if (SITE_RULE_VERSIONS[rule.rule_id] !== rule.rule_version) {
+    throw new Error(`Site rule ${rule.rule_id} v${rule.rule_version} is not in the rule catalog`);
+  }
   return { ...rule, ...parts, attribution: 'website', page_ids: [...new Set(parts.page_ids)].sort() };
 }
 

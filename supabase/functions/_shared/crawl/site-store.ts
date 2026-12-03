@@ -1,6 +1,7 @@
 import type { RunStage, RunStatus } from '../analysis/store.ts';
 import type { FrontierEntry } from './discovery.ts';
 import type { LinkCheckStore } from './links/types.ts';
+import type { RuleManifest } from './rule-manifest.ts';
 import type { SiteRuleStore } from './site-rules/types.ts';
 import { failedPolicy, parseRobotsPolicy, type RobotsPolicy, unrestrictedPolicy } from './robots.ts';
 
@@ -58,6 +59,8 @@ export type StopReason = 'provider_unavailable' | 'time_limit' | 'step_limit';
 export interface SiteCrawlStore extends LinkCheckStore, SiteRuleStore {
   loadSiteRun(runId: string): Promise<SiteRunSnapshot>;
   transition(runId: string, status: RunStatus, stage: RunStage | SiteStage, errorCode?: string, errorMessage?: string): Promise<void>;
+  /** Records the rules this run executes, once, before any rule runs (stage discovering). */
+  recordRuleManifest(runId: string, manifest: RuleManifest): Promise<void>;
   saveRobots(runId: string, policy: StoredRobots): Promise<void>;
   loadRobots(runId: string): Promise<StoredRobots[]>;
   recordDiscovery(runId: string, robotsStatus: string, sitemapUrlsFound: number, crawlDelayMs: number,

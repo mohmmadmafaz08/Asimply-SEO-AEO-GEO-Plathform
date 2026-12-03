@@ -13,10 +13,14 @@ pass by default.
 
 ## Safety
 
-- Every signed-in test is **read-only**: `useSignedInWorkspace()` aborts any non-GET request to the database API and
-  any call to `start-analysis`, `create-verification` or `verify-site`, and fails the test if one is attempted.
+- Every signed-in test is **read-only**: `useSignedInWorkspace()` aborts any non-GET request to the database API
+  (except POSTs to the named read-only audit functions `rpc/audit_*`, which only read) and any call to
+  `start-analysis`, `create-verification` or `verify-site`, and fails the test if one is attempted.
 - Interaction tests with positive findings use **synthetic fixtures** served to the browser by Playwright route
-  interception (`fixture-routes.ts`). Nothing is written to Supabase; app code is unchanged.
+  interception (`fixture-routes.ts`): run reads, and the audit RPCs answered by the fixture double
+  `tests/fixtures/audit-rpc.ts`. Nothing is written to Supabase; app code is unchanged. Server-side filtering,
+  cursors and counts are tested against the database (pgTAP) and by the real-data spec, which also asserts that the
+  browser never reads the findings or pages tables directly and that every audit list response is at most one page.
 - The test user should be a **viewer**: the database then refuses writes and analysis starts even if a test misbehaves.
 
 ## One-time setup (about 3 minutes)

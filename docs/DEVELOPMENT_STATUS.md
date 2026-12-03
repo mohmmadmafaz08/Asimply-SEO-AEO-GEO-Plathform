@@ -5,9 +5,54 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.5c follow-up committed ("M4.5c: Refine site-rule evidence and coverage"); awaiting review.** The M4.5c core
-(`7f08f56`) is accepted. M4.6 (server-side queries and indexing) is not started: its brief arrived truncated (after
-"Distinguish new, persistent" in historical comparisons), and the rest was requested before planning.
+**M4.6 committed ("M4.6: Server-side audit queries and indexing"); awaiting review.** M4.5c and its follow-up
+(`7f08f56`, `f36845f`) are accepted at the implementation-report level. M4.7 is not started.
+
+## M4.6 as built (details, contracts and measurements: architecture §15.8)
+
+- **Read path**: eleven `public.audit_*` RPCs (overview, facets, findings, finding, affected pages, pages, page, link
+  targets, link referrers, history, comparison), security invoker under the caller's RLS, `not_found` for anything
+  not visible, execute for `authenticated` only. Exact filtered counts, bounded pages (25 default, 100 max), opaque
+  bound cursors with no URL content, strict input validation. The browser no longer downloads a run's findings or
+  pages; the Website Audit and the project overview's severity summary use these contracts.
+- **Comparison**: rule-specific reassessment for every one of the 38 executed rules; `resolved` and `new` need
+  evidence about the same subject in the other run, otherwise `not_reassessed` / `not_comparable_new` with a reason.
+- **Rule manifest** recorded before any rule runs (partial and failed runs included); homepage v1 manifest verified
+  against the M2 engine; none inferred for older site runs.
+- **No new index** (every candidate measured; none beyond noise). Query shapes were fixed instead (below).
+- Comparison and link-target screens are deferred to M4.7 (their API clients and schemas exist and are tested).
+
+### Approval refinements (2026-12-03 brief) and what was done
+
+| # | Refinement | Done | Tests |
+|---|---|---|---|
+| 1 | Rule-specific reassessment; manifests | Per-kind requirements (status, page signals, duplicate groups, links, robots, canonical, hreflang, return links, orphans), coverage and finding-limit gates for every site rule, equal requirements for `new`, changed group fingerprints = `group_changed`, unknown manifest = `rule_version_unknown`, base must be older. **Found while testing**: the drafted canonical check compared the declared URL with a hash of its normalized form, so a cosmetically different declaration (host case, port) would have counted as resolved without evidence; now `declaration_unverifiable`. Homepage `availability.http_error` needs an observed status | `audit_compare_test.sql` (51: every class and reason, real-data sanity run on the harness's runs); manifest parity unit test |
+| 2 | Security, URL privacy | Direct table access reviewed (below); redaction documented as display minimization; JSON keys redacted too; depth-capped; search and URL sort use the redacted form; cursors carry only ids; no `security definer`; `PUBLIC`/`anon` execute revoked | Cross-tenant: every function and 6 tables; anon refused; writes refused; sort-order oracle; search probe; cursor content; nested and key redaction; grants and definer assertions |
+| 3 | Pagination | One NOT NULL sort tuple used identically in `ORDER BY` and keyset, unique id last, NULLS LAST stated; cursors ≤ 400 chars, bound to query type, project, run(s), filters, sort; stale cursor → `INVALID_CURSOR` → UI page 1; UI cursor stack reset on input change; live snapshot: no page count, notice | Walk tests over duplicate sort values (findings, pages, comparison), malformed / foreign / tampered cursors; cursor-stack unit test; pager live/final test |
+| 4 | Detail endpoints | No 100-finding cap: page findings and site findings listing a page are paginated lists; affected / referring pages paginated; lists exclude evidence; details return bounded redacted evidence | pgTAP, integration (detail queries requested), UI tests |
+| 5 | Performance | Benchmarks per brief incl. combined filters, search, computed sort, URL search, counts and facets, 300×300 comparison, concurrency (3 tenants), plans via `auto_explain` as `authenticated`. Fixes: inlinable helpers, per-run page matching for search (249 → 50 ms), id-only materialization, grouping sets (48 → 22 ms), aggregated page counts, set-based comparison (4.5 s → 1.4 s), `force_custom_plan` (generic plan 22 → 123 ms) | `scripts/bench/*`; plan-cache pgTAP guard |
+| 6 | Frontend | Visual design kept; site findings shown; nine categories (homepage runs list only their five); website issues vs analysis limitations (labels, notices, "Source" filter); page vs site-wide findings; stored vs omitted; measured vs not collected; partial crawl notice; cache isolation on user switch and organization change | UI and integration tests; E2E (fixtures and real data) |
+| 7 | Validation | All checks below | — |
+
+### Security decisions to review
+
+- **Kept**: caller-permission RPCs under RLS (approved). RLS is the tenant boundary and is tested per function.
+- **Finding**: `authenticated` has table-level SELECT on all 15 `analysis_*` tables (row-filtered by membership). An
+  organization member can therefore read stored URLs (with any sensitive query values), evidence, link targets and
+  check observations directly through PostgREST. RPC redaction does not prevent that and is not presented as a
+  boundary (docs, code comments, and a pgTAP baseline test say so). Values in evidence and redirect data written
+  since M4.5c are already redacted at write time; page URLs, link `to_url` and `analysis_url_checks.url` keep the
+  published URL (pre-existing, documented).
+- **Proposed, not implemented (needs approval as a deviation)**: revoke direct SELECT on the sensitive columns
+  (`analysis_pages.url/final_url/canonical_url/redirect_chain`, `analysis_page_links.to_url`,
+  `analysis_url_checks.url/final_url/observations`, `analysis_findings.description/evidence`) from `authenticated`,
+  and serve them only through narrowly scoped `security definer` functions owned by a dedicated non-login role that
+  re-check membership (`organization_members` + `auth.jwt()->>'sub'`) and project/run ownership explicitly in every
+  query, return only redacted projections, and are covered by the same isolation tests. Trade-off: definer functions
+  bypass RLS, so every check becomes code that must be reviewed and tested; the existing direct table reads of the
+  app (runs, projects) are unaffected.
+
+## M4.5c follow-up (review of `7f08f56`; architecture §15.7, "Follow-up")
 
 ## M4.5c follow-up (review of `7f08f56`; architecture §15.7, "Follow-up")
 
@@ -142,13 +187,14 @@ request. That is AI-assisted review, not independent human sign-off; no human si
 | M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, `b09d0c0` |
 | M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | `6af11bb`, `caaa7f6` |
 | M4.5b | Secure internal link verification (conditionally approved) | `4ef9134`, `e3d9cdb` |
-| M4.5c | Site-wide audit rules and aggregation (core accepted; follow-up awaiting review) | `7f08f56`, "M4.5c: Refine site-rule evidence and coverage" |
+| M4.5c | Site-wide audit rules and aggregation (accepted at report level) | `7f08f56`, `f36845f` |
+| M4.6 | Server-side audit queries, comparison contract, rule manifest (awaiting review) | "M4.6: Server-side audit queries and indexing" |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the M4.5c follow-up commit (verify with `git status`).
+None after the M4.6 commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -213,6 +259,20 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-03, M4.6)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 476 / 476 pass (472 + 4 net: rule manifest tests; the audit API, model, UI and integration tests were rewritten for the server-side contracts) |
+| Typecheck, build | pass |
+| Database: reset (27 migrations from empty), `supabase test db` | 628 / 628 pass (497 + 131: 80 in `audit_queries_test.sql`, 51 in `audit_compare_test.sql`) |
+| Deno check, five Edge Functions + integration harness | pass (exit 0 each) |
+| Secret scan, tracked files | pass (re-run after staging) |
+| E2E (local stack, 3 workers) | 95 / 95 pass (92 + the bounded-reads test in three viewports; the read-only guard now allows POSTs to the named audit read functions only) |
+| Controlled integration (real worker, store, Inngest) | 8 / 8 scenarios pass, same findings as M4.5c; every site run (succeeded, partial, cancelled) recorded a 38-rule manifest; overview and comparison RPCs run on these runs (3 persistent, 1 resolved by `links_removed`, partial limitations reported) |
+| Recorded integration, 3 pages, real Edge Function | pass: 5 page findings, 0 site findings, manifest recorded, orphan `not_evaluated: insufficient_crawl_coverage`, 3 fake usage rows, reservation released, **0 Firecrawl credits** |
+| Benchmarks | architecture §15.8 (all list, detail, facet and history queries ≤ 50 ms p50 at 300 pages; comparison 1.4–1.5 s p50 at maximum size; concurrent dashboard p95 342 ms) |
 
 ## Test results (2026-12-03, M4.5c follow-up)
 
@@ -312,6 +372,27 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Known limitations
 
+- **Audit queries (M4.6)**:
+  - Redaction in RPC responses is display minimization only: organization members can read stored values through
+    direct table access (see "Security decisions to review"). Redaction is by parameter name (a secret in an unusual
+    parameter name or in a path is not detected); page titles, descriptions and headings are page content and are
+    not redacted; evidence nested deeper than 8 levels is omitted. Search matches redacted URLs only, so a search
+    for a hidden value finds nothing.
+  - A comparison is computed on demand for every page request: 1.4–1.5 s p50 at the maximum size (two 300-page
+    runs, 18,300 rows, 20% changed), mostly site-rule reassessment (about 1–2 ms each, three small queries). The
+    M4.8 screen may need a stored comparison; it stays well inside the 8 s statement timeout today.
+  - Comparisons classify conservatively: a cosmetically different canonical or hreflang declaration with the old
+    target unassessed is `declaration_unverifiable`; group findings whose membership changed are `group_changed`;
+    site runs recorded before M4.6 (local only) are `rule_version_unknown`; homepage and site runs are not compared.
+  - Pages of a live (active) run can change between requests: totals and page counts are then not stable (the UI
+    shows "Page n" and a notice), and a cursor whose row disappeared is refused (the UI returns to page 1). The
+    Website Audit shows only succeeded runs, so this applies to API use, not the current screens.
+  - Lists recompute exact totals on every call (a run's rows are scanned, at most ~16,000 findings); at the
+    current ceiling this costs ≤ 50 ms, and no index was justified.
+  - `analysis_runs.findings_count` (history column) still counts all findings; limitations are shown beside it.
+  - UI tests answer audit queries through a fixture double (`tests/fixtures/audit-rpc.ts`); server semantics are
+    covered by pgTAP and the real-data E2E spec, not by that double.
+  - Benchmarks ran on one laptop (local Docker stack, 7.4 GB RAM) and are indicative, not production capacity.
 - Visibility is static markup only: CSS (`display:none`, off-screen), scripts and computed styles are not
   evaluated; `aria-hidden` content is counted.
 - Images: `srcset`, `<picture>` sources and lazy-loading attributes (`data-src`, `data-srcset`) are not read; an
@@ -385,7 +466,7 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## API credit consumption
 
-- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b and M4.5c: zero). Integration runs use a local fake
+- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b, M4.5c and M4.6: zero). Integration runs use a local fake
   provider replaying the recorded responses, kept outside the repository in the local agent scratchpad of session
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.
@@ -393,11 +474,10 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 ## Pending approvals
 
 1. Review of the M4.5a follow-up (`caaa7f6`, migration `20261204090000_failure_attribution_sitemap_membership.sql`).
-2. Review of the M4.5c follow-up ("M4.5c: Refine site-rule evidence and coverage", migration
-   `20261208090000_site_rule_refinements.sql`).
-3. M4.6: the complete brief is needed (it arrived truncated), then a plan for approval per CLAUDE.md.
+2. Review of M4.6 ("M4.6: Server-side audit queries and indexing", migrations `20261209090000`–`20261209090400`).
+3. Decision on the proposed protected-projection design for in-organization URL privacy ("Security decisions to
+   review"); not implemented.
 
 ## Exact next actionable step
 
-Receive the rest of the M4.6 brief, then plan M4.6 (server-side queries, cursor pagination, indexes after EXPLAIN
-ANALYZE, RLS-protected reads, historical comparisons) for approval.
+Wait for the M4.6 review. Do not start M4.7 before approval.

@@ -90,6 +90,9 @@ export function createSupabaseSiteCrawlStore(): SiteCrawlStore {
         p_run_id: runId, p_status: status, p_stage: stage, p_error_code: errorCode ?? null, p_error_message: errorMessage ?? null,
       });
     },
+    async recordRuleManifest(runId, manifest) {
+      await rpc('record_rule_manifest', { p_run_id: runId, p_manifest: manifest });
+    },
     async saveRobots(runId, policy) {
       await rpc('save_crawl_robots', { p_run_id: runId, p_policy: {
         origin: policy.origin, status: policy.status, error_code: policy.errorCode ?? null, http_status: policy.httpStatus ?? null,

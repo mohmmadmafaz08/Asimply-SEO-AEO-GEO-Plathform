@@ -6,7 +6,7 @@ import { canEditProject, useWorkspace } from '@/src/features/workspace/ProjectWo
 import { useAnalysisRuns, useStartAnalysis } from '@/src/features/analysis/useAnalysisRuns';
 import { applyAuditChange, AUDIT_TABS, type AuditSearch, type AuditSearchChange, auditPath, type AuditTabId, isAuditTab, parseAuditSearch } from './auditParams';
 import { selectRun } from './model';
-import { useAuditRun, useRefreshHistoryOnRunChange, useRunFindings, useRunPages } from './useAudit';
+import { useAuditRun, useRefreshHistoryOnRunChange } from './useAudit';
 import { AuditHeader } from './components/AuditHeader';
 import { AuditSkeleton } from './components/states';
 import { AuditResults } from './AuditResults';
@@ -22,9 +22,6 @@ export function WebsiteAudit() {
   useRefreshHistoryOnRunChange(project.id, runs.data);
   const selection = selectRun(runs.data?.latestSucceeded ?? null, search.runId);
   const run = useAuditRun(project.id, selection.runId);
-  const resultsRunId = run.data?.status === 'succeeded' ? run.data.id : null;
-  const findings = useRunFindings(project.id, resultsRunId);
-  const pages = useRunPages(project.id, resultsRunId);
 
   if (tab !== undefined && !isAuditTab(tab)) return <Navigate to={auditPath(project.id)} replace />;
   const activeTab: AuditTabId = isAuditTab(tab) ? tab : 'overview';
@@ -81,8 +78,7 @@ export function WebsiteAudit() {
       );
     }
     return (
-      <AuditResults tab={activeTab} run={run.data} findings={findings} pages={pages} search={search}
-        href={href} update={update} />
+      <AuditResults tab={activeTab} projectId={project.id} run={run.data} search={search} href={href} update={update} />
     );
   };
 

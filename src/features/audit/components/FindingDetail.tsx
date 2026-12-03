@@ -1,10 +1,14 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
-import type { AuditFinding } from '@/src/lib/api/auditApi';
+import type { AuditFindingDetail } from '@/src/lib/api/auditSchemas';
 import { formatDateTime } from '@/src/lib/utils';
-import { CATEGORY_LABELS, runReference } from '../model';
+import { ATTRIBUTION_LABELS, CATEGORY_LABELS } from '../model';
 import { ruleName, whyItMatters } from '../ruleCatalog';
-import { DetailRow, DetailSection, PageUrl, SeverityPill } from './primitives';
+import { useCursorPages } from '../cursorPages';
+import { errorMessage, useFinding, useFindingPages } from '../useAudit';
+import { DetailRow, DetailSection, PageUrl, Pager, SeverityPill } from './primitives';
+import { InlineError, InlineLoading } from './states';
 
 const EVIDENCE_LABELS: Record<string, string> = {
   http_status: 'HTTP status',
@@ -16,41 +20,72 @@ const EVIDENCE_LABELS: Record<string, string> = {
   heading: 'Heading text',
   word_count: 'Word count',
 };
+/** Nested evidence is shown as text, capped so a large record cannot flood the panel. */
+const MAX_EVIDENCE_TEXT = 2000;
 
 function evidenceLabel(key: string): string {
   return EVIDENCE_LABELS[key] ?? key.replace(/_/g, ' ');
 }
 
-function evidenceValue(key: string, value: string | number | boolean | null): string {
+function evidenceValue(key: string, value: unknown): string {
   if (value === null) return 'Not reported';
   if ((key === 'from_level' || key === 'to_level') && typeof value === 'number') return `H${value}`;
+  if (typeof value === 'object') {
+    const text = JSON.stringify(value);
+    return text.length > MAX_EVIDENCE_TEXT ? `${text.slice(0, MAX_EVIDENCE_TEXT)}… (shortened)` : text;
+  }
   return String(value);
 }
 
-type Props = {
-  finding: AuditFinding | null;
-  pageHref: string | null;
-  onClose: () => void;
-};
+function evidenceEntries(evidence: unknown): [string, unknown][] {
+  return typeof evidence === 'object' && evidence !== null && !Array.isArray(evidence) ? Object.entries(evidence) : [];
+}
+
+/** The pages a site-wide finding lists, one bounded page at a time. */
+function AffectedPages({ projectId, runId, findingId, total, pageHref }: {
+  projectId: string; runId: string; findingId: string; total: number; pageHref: (pageId: string) => string;
+}) {
+  const pages = useCursorPages(`${runId}:${findingId}`);
+  const result = useFindingPages(projectId, runId, findingId, pages.cursor);
+  if (result.isPending) return <InlineLoading label="Loading affected pages" />;
+  if (result.isError || !result.data) return <InlineError message={errorMessage(result.error, 'Could not load the affected pages.')} onRetry={() => void result.refetch()} />;
+  const data = result.data;
+  return (
+    <div className="space-y-2">
+      <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Affected pages">
+        {data.items.map((page) => (
+          <li key={page.id}>
+            <Link to={pageHref(page.id)} className="block px-3 py-2 font-mono text-[12px] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]">
+              <span className="break-all">{page.url}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Pager label="Affected pages" pageNumber={pages.pageNumber} pageSize={25} total={total} hasMore={data.hasMore} snapshot={data.snapshot}
+        onPrevious={pages.previous} onNext={() => data.nextCursor && pages.next(data.nextCursor)} />
+    </div>
+  );
+}
 
 /** The evidence, explanation and recommendation for one finding. Exported for tests. */
-export function FindingInspection({ finding, pageHref }: { finding: AuditFinding; pageHref: string | null }) {
-  const entries = Object.entries(finding.evidence);
-  const why = whyItMatters(finding.ruleId);
+export function FindingInspection({ finding, pageHref, affected }: { finding: AuditFindingDetail; pageHref: string | null; affected?: ReactNode }) {
+  const entries = evidenceEntries(finding.evidence);
+  const why = whyItMatters(finding.rule_id);
   return (
     <>
       <DetailSection title="Where">
         <dl>
-          <DetailRow label="Affected page"><PageUrl url={finding.pageUrl} /></DetailRow>
-          <DetailRow label="Rule">
-            <span className="font-mono text-[12px]">{finding.ruleId}</span> · version {finding.ruleVersion}
-            {ruleName(finding.ruleId) && <span className="text-[var(--text-secondary)]"> · {ruleName(finding.ruleId)}</span>}
+          <DetailRow label={finding.page ? 'Affected page' : 'Scope'}>
+            {finding.page ? <PageUrl url={finding.page.url} /> : `Site-wide: ${finding.affected_pages} ${finding.affected_pages === 1 ? 'page' : 'pages'}`}
           </DetailRow>
-          <DetailRow label="Detected">{formatDateTime(finding.detectedAt)} · run {runReference(finding.runId)}</DetailRow>
+          <DetailRow label="Rule">
+            <span className="font-mono text-[12px]">{finding.rule_id}</span> · version {finding.rule_version}
+            {ruleName(finding.rule_id) && <span className="text-[var(--text-secondary)]"> · {ruleName(finding.rule_id)}</span>}
+          </DetailRow>
+          <DetailRow label="About">{ATTRIBUTION_LABELS[finding.attribution]}</DetailRow>
+          <DetailRow label="Detected">{formatDateTime(finding.detected_at)}</DetailRow>
         </dl>
-        {pageHref && (
-          <Link to={pageHref} className="text-[12px] text-[var(--accent)] hover:underline">Inspect this page</Link>
-        )}
+        {pageHref && <Link to={pageHref} className="text-[12px] text-[var(--accent)] hover:underline">Inspect this page</Link>}
       </DetailSection>
 
       <DetailSection title="Observed">
@@ -58,15 +93,16 @@ export function FindingInspection({ finding, pageHref }: { finding: AuditFinding
         {entries.length > 0 ? (
           <dl className="rounded-[8px] border border-[var(--border)] px-3 py-1">
             {entries.map(([key, value]) => (
-              <DetailRow key={key} label={evidenceLabel(key)}>
-                <span className="break-words">{evidenceValue(key, value)}</span>
-              </DetailRow>
+              <DetailRow key={key} label={evidenceLabel(key)}><span className="break-words">{evidenceValue(key, value)}</span></DetailRow>
             ))}
           </dl>
         ) : (
           <p className="text-[12px] text-[var(--text-muted)]">This check records no additional observed values.</p>
         )}
+        <p className="text-[11px] text-[var(--text-muted)]">Sensitive URL values (tokens, keys, session ids) are shown as REDACTED.</p>
       </DetailSection>
+
+      {affected && <DetailSection title={`Affected pages (${finding.affected_pages})`}>{affected}</DetailSection>}
 
       {why && (
         <DetailSection title="Why it matters">
@@ -84,12 +120,16 @@ export function FindingInspection({ finding, pageHref }: { finding: AuditFinding
   );
 }
 
-export function FindingDetail({ finding, pageHref, onClose }: Props) {
+type Props = { projectId: string; runId: string; findingId: string; pageHref: (pageId: string) => string; onClose: () => void };
+
+export function FindingDetail({ projectId, runId, findingId, pageHref, onClose }: Props) {
+  const result = useFinding(projectId, runId, findingId);
+  const finding = result.data ?? null;
   return (
     <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
       <SheetContent aria-describedby={undefined}>
         <SheetHeader>
-          <SheetTitle>{finding ? finding.title : 'Finding not found'}</SheetTitle>
+          <SheetTitle>{finding ? finding.title : result.isPending ? 'Finding' : 'Finding not found'}</SheetTitle>
           {finding && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
               <SeverityPill severity={finding.severity} />
@@ -98,8 +138,14 @@ export function FindingDetail({ finding, pageHref, onClose }: Props) {
           )}
         </SheetHeader>
         <SheetBody className="space-y-6">
-          {finding
-            ? <FindingInspection finding={finding} pageHref={pageHref} />
+          {result.isPending ? <InlineLoading label="Loading finding" />
+            : result.isError ? <InlineError message={errorMessage(result.error, 'Could not load the finding.')} onRetry={() => void result.refetch()} />
+            : finding ? (
+              <FindingInspection finding={finding} pageHref={finding.page ? pageHref(finding.page.id) : null}
+                affected={finding.affected_pages > 0
+                  ? <AffectedPages projectId={projectId} runId={runId} findingId={finding.id} total={finding.affected_pages} pageHref={pageHref} />
+                  : undefined} />
+            )
             : <p className="text-[13px] text-[var(--text-secondary)]">This finding is not part of the analysis being viewed.</p>}
         </SheetBody>
       </SheetContent>

@@ -1,11 +1,11 @@
 import type { Page, Route } from '@playwright/test';
 import type { AnalysisRun } from '../../../src/lib/api/analysisApi';
-import type { AuditFinding, AuditPage } from '../../../src/lib/api/auditApi';
-import { latestFindings, latestPages, olderPages, runs } from '../../fixtures/audit-fixtures';
+import { runs } from '../../fixtures/audit-fixtures';
+import { fixtureRpc } from '../../fixtures/audit-rpc';
 
-// Answers the browser's Supabase reads for one project with synthetic fixtures, in
-// PostgREST's response format. Only GET requests for this project's runs, findings and pages
-// are intercepted; nothing reaches or changes the database. Test-only.
+// Answers the browser's Supabase reads for one project with synthetic fixtures, in PostgREST's
+// response format: GET requests for this project's runs, and the audit RPCs (POST /rest/v1/rpc/audit_*)
+// for this project. Nothing reaches or changes the database. Test-only.
 
 export type Scenario = 'settled' | 'active' | 'failed';
 
@@ -20,24 +20,6 @@ function runRow(run: AnalysisRun, projectId: string) {
     id: run.id, project_id: projectId, scope: run.scope, page_limit: run.pageLimit, status: run.status, stage: run.stage,
     pages_done: run.pagesDone, findings_count: run.findingsCount, error_code: run.errorCode, error_message: run.errorMessage,
     created_at: run.createdAt, started_at: run.startedAt, finished_at: run.finishedAt,
-  };
-}
-
-function findingRow(finding: AuditFinding, projectId: string) {
-  return {
-    id: finding.id, run_id: finding.runId, page_id: finding.pageId, project_id: projectId, rule_id: finding.ruleId,
-    rule_version: finding.ruleVersion, category: finding.category, severity: finding.severity, title: finding.title,
-    description: finding.description, recommendation: finding.recommendation, evidence: finding.evidence,
-    created_at: finding.detectedAt, analysis_pages: { url: finding.pageUrl, final_url: null },
-  };
-}
-
-function pageRow(page: AuditPage, projectId: string) {
-  return {
-    id: page.id, run_id: page.runId, project_id: projectId, url: page.url, final_url: page.finalUrl, http_status: page.httpStatus,
-    title: page.title, meta_description: page.metaDescription, headings: page.headings,
-    internal_link_count: page.internalLinkCount, external_link_count: page.externalLinkCount, word_count: page.wordCount,
-    fetched_at: page.fetchedAt,
   };
 }
 
@@ -60,23 +42,20 @@ function fulfill(route: Route, rows: unknown[]) {
 
 export async function serveAuditFixtures(page: Page, projectId: string, scenario: Scenario) {
   const projectRuns = RUNS_BY_SCENARIO[scenario];
-  const handle = (table: 'analysis_runs' | 'analysis_findings' | 'analysis_pages') => async (route: Route) => {
+  await page.route('**/rest/v1/analysis_runs?**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (request.method() !== 'GET' || eqParam(url, 'project_id') !== projectId) return route.fallback();
-    const runId = eqParam(url, table === 'analysis_runs' ? 'id' : 'run_id');
-    if (table === 'analysis_runs') {
-      return fulfill(route, (runId ? projectRuns.filter((run) => run.id === runId) : projectRuns).map((run) => runRow(run, projectId)));
-    }
-    if (table === 'analysis_findings') {
-      return fulfill(route, (runId === runs.latest.id ? latestFindings : []).map((finding) => findingRow(finding, projectId)));
-    }
-    const pages = runId === runs.latest.id ? latestPages : runId === runs.older.id ? olderPages : [];
-    return fulfill(route, pages.map((auditPage) => pageRow(auditPage, projectId)));
-  };
-  await page.route('**/rest/v1/analysis_runs?**', handle('analysis_runs'));
-  await page.route('**/rest/v1/analysis_findings?**', handle('analysis_findings'));
-  await page.route('**/rest/v1/analysis_pages?**', handle('analysis_pages'));
+    const runId = eqParam(url, 'id');
+    return fulfill(route, (runId ? projectRuns.filter((run) => run.id === runId) : projectRuns).map((run) => runRow(run, projectId)));
+  });
+  await page.route('**/rest/v1/rpc/audit_*', async (route) => {
+    const request = route.request();
+    const args = request.postDataJSON() as Record<string, unknown> | null;
+    if (request.method() !== 'POST' || !args || args.p_project_id !== projectId) return route.fallback();
+    const fn = new URL(request.url()).pathname.split('/').pop() ?? '';
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixtureRpc(fn, args, projectId)) });
+  });
 }
 
 export { runs };

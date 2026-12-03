@@ -16,6 +16,7 @@ import {
   updateClientState,
 } from './app-state';
 import { authApi } from './api/authApi';
+import { queryKeys } from './api/queryKeys';
 import {
   emptyWorkspaceSnapshot,
   type OrganizationRole,
@@ -98,6 +99,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
 
+    // A different account signed in without a sign-out in between (session switching): nothing
+    // cached for the previous user may be shown to this one.
+    if (loadedUserId.current !== null && loadedUserId.current !== userId) queryClient.clear();
     // Only the first load for a user blocks the UI. Later refreshes (after a save) keep the
     // current workspace mounted and swap in the new snapshot when it arrives.
     if (loadedUserId.current !== userId) setIsLoading(true);
@@ -142,6 +146,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     projects.find(
       (project) => project.id === state.activeProjectId && project.organizationId === activeOrg?.id,
     ) ?? null;
+  // Audit results of finished runs are cached without expiry. When the active organization changes,
+  // drop them, so results read under one organization context (or a membership since revoked) are
+  // re-read under the current one instead of being served from the cache.
+  const activeOrgId = activeOrg?.id ?? null;
+  const previousOrgId = useRef(activeOrgId);
+  useEffect(() => {
+    if (previousOrgId.current !== activeOrgId) queryClient.removeQueries({ queryKey: queryKeys.audit() });
+    previousOrgId.current = activeOrgId;
+  }, [activeOrgId, queryClient]);
+
   const baseUser = clerkUser ? mapClerkUser(clerkUser) : null;
   const user = baseUser
     ? { ...baseUser, role: activeOrg ? workspace.organizationRoles[activeOrg.id] ?? 'viewer' : 'viewer' }

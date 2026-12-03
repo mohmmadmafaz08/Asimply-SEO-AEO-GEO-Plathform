@@ -67,6 +67,28 @@ test('a previous run can be selected, survives refresh and back, and Return to l
   await expect(page.getByText(/Viewing a historical analysis/)).toHaveCount(0);
 });
 
+test('the browser reads audit results only through bounded server queries (M4.6)', async ({ page }) => {
+  const tableReads: string[] = [];
+  const pageSizes: Promise<number | null>[] = [];
+  page.on('request', (request) => {
+    if (/\/rest\/v1\/analysis_(findings|pages|finding_pages|page_links|url_checks)\?/.test(request.url())) tableReads.push(request.url());
+  });
+  page.on('response', (response) => {
+    if (!/\/rest\/v1\/rpc\/audit_/.test(response.url())) return;
+    pageSizes.push(response.json().then((body: { items?: unknown[] }) => (Array.isArray(body.items) ? body.items.length : null), () => null));
+  });
+  const id = projectId();
+  for (const path of ['', '/issues', '/pages', '/history']) {
+    await page.goto(`/app/p/${id}/audit${path}`);
+    await expect(page.getByRole('heading', { name: 'Website Audit', level: 1 })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+  }
+  const sizes = (await Promise.all(pageSizes)).filter((size): size is number => size !== null);
+  expect(tableReads, 'no whole-table reads of findings or pages').toEqual([]);
+  expect(sizes.length).toBeGreaterThan(0);
+  expect(Math.max(...sizes), 'every list response is at most one page').toBeLessThanOrEqual(25);
+});
+
 test('a run ID from another project or tenant shows nothing', async ({ page }) => {
   await page.goto(`/app/p/${projectId()}/audit?run=00000000-0000-4000-8000-000000000000`);
   await expect(page.getByText('Analysis not available')).toBeVisible();

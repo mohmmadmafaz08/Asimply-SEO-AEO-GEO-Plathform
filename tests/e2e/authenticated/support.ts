@@ -18,6 +18,9 @@ export function projectId(): string {
   return process.env.E2E_PROJECT_ID ?? '';
 }
 
+const READ_ONLY_RPC =
+  /^\/rest\/v1\/rpc\/audit_(run_overview|finding_facets|findings|finding|finding_pages|pages|page|link_targets|link_referrers|history|compare)$/;
+
 /**
  * Skips signed-in specs only when credentials are not configured, and makes every test
  * read-only: any write to the database or any analysis/verification call fails the test.
@@ -34,6 +37,9 @@ export function useSignedInWorkspace() {
     await page.route('**/rest/v1/**', (route: Route) => {
       const method = route.request().method();
       if (method === 'GET' || method === 'HEAD') return route.fallback();
+      // The audit read functions (M4.6) are called with POST but only read (declared STABLE, no writes).
+      // Only these names are allowed; any other POST is still a violation.
+      if (method === 'POST' && READ_ONLY_RPC.test(new URL(route.request().url()).pathname)) return route.fallback();
       violations.push(`${method} ${new URL(route.request().url()).pathname}`);
       return route.abort();
     });

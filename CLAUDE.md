@@ -18,7 +18,10 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.4 are built; M4 is delivered phase by phase, each reviewed and approved before the next.
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.6 are built; M4 is delivered phase by phase, each reviewed and approved before the next.
+- Website Audit data is read only through the server-side `public.audit_*` RPCs (M4.6: security invoker under RLS,
+  bounded cursor pages, exact counts). Do not add browser-side bulk reads of findings or pages, and do not add
+  `security definer` read functions. Redaction in those responses is display minimization, not an access boundary.
 - Local development only. No production deployment, hosted migrations, Edge Function deploys or pushes without explicit approval.
 - Until a feature has a real backend, its screen shows an honest empty or "not configured" state.
 
@@ -108,7 +111,7 @@ supabase/functions/         Edge Functions (Deno): create-verification, verify-s
 src/app-routes/             routes
 src/components/, src/features/, src/lib/
 tests/                      unit tests (*.test.ts[x]), fixtures/, helpers/, e2e/ (Playwright)
-scripts/                    E2E stack, secret scan, tooling
+scripts/                    E2E stack, secret scan, tooling, bench/ (audit query benchmarks, local only)
 ```
 
 Backend-only code lives in `supabase/functions/_shared` (the "server" rules above apply there).
@@ -123,6 +126,10 @@ Backend-only code lives in `supabase/functions/_shared` (the "server" rules abov
 - End to end: `npm run test:e2e` (isolated local Supabase; reload data with `npm run test:e2e:db -- load`; 3 workers locally)
 - Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
 - Secret scan: `npm run check:secrets` (tracked files) and `npm run check:secrets:history`
+- Audit query benchmarks (local stack only; `supabase db reset --local` afterwards): seed with
+  `Get-Content scripts/bench/audit-seed.sql -Raw | docker exec -i <db container> psql -U supabase_admin -d postgres`,
+  then `node scripts/bench/audit-bench.mjs [iterations] [out.json]`; index candidates with `scripts/bench/audit-index-candidates.sql`.
+  Indexes are added only when these measurements justify them.
 - Local database: `supabase start` and `supabase stop`. The CLI is linked to the hosted development project: never use `--linked`/`--remote` for writes without explicit approval.
 
 ## Definition of Done

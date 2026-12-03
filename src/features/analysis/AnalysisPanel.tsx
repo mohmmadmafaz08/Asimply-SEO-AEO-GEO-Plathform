@@ -6,9 +6,9 @@ import { Skeleton } from '@/src/components/ui/skeleton';
 import { ErrorState } from '@/src/components/shared/States';
 import type { AnalysisRun, AnalysisRunsSummary } from '@/src/lib/api/analysisApi';
 import { formatDateTime } from '@/src/lib/utils';
-import { SEVERITIES, SEVERITY_LABELS, type SeverityCounts, severityCounts } from '@/src/features/audit/model';
+import { SEVERITIES, SEVERITY_LABELS, type SeverityCounts, severityCountsFrom } from '@/src/features/audit/model';
 import { auditPath } from '@/src/features/audit/auditParams';
-import { useRunFindings } from '@/src/features/audit/useAudit';
+import { useAuditOverview } from '@/src/features/audit/useAudit';
 import { analysisView, STAGE_LABELS } from './stages';
 import { StageList } from './StageList';
 import { useAnalysisRuns, useStartAnalysis } from './useAnalysisRuns';
@@ -165,9 +165,10 @@ export function AnalysisPanelView({
 export function AnalysisPanel({ projectId, canStart }: { projectId: string; canStart: boolean }) {
   const runs = useAnalysisRuns(projectId);
   const start = useStartAnalysis(projectId);
-  // Same project-scoped, cached query the Website Audit uses, so no duplicate request.
-  const findings = useRunFindings(projectId, runs.data?.latestSucceeded?.id ?? null);
-  const severity = findings.isError ? undefined : findings.data ? severityCounts(findings.data.items) : null;
+  // The server's counts of website findings (the cached overview the Website Audit also uses).
+  const overview = useAuditOverview(projectId, runs.data?.latestSucceeded?.id ?? null);
+  const severity = overview.isError || overview.data === null ? undefined
+    : overview.data ? severityCountsFrom(overview.data.counts.by_severity) : null;
 
   return (
     <Card>

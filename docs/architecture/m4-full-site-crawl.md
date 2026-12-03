@@ -406,9 +406,9 @@ pre-approved credit budget, happens in 4.9.
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
 | 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5); **4.5b built 2026-12-03** (see §15.6); **4.5c built 2026-12-03, follow-up awaiting review** (see §15.7) |
 | 4.9 gate | Parser CPU and memory in the Deno Edge runtime with rendered and source HTML processed together | Mandatory before release |
-| 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
+| 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged); comparison and link-target RPCs (screens in 4.7/4.8) | **Built 2026-12-03, awaiting review** (see §15.8) |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
-| 4.8 | Historical comparison | RPC + UI tests |
+| 4.8 | Historical comparison screens (the `audit_compare` contract exists since 4.6) | RPC + UI tests |
 | 4.9 | Real-site validation (§14), release gate | Report |
 
 ### 15.1 Phase 4.1 as built
@@ -892,6 +892,168 @@ low and advisory (the earlier sketch said medium) because a limited crawl cannot
   write a request: two writes are at least the crawl delay apart. It is not a guarantee of network arrival spacing:
   TCP/TLS setup, retransmissions, proxies and the website's own queues can bring two requests closer together (or
   further apart) by the time the server processes them.
+
+### 15.8 Phase 4.6 as built (server-side audit queries)
+
+Migrations `20261209090000_audit_queries.sql` (manifest, helpers, reassessment reference data),
+`…090100_audit_reassessment.sql`, `…090200_audit_read_functions.sql`, `…090300_audit_read_functions_2.sql`,
+`…090400_audit_compare.sql` (comparison and grants). No index migration: none was justified by measurement (below).
+
+**Read architecture.** Eleven `public.audit_*` functions, `language plpgsql stable`, **security invoker** (no
+`security definer` anywhere in the audit code; a pgTAP test asserts it), `search_path = ''`,
+`plan_cache_mode = force_custom_plan`. They run with the caller's Clerk-derived identity, so the existing row-level
+security on every analysis table decides what is visible. Each first reads the requested run of the requested
+project; if it is not visible the answer is `{"status":"not_found"}` and nothing else (other tenants, other projects
+and unknown ids look the same). Execute is revoked from `PUBLIC` and `anon` and granted to `authenticated` and
+`service_role` only; helpers live in the unexposed schema `audit_internal`. Statement time is bounded by the
+`authenticated` role's `statement_timeout = 8s`.
+
+| Function | Returns |
+|---|---|
+| `audit_run_overview(project, run)` | run facts (scope, status, partial, manifest source, sitemap truncation), counts (all, website, limitations, page, site; by severity and category for website findings; by attribution), pages (total, fetched, failed, by status class), link targets (checked, unchecked, by outcome), stored summary (stored / omitted / detected site findings, skipped pages, crawl limitations, usage) |
+| `audit_finding_facets(project, run, filters)` | exact counts of the matching findings by severity, category, attribution, origin, rule |
+| `audit_findings(project, run, filters, sort, cursor, limit)` | findings list without evidence; filters `severity[]`, `category[]`, `attribution[]`, `rule[]`, `origin`, `scope`, `page_id`, `affects_page_id`, `q` (title, rule id, redacted URL of the finding's page or a page it lists); sorts `severity`, `title` |
+| `audit_finding(project, run, finding)` | one finding with its evidence (stored at most 32 KB), redacted |
+| `audit_finding_pages(project, run, finding, filters, cursor, limit)` | affected or referring pages of a finding |
+| `audit_pages(project, run, filters, sort, cursor, limit)` | pages with website finding counts and site findings listing them; filters `q`, `status_class[]`, `indexability[]`, `fetch_status[]`, `in_sitemap`, `has_findings`; sorts `url`, `http_status`, `findings`, `words` |
+| `audit_page(project, run, page)` | stored observations of one page (its findings are read through `audit_findings`, paginated) |
+| `audit_link_targets(project, run, filters, sort, cursor, limit)` / `audit_link_referrers(project, run, check, cursor, limit)` | link-checked targets with outcome and referring-page counts; the fetched pages linking to one target |
+| `audit_history(project, filters, cursor, limit)` | runs newest first with summary counts |
+| `audit_compare(project, base_run, run, filters, cursor, limit)` | comparison (below) |
+
+Lists return `{status, snapshot, items, total, returned, has_more, next_cursor, limit}`: `total` is the exact
+filtered count, `returned` the items in this response; nothing is truncated silently. `snapshot` is `final` for
+finished runs and `live` otherwise (rows can still change; the UI then shows "Page n" without "of m" and says the
+data can change). Default page size 25, maximum 100; anything else is `INVALID_LIMIT`. Unknown filter keys or values,
+lists over 50 entries, search over 200 characters and unknown sorts are rejected (`INVALID_FILTER`, `INVALID_SORT`,
+errcode 22023). `%`, `_` and `\` in searches match literally.
+
+**Cursors.** Opaque base64url `{v:1, t: query type, b: binding, a: id of the last row shown}`, at most 400
+characters. The binding is a hash of the query type, project, run(s) (both for comparisons), the normalized filters
+and the sort, so a cursor used with any other input is `INVALID_CURSOR`. It carries no URL or other sensitive
+value: the anchor row's sort values are read again from the database, and a cursor whose row is no longer in the
+result is rejected (the UI then returns to page 1). Every list orders by one tuple ending in a unique id, used
+identically in `ORDER BY` and in the keyset comparison; every key is NOT NULL (or coalesced) and NULLS LAST is
+stated. URL sorts use the redacted URL, so the order of two pages differing only in a secret does not reveal it.
+
+**Rule manifest.** `analysis_runs.rule_manifest` (`{engine, extractor_version, rules: {id: version}}`) is written by
+`record_rule_manifest` in the worker's first step, before discovery or any rule (so partial and failed runs have it),
+once (a retried step cannot replace it). It is built from the page-rule catalog and `site-rules/catalog.ts`; the site
+engine refuses to emit a finding whose version disagrees with the catalog. Homepage runs use a fixed manifest
+verified against `analysis/rules.ts` (twelve rules, all version 1, unchanged since `2259b11`). Site runs recorded
+before M4.6 have no manifest and none is inferred.
+
+**Historical comparison** (`audit_compare`). Both runs must belong to the project (under RLS), have succeeded, have the
+same scope, and the base run must be older (`incompatible` with reason `same_run`, `run_not_succeeded`,
+`scope_differs`, `base_not_older`). Findings pair on their fingerprint (`sha256(rule | page url | subject)`):
+
+| Class | Meaning |
+|---|---|
+| `persistent` | in both runs, same rule version |
+| `rule_changed` | in both runs, different rule versions (never new or resolved) |
+| `resolved` | only in the base run, and the newer run reassessed the same subject with the evidence that rule needs |
+| `not_reassessed` | only in the base run, without that evidence (reason given) |
+| `new` | only in the newer run, and the base run could have observed it (same requirements, applied to the base run) |
+| `not_comparable_new` | only in the newer run, without that evidence (reason given) |
+
+Reassessment is rule-specific (`audit_internal.rule_evidence`, one row per manifest rule; a unit test keeps the two
+in sync): the other run must have executed the same rule version (manifest; unknown manifest on either side:
+`rule_version_unknown`), and for extractor-sensitive rules the same extractor version. Then, per kind:
+
+- **Status rules** (`availability.not_found` and other HTTP-status rules): the same page with an observed status
+  (`status_observed`); a page now answering 500 resolves a 404 finding and the 500 is new; no status:
+  `status_unknown`. Not a universal 2xx condition. `availability.fetch_failed`: the page fetched.
+- **Page-signal rules** (metadata, headings, canonical declarations, structured data, thin content, hreflang syntax,
+  redirects, noindex-in-sitemap): the page fetched, 2xx, every signal family the rule reads `collected`, content rules
+  with HTML word counts; noindex-in-sitemap also needs a complete sitemap read. Reasons: `page_not_crawled`,
+  `page_failed`, `page_not_2xx`, `signal_incomplete`, `sitemap_incomplete`, `extractor_changed`.
+- **Site rules** first need the other run to have evaluated the rule (`rule_not_evaluated`) without findings left
+  out by the 1,000 limit (`finding_limit`).
+- **Duplicate groups** (titles, descriptions, content, near-duplicates): every affected page reassessed with complete
+  observations (`affected_pages_not_reassessed`), and no group of the same rule in the other run sharing two or more
+  of those pages (`group_changed`: a changed group fingerprint is not a resolution).
+- **Links** (broken, redirects to broken, redirected, to unavailable page): conclusive evidence about the same
+  destination (a link check `reachable`/`redirected`, or the crawled destination 2xx without an availability
+  finding: `destination_available`), or every referring page reassessed with complete links and none linking to it
+  (`links_removed`). Unchecked, restricted, rate-limited or temporarily unreachable destinations still linked are
+  `destination_not_reassessed`. Robots findings: the destination crawled or conclusively checked, or links removed.
+- **Canonical targets**: the declaring page reassessed (head and response headers); it now declares itself or nothing
+  (`declaration_changed`), or the same destination is now available. A different declared string with the target
+  unassessed is `declaration_unverifiable`: the subject hashes the normalized target while pages store the
+  declaration as written, so a cosmetically different string can name the same destination.
+- **hreflang targets**: the page's alternates complete; none left (`declaration_changed`), the destination available,
+  otherwise `destination_not_reassessed` or `declaration_unverifiable`. **Return links**: both pages' heads complete.
+- **Orphans**: the rule evaluated in the other run (which requires complete discovery and link extraction since
+  M4.5c) and the page fetched (`orphan_coverage_insufficient` otherwise).
+
+The response also carries `coverage` (fetched pages of both runs, base pages reassessed, extractor compatibility,
+limitations such as `base_run_partial`, `compared_rule_versions_unknown`, `extractor_changed`) and counts per class and
+per reason. Page rules are judged set-based (one join with the other run's page of the same URL key); site rules go
+through `audit_internal.site_reassessment` (a few hundred calls at most).
+
+**URL privacy and its limits.** Responses redact sensitive query values (the parameter names of `crawl/url-redact.ts`)
+and URL credentials in URLs, descriptions and evidence (strings and object keys, to 8 levels; deeper content is
+omitted), and search matches the redacted form only. **This is display minimization, not a security boundary:**
+`authenticated` keeps table-level SELECT on every analysis table, so a member of the organization can read the stored
+values (URLs, evidence, link targets, check observations) directly through PostgREST, as before M4.6 (a pgTAP test
+documents this). The tenant boundary is row-level security, which is unchanged and tested for every function and
+table. Closing the in-organization gap needs a deviation from the approved invoker-only design (protected
+projections or narrowly scoped definer functions); a design is proposed for review in DEVELOPMENT_STATUS and not
+implemented.
+
+**Frontend.** `src/lib/api/auditApi.ts`, `auditRpc.ts`, `auditSchemas.ts` (zod for every response) and
+`auditComparisonApi.ts` (link targets, comparisons; screens in 4.7/4.8). Hooks in `useAudit.ts` key every query by
+project, run and all inputs and pass React Query's abort signal; Previous / Next use a cursor stack
+(`cursorPages.ts`) keyed by the inputs, so changing run, filters or sort returns to page 1 in the same render and a
+cursor is never sent with other inputs; refresh returns to page 1. Search is debounced (250 ms). Site findings are
+listed (they were dropped by the old inner join), all nine categories are known (four were rejected), page details
+and affected pages are paginated, and the UI separates website issues from analysis limitations, page from
+site-wide findings, stored from omitted findings, measured values from observations not collected, and partial from
+complete crawls. Audit cache entries are removed when the active organization changes; the whole cache is cleared
+when a different user signs in.
+
+**Measured performance** (local stack, laptop, through PostgREST with RLS, 20 calls after 2 warm-ups; seeded with
+`scripts/bench/audit-seed.sql`: 3 organizations, 66 runs, 64,860 findings, 591,100 links; a 300-page run holds
+15,250 findings, 142,700 links, 200 link checks):
+
+| Query (300-page run unless stated) | p50 ms | p95 ms | Bytes |
+|---|---|---|---|
+| overview | 21.9 | 23.0 | 5,715 |
+| facets / facets with combined filters and search | 21.2 / 13.8 | 24.0 / 14.7 | 1,349 / 500 |
+| findings first page / next page (cursor) | 36.4 / 38.6 | 38.1 / 40.0 | 15,235 / 15,301 |
+| findings, combined filters and search / title sort, 100 | 17.5 / 40.9 | 21.8 / 46.6 | 14,996 / 60,524 |
+| findings, affected-page URL search | 49.8 | 66.9 | 14,801 |
+| findings of one page / site findings listing one page | 7.5 / 13.9 | 10.3 / 15.1 | 14,594 / 11,436 |
+| finding detail / affected pages (300) / page detail | 5.3 / 8.6 / 5.7 | 5.6 / 13.9 / 6.1 | 770 / 4,347 / 1,035 |
+| pages, URL sort / findings-per-page sort (100) / status filter and search | 24.8 / 26.6 / 24.9 | 25.6 / 28.9 / 26.9 | 7,775 / 30,392 / 7,787 |
+| link targets / referrers | 11.2 / 6.3 | 11.6 / 8.2 | 6,308 / 4,133 |
+| history (44 runs) | 5.9 | 6.3 | 11,688 |
+| comparison 300 vs 300 pages (18,300 rows, 20% changed), first page / resolved only | 1,486 / 1,388 | 1,543 / 1,672 | 13,176 / 13,299 |
+| 10-page run: overview / findings / pages | 10.3 / 10.5 / 7.7 | 11.7 / 11.3 / 8.8 | |
+| 100-page run: overview / findings / pages | 10.0 / 12.8 / 11.6 | 10.6 / 14.2 / 12.7 | |
+
+Concurrency: 10 users of three tenants each loading a dashboard (overview, facets, findings, pages, history) at
+once, 5 rounds, 250 requests: p50 177 ms, p95 342 ms per request, round wall time p50 283 ms (max 440 ms). Isolation
+checked in the same run (another tenant gets `not_found`).
+
+Changes made because of the measurements (each re-measured): pure helpers inlinable (no `SET` clause); search matches
+the run's pages once instead of per finding (249 → 50 ms); lists materialize ids and sort keys only; overview and
+facets count in one pass with grouping sets (48 → 22 ms); per-page counts aggregated once per run instead of
+correlated (51 → 26 ms in the database); comparison page rules set-based, site-rule lookups batched (4.5 s → 1.4 s);
+`plan_cache_mode = force_custom_plan` (PL/pgSQL switched to a generic plan after five calls and the pages query went
+from 22 to 123 ms; a pgTAP test guards the setting).
+
+**Indexes.** None added. Existing run-scoped indexes serve every query (findings `(run_id, severity_rank, title, id)`,
+`(run_id, page_id)`, `(run_id, fingerprint)`; pages `(run_id, normalized_url, id)`, `(run_id, url_hash)`; finding
+pages `(page_id)`, `(finding_id, page_id)`; links `(run_id, to_url_hash)`, `(page_id, to_url_hash)`; checks
+`(run_id, url_hash)`; runs `(project_id, created_at desc)`). Each function scans one run (at most ~16,000 findings) to
+return exact counts, so an extra ordering index does not remove work. Candidates measured with
+`scripts/bench/audit-index-candidates.sql` (median of 15 in-database calls, without / with): `pg_trgm` GIN on
+`analysis_findings.title` 48.9 / 45.8 ms (title search) and 44.7 / 45.2 ms (URL search); `(run_id, title,
+severity_rank, id)` 33.6 / 33.3 ms (title sort); `(run_id, attribution, severity_rank, id)` 29.1 / 29.1 ms and 17.3 /
+17.4 ms (list, facets); `(run_id, page_id, attribution)` 2.9 / 3.0 ms and 22.0 / 19.2 ms (page findings, pages
+sort); `analysis_url_checks (run_id, outcome, id)` 6.0 / 8.2 ms. No gain beyond noise, so none justifies its write
+cost.
 
 ## 16. Acceptance criteria
 

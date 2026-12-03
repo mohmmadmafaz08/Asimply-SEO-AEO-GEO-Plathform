@@ -97,7 +97,7 @@ test('while a new analysis runs, the previous results stay and starting again is
   await expect(page.locator('li[data-state="current"]')).toHaveCount(1);
   const runAgain = page.getByRole('button', { name: 'Run again' });
   if (await runAgain.count()) await expect(runAgain).toBeDisabled();
-  await expect(page.getByText('Total findings')).toBeVisible();
+  await expect(page.getByText('Website findings')).toBeVisible();
 });
 
 test('after a failed analysis, the error and retry show and previous results stay', async ({ page }) => {
@@ -106,7 +106,7 @@ test('after a failed analysis, the error and retry show and previous results sta
   await expect(page.getByText('The latest analysis failed')).toBeVisible();
   await expect(page.getByText(runs.failed.errorCode ?? '')).toBeVisible();
   await expect(page.getByText('Previous successful results are still shown below.')).toBeVisible();
-  await expect(page.getByText('Total findings')).toBeVisible();
+  await expect(page.getByText('Website findings')).toBeVisible();
 });
 
 test('Overview summarises severities and links to the audit', async ({ page }) => {

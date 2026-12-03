@@ -1,4 +1,4 @@
-import { categorySchema, type FindingCategory, type FindingSeverity, severitySchema } from '@/src/lib/api/auditApi';
+import { categorySchema, type FindingCategory, type FindingSeverity, severitySchema } from '@/src/lib/api/auditSchemas';
 import { projectPath } from '@/src/features/workspace/sections';
 import { EMPTY_FILTERS, type FindingFilters } from './model';
 
@@ -15,12 +15,15 @@ export function isAuditTab(value: string | undefined | null): value is AuditTabI
   return AUDIT_TABS.some((tab) => tab.id === value);
 }
 
+/**
+ * Audit state kept in the URL: the run, open detail panels and the issue filters. The position within
+ * a list is not: it is a server cursor, so a refresh returns to the first page.
+ */
 export type AuditSearch = {
   runId: string | null;
   findingId: string | null;
   pageId: string | null;
   filters: FindingFilters;
-  pageNumber: number;
 };
 
 /** A partial state, or a function of the latest state (for changes that depend on it, like toggles). */
@@ -45,7 +48,7 @@ const isCategory = (value: string): value is FindingCategory => categorySchema.s
 
 /** Reads audit state from the URL. Unknown or malformed values fall back to defaults. */
 export function parseAuditSearch(params: URLSearchParams): AuditSearch {
-  const pageNumber = Number(params.get('p'));
+  const source = params.get('source');
   return {
     runId: idParam(params.get('run')),
     findingId: idParam(params.get('finding')),
@@ -54,9 +57,9 @@ export function parseAuditSearch(params: URLSearchParams): AuditSearch {
       query: (params.get('q') ?? '').slice(0, 200),
       severities: listParam(params.get('severity'), isSeverity),
       categories: listParam(params.get('category'), isCategory),
+      source: source === 'website' || source === 'limitations' ? source : null,
       sort: params.get('sort') === 'title' ? 'title' : EMPTY_FILTERS.sort,
     },
-    pageNumber: Number.isInteger(pageNumber) && pageNumber > 0 ? pageNumber : 1,
   };
 }
 
@@ -72,8 +75,8 @@ export function auditSearchParams(state: Partial<AuditSearch>): URLSearchParams 
   if (filters?.query.trim()) params.set('q', filters.query);
   if (filters?.severities.length) params.set('severity', filters.severities.join(','));
   if (filters?.categories.length) params.set('category', filters.categories.join(','));
+  if (filters?.source) params.set('source', filters.source);
   if (filters && filters.sort !== EMPTY_FILTERS.sort) params.set('sort', filters.sort);
-  if (state.pageNumber && state.pageNumber > 1) params.set('p', String(state.pageNumber));
   return params;
 }
 

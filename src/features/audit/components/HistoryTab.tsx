@@ -3,11 +3,11 @@ import { Button } from '@/src/components/ui/button';
 import { Skeleton } from '@/src/components/ui/skeleton';
 import { ErrorState } from '@/src/components/shared/States';
 import { StatusBadge } from '@/src/components/shared/Badges';
-import type { AnalysisRun } from '@/src/lib/api/analysisApi';
+import type { AuditHistoryItem } from '@/src/lib/api/auditSchemas';
 import { formatDateTime } from '@/src/lib/utils';
 import { STAGE_LABELS } from '@/src/features/analysis/stages';
 import { formatDuration, runDurationMs, runReference, SCOPE_LABELS } from '../model';
-import { useRunHistory } from '../useAudit';
+import { errorMessage, useRunHistory } from '../useAudit';
 
 type Props = {
   projectId: string;
@@ -16,20 +16,35 @@ type Props = {
   runHref: (runId: string) => string;
 };
 
-function RunStatus({ run }: { run: AnalysisRun }) {
+const duration = (run: AuditHistoryItem) => formatDuration(runDurationMs({ startedAt: run.started_at, finishedAt: run.finished_at }));
+
+function RunStatus({ run }: { run: AuditHistoryItem }) {
   if (run.status === 'running' || run.status === 'queued') {
-    return <span className="text-[12px] text-[var(--text-secondary)]">{STAGE_LABELS[run.stage]}</span>;
+    return <span className="text-[12px] text-[var(--text-secondary)]">{STAGE_LABELS[run.stage as keyof typeof STAGE_LABELS] ?? 'In progress'}</span>;
   }
   return <StatusBadge status={run.status === 'succeeded' ? 'completed' : 'failed'} />;
 }
 
-function RunAction({ run, viewed, href }: { run: AnalysisRun; viewed: boolean; href: string }) {
+function RunAction({ run, viewed, href }: { run: AuditHistoryItem; viewed: boolean; href: string }) {
   if (run.status !== 'succeeded') {
     return <span className="text-[12px] text-[var(--text-muted)]">{run.status === 'failed' ? 'No results' : 'In progress'}</span>;
   }
   if (viewed) return <span className="text-[12px] font-medium text-[var(--accent)]">Viewing</span>;
   return <Button asChild size="sm" variant="outline"><Link to={href}>View results<span className="sr-only"> of {runReference(run.id)}</span></Link></Button>;
 }
+
+/** Stored findings; for site runs, analysis limitations are named apart and partial runs are marked. */
+function Findings({ run }: { run: AuditHistoryItem }) {
+  if (run.status !== 'succeeded') return <>—</>;
+  return (
+    <span className="tabular-nums">
+      {run.findings_count}
+      {run.summary && run.summary.limitations_total > 0 && <span className="block text-[11px] text-[var(--text-muted)]">{run.summary.limitations_total} limitations</span>}
+    </span>
+  );
+}
+
+const pagesText = (run: AuditHistoryItem) => (run.status === 'succeeded' ? `${run.pages_done}${run.partial ? ' (partial)' : ''}` : '—');
 
 export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref }: Props) {
   const history = useRunHistory(projectId);
@@ -38,10 +53,11 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
     return <div className="space-y-2" role="status" aria-label="Loading analysis history"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>;
   }
   if (history.isError) {
-    return <ErrorState message={history.error instanceof Error ? history.error.message : 'Could not load analysis history.'} onRetry={() => void history.refetch()} />;
+    return <ErrorState message={errorMessage(history.error, 'Could not load analysis history.')} onRetry={() => void history.refetch()} />;
   }
-  const runs = history.data.pages.flatMap((page) => page.runs);
+  const runs = history.data.pages.flatMap((page) => page.items);
   if (runs.length === 0) return <p className="text-[13px] text-[var(--text-secondary)]">No analysis has run for this website yet.</p>;
+  const latestBadge = <span className="ml-2 rounded-[4px] border border-[var(--border)] px-1 text-[10px] text-[var(--text-secondary)]">Latest</span>;
 
   return (
     <div className="space-y-3">
@@ -68,19 +84,19 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
                 className={run.id === viewedRunId ? 'bg-[var(--accent-soft)]/40' : undefined}>
                 <td className="whitespace-nowrap px-3 py-2.5">
                   <span className="font-mono text-[12px] text-[var(--text-primary)]">{runReference(run.id)}</span>
-                  {run.id === latestSucceededId && <span className="ml-2 rounded-[4px] border border-[var(--border)] px-1 text-[10px] text-[var(--text-secondary)]">Latest</span>}
+                  {run.id === latestSucceededId && latestBadge}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-[var(--text-secondary)]">{SCOPE_LABELS[run.scope]}</td>
                 <td className="px-3 py-2.5">
                   <RunStatus run={run} />
-                  {run.status === 'failed' && run.errorCode && <div className="font-mono text-[10px] text-[var(--text-muted)]">{run.errorCode}</div>}
+                  {run.status === 'failed' && run.error_code && <div className="font-mono text-[10px] text-[var(--text-muted)]">{run.error_code}</div>}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.createdAt)}</td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.startedAt)}</td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.finishedAt)}</td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatDuration(runDurationMs(run))}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{run.status === 'succeeded' ? run.pagesDone : '—'}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{run.status === 'succeeded' ? run.findingsCount : '—'}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.created_at)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.started_at)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.finished_at)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{duration(run)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{pagesText(run)}</td>
+                <td className="px-3 py-2.5 text-right"><Findings run={run} /></td>
                 <td className="px-3 py-2.5 text-right"><RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} /></td>
               </tr>
             ))}
@@ -94,19 +110,19 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[12px] text-[var(--text-primary)]">{runReference(run.id)}</span>
-                {run.id === latestSucceededId && <span className="rounded-[4px] border border-[var(--border)] px-1 text-[10px] text-[var(--text-secondary)]">Latest</span>}
+                {run.id === latestSucceededId && latestBadge}
                 <RunStatus run={run} />
               </div>
               <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
             </div>
-            {run.status === 'failed' && run.errorCode && <div className="font-mono text-[10px] text-[var(--text-muted)]">{run.errorCode}</div>}
+            {run.status === 'failed' && run.error_code && <div className="font-mono text-[10px] text-[var(--text-muted)]">{run.error_code}</div>}
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">
-              <div><dt className="text-[var(--text-muted)]">Requested</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.createdAt)}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Completed</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.finishedAt)}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Duration</dt><dd className="tabular-nums text-[var(--text-primary)]">{formatDuration(runDurationMs(run))}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Requested</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.created_at)}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Completed</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.finished_at)}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Duration</dt><dd className="tabular-nums text-[var(--text-primary)]">{duration(run)}</dd></div>
               <div><dt className="text-[var(--text-muted)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[run.scope]}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Pages</dt><dd className="tabular-nums text-[var(--text-primary)]">{run.status === 'succeeded' ? run.pagesDone : '—'}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Findings</dt><dd className="tabular-nums text-[var(--text-primary)]">{run.status === 'succeeded' ? run.findingsCount : '—'}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Pages</dt><dd className="tabular-nums text-[var(--text-primary)]">{pagesText(run)}</dd></div>
+              <div><dt className="text-[var(--text-muted)]">Findings</dt><dd className="text-[var(--text-primary)]"><Findings run={run} /></dd></div>
             </dl>
           </li>
         ))}

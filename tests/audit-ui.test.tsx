@@ -2,16 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { AnalysisRun, AnalysisRunsSummary } from '../src/lib/api/analysisApi.ts';
-import type { AuditFinding, AuditPage, BoundedList } from '../src/lib/api/auditApi.ts';
+import type { AuditFindingDetail, AuditOverview, AuditPageDetail } from '../src/lib/api/auditSchemas.ts';
 import { OverviewTab } from '../src/features/audit/components/OverviewTab.tsx';
-import { IssuesTab } from '../src/features/audit/components/IssuesTab.tsx';
 import { PageInspection } from '../src/features/audit/components/PageDetail.tsx';
 import { FindingInspection } from '../src/features/audit/components/FindingDetail.tsx';
 import { AuditHeader } from '../src/features/audit/components/AuditHeader.tsx';
+import { Pager } from '../src/features/audit/components/primitives.tsx';
 import { ZERO_FINDINGS_MESSAGE } from '../src/features/audit/components/states.tsx';
-import { EMPTY_FILTERS } from '../src/features/audit/model.ts';
+import { fixtureRpc } from './fixtures/audit-rpc.ts';
+import { latestFindings, latestPages, LATEST_RUN, OLDER_RUN, PROJECT_ID } from './fixtures/audit-fixtures.ts';
+import { plainText, renderResolved } from './helpers/audit-render.ts';
 
 // Synthetic fixtures for rendering tests only. They never reach production data or UI.
 const RUN: AnalysisRun = {
@@ -19,77 +22,79 @@ const RUN: AnalysisRun = {
   pagesDone: 1, findingsCount: 0, errorCode: null, errorMessage: null, createdAt: '2026-11-29T11:43:56.309Z',
   startedAt: '2026-11-29T11:43:58.217Z', finishedAt: '2026-11-29T11:44:05.334Z',
 };
-const PAGE_ID = '11111111-1111-4111-8111-111111111111';
 
-function finding(overrides: Partial<AuditFinding>): AuditFinding {
-  return {
-    id: `f-${overrides.ruleId}`, runId: RUN.id, pageId: PAGE_ID, pageUrl: 'https://example.test/', ruleId: 'content.thin',
-    ruleVersion: 1, category: 'content', severity: 'low', title: 'Little text content', description: 'The main content has about 90 words.',
-    recommendation: 'Explain what you offer in plain text.', evidence: { word_count: 90 }, detectedAt: '2026-11-29T11:44:04Z',
-    ...overrides,
-  };
+const render = (node: ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
+const overviewOf = (runId: string) => fixtureRpc('audit_run_overview', { p_project_id: PROJECT_ID, p_run_id: runId }) as AuditOverview;
+
+async function renderOverview(overview: AuditOverview) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  const html = await renderResolved(client, () => renderToStaticMarkup(
+    <QueryClientProvider client={client}><MemoryRouter>
+      <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref="/i" findingHref={(id) => `/f/${id}`} />
+    </MemoryRouter></QueryClientProvider>,
+  ));
+  client.clear();
+  return plainText(html);
 }
 
-const SYNTHETIC = [
-  finding({ ruleId: 'availability.http_error', category: 'availability', severity: 'critical', title: 'Page returned HTTP 500', evidence: { http_status: 500 } }),
-  finding({ ruleId: 'metadata.description.missing', category: 'metadata', severity: 'medium', title: 'Meta description is missing', evidence: {} }),
-  finding({ ruleId: 'content.thin' }),
-];
-
-const list = <T,>(items: T[], total = items.length): BoundedList<T> => ({ items, total, truncated: total > items.length });
-const render = (node: ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
-const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-
-test('zero findings shows the honest message and no quality claims', () => {
-  const html = render(<OverviewTab run={RUN} findings={list([])} issuesHref="/i" findingHref={() => '/f'} />);
-  assert.match(html, new RegExp(ZERO_FINDINGS_MESSAGE.replace('.', '\\.')));
-  assert.match(text(html), /Pages analysed 1/);
-  assert.match(text(html), /Total findings 0/);
-  assert.doesNotMatch(html, /100%|perfect|fully optimi[sz]ed|guarantee/i);
-  assert.doesNotMatch(html, /Highest-priority findings/, 'no empty preview or chart');
+test('zero findings shows the honest message and no quality claims', async () => {
+  const text = await renderOverview(overviewOf(OLDER_RUN));
+  assert.match(text, new RegExp(ZERO_FINDINGS_MESSAGE.replace('.', '\\.')));
+  assert.match(text, /Pages analysed 1/);
+  assert.match(text, /Website findings 0/);
+  assert.doesNotMatch(text, /100%|perfect|fully optimi[sz]ed|guarantee/i);
+  assert.doesNotMatch(text, /Highest-priority findings/, 'no empty preview or chart');
 });
 
-test('overview metrics and severity counts match the findings dataset', () => {
-  const html = text(render(<OverviewTab run={{ ...RUN, findingsCount: 3 }} findings={list(SYNTHETIC)} issuesHref="/i" findingHref={(id) => `/f/${id}`} />));
-  assert.match(html, /Total findings 3/);
-  assert.match(html, /Critical 1/);
-  assert.match(html, /High 0/);
-  assert.match(html, /Medium 1/);
-  assert.match(html, /Low 1/);
-  assert.doesNotMatch(html, /\d+(\.\d+)?%/, 'no invented percentages in text');
-  assert.ok(html.indexOf('Page returned HTTP 500') < html.indexOf('Meta description is missing'), 'preview ordered by severity');
+test('overview metrics are the server counts; the preview is the most severe website findings', async () => {
+  const text = await renderOverview(overviewOf(LATEST_RUN));
+  assert.match(text, /Website findings 6/);
+  assert.match(text, /Critical 1/);
+  assert.match(text, /High 1/);
+  assert.match(text, /Medium 2/);
+  assert.match(text, /Low 2/);
+  assert.doesNotMatch(text, /\d+(\.\d+)?%/, 'no invented percentages in text');
+  assert.ok(text.indexOf('Page returned HTTP 503') < text.indexOf('Meta description is missing'), 'preview ordered by severity');
 });
 
-test('the issues explorer filters by search and shows a reset state when nothing matches', () => {
-  const props = { findings: list(SYNTHETIC), pageNumber: 1, onFiltersChange: () => undefined, onPageChange: () => undefined, findingHref: (id: string) => `/f/${id}` };
-  const all = text(render(<IssuesTab {...props} filters={EMPTY_FILTERS} />));
-  assert.match(all, /3 of 3 findings/);
-  const searched = text(render(<IssuesTab {...props} filters={{ ...EMPTY_FILTERS, query: 'meta' }} />));
-  assert.match(searched, /1 of 3 findings/);
-  assert.doesNotMatch(searched, /Page returned HTTP 500/);
-  const none = text(render(<IssuesTab {...props} filters={{ ...EMPTY_FILTERS, severities: ['high'] }} />));
-  assert.match(none, /No findings match the selected filters/);
-  assert.match(none, /Reset filters/);
+test('the overview separates website issues from limitations, page from site findings, stored from omitted, and says when a crawl was partial', async () => {
+  const base = overviewOf(LATEST_RUN);
+  const site: AuditOverview = {
+    ...base,
+    run: { ...base.run, scope: 'site', partial: true },
+    counts: { ...base.counts, limitations: 2, page_findings: 5, site_findings: 1 },
+    pages: { ...base.pages, failed: 1 },
+    summary: {
+      pages_fetched: 9, pages_failed: 1, pages_skipped: 4, page_findings: 5, site_findings_stored: 1, site_findings_omitted: 3,
+      site_findings_detected: 4, limitations_total: 2, crawl_limitations: {},
+    },
+  };
+  const text = await renderOverview(site);
+  assert.match(text, /Partial analysis: not every page of the website was crawled/);
+  assert.match(text, /1 page could not be fetched/);
+  assert.match(text, /2 analysis limitations are listed separately in Issues: they describe what the analysis could not observe, not problems of the website/);
+  assert.match(text, /5 page findings and 1 site-wide findings are stored/);
+  assert.match(text, /3 further site-wide findings were detected but not stored \(4 detected, at most 1,000 are kept/);
+  assert.match(text, /Canonical links/, 'site runs list every category');
 });
 
-test('the issues explorer shows the zero-findings message instead of an empty table', () => {
-  const html = render(<IssuesTab findings={list([])} filters={EMPTY_FILTERS} pageNumber={1}
-    onFiltersChange={() => undefined} onPageChange={() => undefined} findingHref={() => '/f'} />);
-  assert.match(html, /No issues were detected by the implemented homepage checks/);
-  assert.doesNotMatch(html, /<table/);
+test('the pager shows "of m" only for a final snapshot, and nothing for a single page', () => {
+  const props = { label: 'Findings pages', pageNumber: 2, pageSize: 25, total: 60, hasMore: true, onPrevious: () => undefined, onNext: () => undefined };
+  assert.match(plainText(render(<Pager {...props} snapshot="final" />)), /Page 2 of 3/);
+  const live = plainText(render(<Pager {...props} snapshot="live" />));
+  assert.match(live, /Page 2/);
+  assert.doesNotMatch(live, /of 3/, 'no page count while the data can change');
+  assert.equal(render(<Pager {...props} pageNumber={1} hasMore={false} snapshot="final" />), '');
 });
 
-const PAGE: AuditPage = {
-  id: PAGE_ID, runId: RUN.id, url: 'https://example.test/', finalUrl: 'https://example.test/', httpStatus: 200,
-  title: 'mafazstudios — App & Web Development Studio', metaDescription: null,
-  headings: [{ level: 1, text: 'Home' }, { level: 3, text: 'Skipped' }, { level: 2, text: 'Section' }],
-  internalLinkCount: 2, externalLinkCount: 1, wordCount: 402, fetchedAt: '2026-11-29T11:44:02Z',
+const PAGE: AuditPageDetail = {
+  ...latestPages[0], title: 'mafazstudios — App & Web Development Studio', word_count: 402, internal_link_count: 2, external_link_count: 1,
+  headings: [{ level: 1, text: 'Home' }, { level: 3, text: 'Skipped' }, { level: 2, text: 'Section' }], findings: 1,
 };
 
 test('page inspection shows metadata with character counts, the heading outline and link counts', () => {
-  const skipped = finding({ ruleId: 'headings.level_skipped', category: 'headings', title: 'Heading levels are skipped', evidence: { from_level: 1, to_level: 3, heading: 'Skipped' } });
-  const html = render(<PageInspection page={PAGE} findings={[skipped]} findingHref={() => '/f'} />);
-  const plain = text(html);
+  const html = render(<PageInspection page={PAGE} flagged={new Set([1])} findings={<p>list</p>} siteFindings={null} />);
+  const plain = plainText(html);
   assert.match(plain, /mafazstudios — App &amp; Web Development Studio 43 characters/);
   assert.match(plain, /Meta description Not found/);
   assert.ok(plain.indexOf('H1 Home') < plain.indexOf('H3 Skipped') && plain.indexOf('H3 Skipped') < plain.indexOf('H2 Section'));
@@ -98,23 +103,47 @@ test('page inspection shows metadata with character counts, the heading outline 
   assert.match(plain, /Words in main content 402/);
   assert.match(plain, /Only link counts are stored/);
   assert.match(plain, /Findings on this page \(1\)/);
+  assert.doesNotMatch(plain, /Site-wide findings listing this page/, 'no empty site-wide section');
+});
+
+test('page inspection never presents an unobserved value as measured', () => {
+  const failed: AuditPageDetail = { ...PAGE, fetch_status: 'failed', fetch_error_code: 'PROVIDER_FAILED', title: null, http_status: null,
+    signal_status: { rendered_head: 'unavailable', content: 'unavailable', links: 'unavailable', headings: 'unavailable' } };
+  const plain = plainText(render(<PageInspection page={failed} flagged={new Set()} findings={null} siteFindings={null} />));
+  assert.match(plain, /Not fetched \(PROVIDER_FAILED\)/);
+  assert.match(plain, /Title Not collected/, 'not "Not found": the head was never observed');
+  assert.match(plain, /Words in main content Not measured/);
+  assert.match(plain, /Internal links Not measured/);
+  assert.match(plain, /Headings were not collected for this page/);
+  const markdownOnly: AuditPageDetail = { ...PAGE, word_count_source: 'provider_markdown', signal_status: { rendered_head: 'collected', content: 'unavailable', links: 'collected', headings: 'collected' } };
+  assert.match(plainText(render(<PageInspection page={markdownOnly} flagged={new Set()} findings={null} siteFindings={null} />)), /Words in main content Not measured/);
 });
 
 test('finding inspection separates observed evidence from the recommendation', () => {
-  const html = text(render(<FindingInspection finding={SYNTHETIC[0]} pageHref="/p" />));
+  const html = plainText(render(<FindingInspection finding={latestFindings[0]} pageHref="/p" />));
   assert.ok(html.indexOf('Observed') < html.indexOf('Why it matters'));
   assert.ok(html.indexOf('Why it matters') < html.indexOf('Recommended action'));
-  assert.match(html, /HTTP status 500/);
+  assert.match(html, /HTTP status 503/);
   assert.match(html, /availability\.http_error · version 1/);
+  assert.match(html, /Website issue/);
   assert.match(html, /Not AI-generated/);
+});
+
+test('a site-wide finding names its scope and shows nested evidence as text', () => {
+  const site: AuditFindingDetail = { ...latestFindings[1], page: null, scope: 'site', affected_pages: 3, attribution: 'website',
+    evidence: { pairs: [{ a: 'https://fixture.example/a', b: 'https://fixture.example/b' }], pairs_total: 1 } };
+  const plain = plainText(render(<FindingInspection finding={site} pageHref={null} affected={<p>affected list</p>} />));
+  assert.match(plain, /Scope Site-wide: 3 pages/);
+  assert.match(plain, /Affected pages \(3\) affected list/);
+  assert.match(plain, /pairs \[\{&quot;a&quot;:&quot;https:\/\/fixture\.example\/a&quot;/);
 });
 
 test('untrusted page content is rendered as text, never as HTML', () => {
   const hostile = { ...PAGE, title: '<img src=x onerror=alert(1)>', headings: [{ level: 1, text: '<script>alert(1)</script>' }] };
-  const html = render(<PageInspection page={hostile} findings={[]} findingHref={() => '/f'} />);
+  const html = render(<PageInspection page={hostile} flagged={new Set()} findings={null} siteFindings={null} />);
   assert.doesNotMatch(html, /<img|<script/);
   assert.match(html, /&lt;script&gt;/);
-  const javascriptUrl = render(<FindingInspection finding={finding({ pageUrl: 'javascript:alert(1)' })} pageHref={null} />);
+  const javascriptUrl = render(<FindingInspection finding={{ ...latestFindings[0], page: { ...latestFindings[0].page!, url: 'javascript:alert(1)' } }} pageHref={null} />);
   assert.doesNotMatch(javascriptUrl, /href="javascript:/);
 });
 
@@ -126,24 +155,27 @@ const header = (s: AnalysisRunsSummary, extra: Partial<Parameters<typeof AuditHe
     canStart starting={false} startError={null} onStart={() => undefined} {...extra} />,
 );
 
-test('the header states the homepage-only scope and the latest analysis time', () => {
-  const plain = text(header(summary({})));
+test('the header states the scope and the latest analysis time', () => {
+  const plain = plainText(header(summary({})));
   assert.match(plain, /Homepage only \(other pages are not crawled yet\)/);
   assert.match(plain, /Up to date with the latest successful analysis/);
   assert.match(plain, /Run again/);
+  const site = plainText(header(summary({}), { viewedRun: { ...RUN, scope: 'site' } }));
+  assert.match(site, /Scope Website/);
+  assert.doesNotMatch(site, /other pages are not crawled yet/);
 });
 
 test('while a new run is active, previous results stay and a duplicate start is disabled', () => {
   const active = { ...RUN, id: 'active', status: 'running' as const, stage: 'analysing' as const, finishedAt: null };
   const html = header(summary({ active }));
-  assert.match(text(html), /A new analysis is running\. The results below are from the previous successful analysis/);
+  assert.match(plainText(html), /A new analysis is running\. The results below are from the previous successful analysis/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>[\s\S]*?Run again/);
   assert.match(html, /data-state="current"/);
 });
 
 test('a failed run shows its error and a retry, and says previous results are kept', () => {
   const failed = { ...RUN, id: 'failed', status: 'failed' as const, stage: 'failed' as const, errorCode: 'FIRECRAWL_TIMEOUT', errorMessage: 'The Firecrawl scrape request timed out.' };
-  const plain = text(header(summary({ latestFailed: failed })));
+  const plain = plainText(header(summary({ latestFailed: failed })));
   assert.match(plain, /The latest analysis failed/);
   assert.match(plain, /FIRECRAWL_TIMEOUT/);
   assert.match(plain, /Previous successful results are still shown below/);
@@ -151,7 +183,7 @@ test('a failed run shows its error and a retry, and says previous results are ke
 });
 
 test('a historical run is labelled and offers a way back to the latest', () => {
-  const plain = text(header(summary({}), { isHistorical: true, viewedRun: { ...RUN, id: '6304084a-cd87-4aa4-8df4-05e5cb33fbe2' } }));
+  const plain = plainText(header(summary({}), { isHistorical: true, viewedRun: { ...RUN, id: '6304084a-cd87-4aa4-8df4-05e5cb33fbe2' } }));
   assert.match(plain, /Viewing a historical analysis #6304084a/);
   assert.match(plain, /Return to latest/);
 });

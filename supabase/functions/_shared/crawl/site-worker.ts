@@ -1,6 +1,7 @@
 import { discover, type DiscoverResult } from './discover-step.ts';
 import { verifyLinks } from './links/phase.ts';
 import { attemptBlocker, RUN_LIMITS } from './limits.ts';
+import { buildRuleManifest } from './rule-manifest.ts';
 import { evaluateSiteRules } from './site-rules/engine.ts';
 import { processNextUrl } from './page-step.ts';
 import type { StopReason } from './site-store.ts';
@@ -54,6 +55,8 @@ export async function runSiteCrawl(
 
   const start = await run('start', async () => {
     await deps.store.transition(runId, 'running', 'discovering');
+    // Before any rule runs, so even a partial or failed run states which rule versions it executed.
+    await deps.store.recordRuleManifest(runId, buildRuleManifest());
     return { at: deps.now() };
   });
   if (isEnded(start)) return ended();
