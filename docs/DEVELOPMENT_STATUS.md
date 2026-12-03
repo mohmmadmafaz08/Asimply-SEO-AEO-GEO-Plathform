@@ -5,11 +5,33 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.5b committed ("M4.5b: Secure internal link verification"); awaiting review.** M4.5c (site rules) is not
-started. The M4.5a follow-up (`caaa7f6`, "M4.5a: Refine failure attribution and evidence persistence") is committed
+**M4.5b follow-up committed ("M4.5b: Harden link verification replay and evidence"); awaiting review.** M4.5b
+(`4ef9134`) was accepted after a targeted static review subject to the corrections below. M4.5c (site rules) is
+not started. The M4.5a follow-up (`caaa7f6`, "M4.5a: Refine failure attribution and evidence persistence") is committed
 and was re-verified in this session (its pgTAP and unit tests pass in the runs below). M4.5a (`6af11bb`) was
 accepted after a targeted AI-assisted review, subject to those corrections. M4.4 (`0e887f0`, `e712dbe`, `b09d0c0`)
 is accepted for continued local development, not production release.
+
+## M4.5b follow-up (review of `4ef9134`; architecture §15.6, "Follow-up")
+
+Each suspected defect was reproduced on `4ef9134` before any change (unit tests in
+`tests/crawl-link-replay.test.ts` and `tests/crawl-link-check.test.ts`; a temporary pgTAP probe for the database).
+
+| # | Review item | Reproduced on `4ef9134` | Fix | Tests |
+|---|---|---|---|---|
+| 1a | 429 recorded, crash before the stop is returned | **Confirmed**: the replayed step sent HEAD /b and /c | Persisted stop: no claim and `begin_link_request` = `stopped` once a 429 is recorded; the coordinator reads `stop` from the database | unit, pgTAP, integration `replay-429` |
+| 1b | Crash after accounting, before sending | Safeguard held (2 counted, 1 observation) | none (uncertain request stays counted) | unit |
+| 1c | Crash after sending, before recording | Observation once, but **crawl delay skipped** (see 2) | see 2 | unit |
+| 1d | Crash after recording, before returning | Safeguard held; local `started`/`stop` counters were still the decision source | Step result = database status; counters removed | unit, integration `crash-after-record` |
+| 1e | Crash after a first 404 | Safeguard held (confirmed once, 30 s apart) | none | unit |
+| 1f | Concurrent execution of one lease key | Observations stayed consistent; **crawl delay violated (0 ms)** | Gate (2) plus claimed-observation count on `record_link_check` | unit, pgTAP |
+| 2 | Crawl delay across retries | **Confirmed**: retry sent 0 ms after the previous request (`sentAny` reset) | `link_last_request_at` persisted; `begin_link_request` returns `wait` until the delay has passed since the run's last request (grant or end of observation) | unit, pgTAP, integration (all gaps ≥ 1 s) |
+| 3 | Evidence validation | **Confirmed**: `reachable` with 404, status 999, method `post`, budget refusal as `reachable`, unknown refusal were all **accepted** | `app_private.link_observation_outcome` derives the outcome from the evidence and rejects malformed/contradictory records; error codes and request accounting checked; confirmation also checks `observed_at` ≥ 30 s and the same destination | 43 adversarial pgTAP |
+| 4 | Redirect evidence | **Confirmed**: requests had no URL; a redirect whose destination changed between observations was **confirmed broken** | Sanitized per-request URLs; `DESTINATION_CHANGED` → `inconclusive`; `broken_via_redirect` and `broken_links_via_redirect` | unit, pgTAP, integration `redirects` |
+| 5 | Integration | — | `supabase/functions/_integration/` harness: real worker, store and Inngest durable execution on the local database, scripted status answers; 6 scenarios | all pass |
+
+Assumption to review: the crawl-delay guarantee is between request grants (`begin_link_request`) and from the end
+of each observation; within one observation the worker pauses after each response.
 
 ## M4.5b as built (details: architecture §15.6)
 
@@ -85,13 +107,13 @@ request. That is AI-assisted review, not independent human sign-off; no human si
 | M4.3 | Site crawl coordinator (leases, retries, delays, cancellation, usage, finalization) | `51c4920`, `38c8783` |
 | M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, `b09d0c0` |
 | M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | `6af11bb`, `caaa7f6` |
-| M4.5b | Secure internal link verification (awaiting review) | "M4.5b: Secure internal link verification" |
+| M4.5b | Secure internal link verification (follow-up awaiting review) | `4ef9134`, "M4.5b: Harden link verification replay and evidence" |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the M4.5b commit (verify with `git status`).
+None after the M4.5b follow-up commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -156,6 +178,19 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-03, M4.5b follow-up)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 443 / 443 pass (433 + 10: 8 in `crawl-link-replay`, 2 in `crawl-link-check`; 7 of them failed on `4ef9134`) |
+| Typecheck, build | pass |
+| Database: reset (20 migrations from empty), `supabase test db` | 450 / 450 pass (389 + 61: 43 in the new `link_evidence_test.sql`, the rest new cases in `link_checks_test.sql`, rewritten for the new signatures) |
+| Deno check, five Edge Functions (+ the integration harness) | pass (exit 0 each) |
+| Secret scan, tracked files | pass (re-run after staging) |
+| E2E (local stack, 3 workers) | 92 / 92 pass (a first attempt did not start: its web server collided with a concurrent `npm run build`; rerun alone passed) |
+| Controlled link integration (real worker, store, Inngest Dev Server; scripted status answers) | 6 / 6 scenarios pass: 404→404 confirmed (4 requests, observations ≥ 30 s apart); 404→200 reachable; cancellation during confirmation (`RUN_CANCELLED`, `unchecked: RUN_ENDED`, 2 requests); 429 + injected crash + replay (1 request, rest `unchecked: RATE_LIMITED`); crash after recording (each target once); redirects (fallback→redirect `redirected`, loop `inconclusive`, off-site `out_of_scope`, changed destination `inconclusive: DESTINATION_CHANGED`, redirect to 404 confirmed with `broken_via_redirect`). Every request gap ≥ 1 s |
+| Recorded integration, 3 pages, real Edge Function, fake Firecrawl | pass: same as before (`/contact` one real HEAD → `reachable`, its evidence accepted by the new validation), 5 findings, 3 fake usage rows, reservation released, **0 Firecrawl credits** |
 
 ## Test results (2026-12-03, M4.5b)
 
@@ -246,6 +281,17 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   (`ROBOTS_NOT_LOADED`). A crawl delay above 15 s checks no links. One 429 ends link verification for the run.
   Targets beyond the plan (200, or fewer by remaining steps/time) are counted as eligible but not checked. Status
   is our own request's view; it can differ from what a browser or search engine sees (geo, bot handling).
+- Link requests are not exactly-once: a crash after a request was granted (or a duplicate step) can send it again;
+  every granted request is counted, so the request budget over-counts rather than under-counts. A concurrent
+  duplicate of a step can send a duplicate request to the same target (spaced by the crawl delay); its
+  observation is discarded.
+- The crawl delay is enforced between request grants and from the end of each observation, on the database's
+  wall clock; within one observation the worker also pauses after each response. Clock skew between database
+  and worker does not affect it (only the database clock is used).
+- Redirect evidence drops query strings of foreign destinations and fragments everywhere; in-site query strings are
+  kept (they identify the page).
+- The controlled integration injects the status fetcher; real HTTP behaviour of `fetchResponseHead` is covered by
+  unit tests with a fake transport and by the recorded integration (one real HEAD).
 - Links are followed from the first 500 distinct targets per page.
 - The timing-ratio complexity tests compare two sizes on one machine; heavy background load could disturb them.
 
@@ -270,8 +316,8 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 ## Pending approvals
 
 1. Review of the M4.5a follow-up (`caaa7f6`, migration `20261204090000_failure_attribution_sitemap_membership.sql`).
-2. Review of M4.5b ("M4.5b: Secure internal link verification", migration
-   `20261205090000_internal_link_verification.sql`), including the added `inconclusive` outcome.
+2. Review of the M4.5b follow-up ("M4.5b: Harden link verification replay and evidence", migration
+   `20261206090000_link_verification_hardening.sql`) on top of `4ef9134`.
 3. M4.5c (site rules and summary) is not started and needs approval.
 
 ## Exact next actionable step

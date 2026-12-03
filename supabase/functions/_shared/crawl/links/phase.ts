@@ -33,7 +33,6 @@ export async function verifyLinks(deps: SiteWorkerDeps, input: LinkPhaseInput, c
   if (plan.planned === 0) return 'done';
 
   let reason: LinkCloseReason | null = tooSlow ? 'CRAWL_DELAY_TOO_LONG' : null;
-  let left = plan.planned;
   let at = plan.at;
   let waitMs = input.crawlDelayMs;
   for (let index = 0; !reason; index += 1) {
@@ -43,15 +42,15 @@ export async function verifyLinks(deps: SiteWorkerDeps, input: LinkPhaseInput, c
       break;
     }
     await control.sleep(`link-delay-${index}`, waitMs);
+    // The result is the database's view after the step (remaining work, persisted stop), so a step
+    // replayed after a crash decides the same way as one that returned normally.
     const result = await control.run(`links-${index}`, () => checkLinks(deps, {
-      runId: input.runId, seedUrl: input.seedUrl, leaseKey: `${input.instanceId}:links-${index}`,
-      crawlDelayMs: input.crawlDelayMs, maxNew: Math.min(left, LINK_CHECK_LIMITS.targetsPerStep),
+      runId: input.runId, seedUrl: input.seedUrl, leaseKey: `${input.instanceId}:links-${index}`, crawlDelayMs: input.crawlDelayMs,
     }));
     if (isEnded(result)) return 'ended';
-    left -= result.started;
     at = result.at;
-    if (result.stop) reason = result.stop === 'rate_limited' ? 'RATE_LIMITED' : 'REQUEST_LIMIT';
-    else if (result.pending > 0 && left > 0) waitMs = input.crawlDelayMs;
+    if (result.stop) reason = result.stop;
+    else if (result.pending > 0) waitMs = input.crawlDelayMs;
     else if (result.awaiting > 0) waitMs = Math.max(input.crawlDelayMs, result.confirmInMs ?? 0);
     else break;
   }

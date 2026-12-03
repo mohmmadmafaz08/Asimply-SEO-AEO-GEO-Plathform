@@ -20,8 +20,24 @@ export type ObserveInput = {
 /** HEAD answers that a GET may contradict (unsupported HEAD, HEAD-only blocking, missing pages). */
 const GET_FALLBACK = new Set([400, 401, 403, 404, 405, 410, 501]);
 
-const bounded = (url: string): string | null => (url.length <= 2048 ? url : null);
 const withoutFragment = (url: string): string => url.replace(/#.*$/, '');
+
+/**
+ * URL as stored evidence: http(s) only, no credentials or fragment, at most 2,048 characters. A
+ * destination outside the site keeps only origin and path, so third-party tokens are never stored.
+ */
+export function evidenceUrl(raw: string, scope: CrawlScope): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  Object.assign(url, { hash: '', username: '', password: '' });
+  if (!scope.hosts.has(url.hostname.toLowerCase().replace(/\.$/, ''))) url.search = '';
+  return url.href.length <= 2048 ? url.href : null;
+}
 
 function nextHop(location: string | null, current: string): string | null {
   if (!location) return null;
@@ -48,7 +64,7 @@ export async function observeLink(input: ObserveInput): Promise<LinkObservation>
   let current = input.url;
   let method: HttpMethod = 'HEAD';
   while (true) {
-    seen.final_url = bounded(current);
+    seen.final_url = evidenceUrl(current, input.scope);
     const refused = await refusal(input, current);
     if (refused) return { ...seen, refused };
     if (seen.requests.length >= LINK_CHECK_LIMITS.requestsPerObservation) return { ...seen, error: 'TOO_MANY_REDIRECTS' };
@@ -56,15 +72,16 @@ export async function observeLink(input: ObserveInput): Promise<LinkObservation>
     if (!(await input.beginRequest())) return { ...seen, refused: 'budget' };
     visited.add(withoutFragment(current));
     const lower = method === 'HEAD' ? 'head' : 'get';
+    const requested = seen.final_url;
     let answer: { status: number; location: string | null };
     try {
       answer = await input.fetch(current, method);
     } catch (error) {
       if (!(error instanceof OutboundError)) throw error;
-      seen.requests.push({ method: lower, status: null, error: error.code });
+      seen.requests.push({ method: lower, url: requested, status: null, error: error.code });
       return { ...seen, method: lower, status: null, error: error.code };
     }
-    seen.requests.push({ method: lower, status: answer.status, error: null });
+    seen.requests.push({ method: lower, url: requested, status: answer.status, error: null });
     Object.assign(seen, { method: lower, status: answer.status });
     if (method === 'HEAD') seen.head_status = answer.status;
     if (answer.status >= 300 && answer.status < 400 && answer.status !== 304) {

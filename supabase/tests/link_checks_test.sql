@@ -17,7 +17,7 @@ CREATE FUNCTION pg_temp.rec(p_seen text, p_status integer, p_state text, p_outco
   SELECT jsonb_build_object('state', p_state, 'outcome', p_outcome, 'error_code', NULL, 'observation', jsonb_build_object(
     'outcome', p_seen, 'method', 'get', 'status', p_status, 'head_status', p_status, 'final_url', 'https://l.example/x',
     'hops', 0, 'error', NULL, 'refused', NULL,
-    'requests', jsonb_build_array(jsonb_build_object('method', 'head', 'status', p_status, 'error', NULL))));
+    'requests', jsonb_build_array(jsonb_build_object('method', 'get', 'url', 'https://l.example/x', 'status', p_status, 'error', NULL))));
 $$;
 CREATE FUNCTION pg_temp.check_id(p_run text, p_url text) RETURNS bigint LANGUAGE sql AS $$
   SELECT id FROM public.analysis_url_checks WHERE run_id = p_run::uuid AND url = p_url;
@@ -61,6 +61,9 @@ SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
 UPDATE public.projects SET verification_status = 'verified', verified_at = now()
 WHERE organization_id = current_setting('test.org_a')::uuid;
+INSERT INTO public.organization_usage_limits (organization_id, max_site_runs_per_day)
+VALUES (current_setting('test.org_a')::uuid, 20)
+ON CONFLICT (organization_id) DO UPDATE SET max_site_runs_per_day = 20;
 INSERT INTO public.business_contexts (project_id, industry, target_locations, products_services, target_audience, competitor_urls)
 SELECT id, 'Software', ARRAY['India'], ARRAY['Apps'], 'Founders', ARRAY[]::text[] FROM public.projects
 WHERE organization_id = current_setting('test.org_a')::uuid;
@@ -96,82 +99,88 @@ SELECT is((SELECT string_agg(replace(url, 'https://l.example', '') || ':' || lin
 SELECT is(public.plan_link_checks(current_setting('test.run')::uuid, 200), 2, 'planning again inserts nothing');
 SELECT throws_ok($$ SELECT public.plan_link_checks(current_setting('test.run')::uuid, -1) $$, '22023', NULL, 'a negative limit is rejected');
 
--- Claim and request accounting -----------------------------------------------------------------------
-SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k1', true)), 'https://l.example/b', 'claims the most-linked target');
-SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k1', true)), 'https://l.example/b',
+-- Claim, request gate and accounting -----------------------------------------------------------------
+SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k1')), 'https://l.example/b', 'claims the most-linked target');
+SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k1')), 'https://l.example/b',
   'a retried step with the same key resumes the held check');
-SELECT ok(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k1'),
-  'a request on the held check is counted');
+SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k1') ->> 'kind',
+  'send', 'the first request of the run may be sent and is counted');
 SELECT throws_ok(format($$ SELECT public.begin_link_request(%L::uuid, %s, 'other') $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b')), 'P0002', NULL, 'requests need the lease key');
+SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k1') ->> 'kind',
+  'wait', 'a request within the crawl delay of the run''s last request must wait (also after a retry)');
+SELECT is((SELECT requests FROM public.analysis_url_checks WHERE id = pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'))::integer, 1,
+  'a request told to wait is not counted');
 
 -- First 404/410 waits for confirmation ---------------------------------------------------------------
-SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k1', %L::jsonb) $$, current_setting('test.run'),
+SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k1', 0, %L::jsonb) $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('broken_candidate', 404, 'done', 'confirmed_broken')),
   '22023', NULL, 'a single 404 is never a confirmed broken link');
-SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k1', %L::jsonb) $$, current_setting('test.run'),
+SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k1', 0, %L::jsonb) $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('broken_candidate', 500, 'awaiting_confirmation', NULL)),
   '22023', NULL, 'only a 404 or 410 can await confirmation');
 SELECT is(public.record_link_check(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'),
-  'k1', pg_temp.rec('broken_candidate', 404, 'awaiting_confirmation', NULL)), 'awaiting_confirmation', 'a first 404 awaits confirmation');
+  'k1', 0, pg_temp.rec('broken_candidate', 404, 'awaiting_confirmation', NULL)), 'awaiting_confirmation', 'a first 404 awaits confirmation');
 SELECT is(public.record_link_check(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'),
-  'k1', pg_temp.rec('broken_candidate', 404, 'awaiting_confirmation', NULL)), 'awaiting_confirmation', 'a repeated record changes nothing');
+  'k1', 0, pg_temp.rec('broken_candidate', 404, 'awaiting_confirmation', NULL)), 'awaiting_confirmation', 'a repeated record changes nothing');
 SELECT is((SELECT jsonb_array_length(observations) || ':' || requests || ':' || coalesce(outcome, 'open') FROM public.analysis_url_checks
            WHERE id = pg_temp.check_id(current_setting('test.run'), 'https://l.example/b')), '1:1:open', 'one observation, one request, no outcome yet');
-SELECT is((SELECT count(*)::integer FROM public.claim_link_check(current_setting('test.run')::uuid, 'k2', false)), 0,
-  'the confirmation is not due before 30 s');
-SELECT is(public.link_check_status(current_setting('test.run')::uuid), '{"pending": 1, "awaiting": 1, "confirm_in_ms": 30000}'::jsonb,
-  'status reports open work and the wait until the confirmation is due');
+SELECT is(public.link_check_status(current_setting('test.run')::uuid),
+  '{"pending": 1, "awaiting": 1, "confirm_in_ms": 30000, "stop": null}'::jsonb,
+  'status reports open work, the wait until the confirmation is due, and no stop');
+SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k2')), 'https://l.example/a',
+  'a confirmation that is not due is passed over for the next target');
+UPDATE public.analysis_crawl_configs SET link_last_request_at = NULL WHERE run_id = current_setting('test.run')::uuid; -- the crawl delay passed
+SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/a'), 'k2') ->> 'kind', 'send', 'sent');
+SELECT is(public.record_link_check(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/a'),
+  'k2', 0, pg_temp.rec('reachable', 200, 'done', 'reachable')), 'done', 'a reachable target is done after one observation');
 
--- An early confirmation is refused even if a check is somehow held before its time.
-UPDATE public.analysis_url_checks SET state = 'leased', lease_key = 'k-early'
+-- An early confirmation is refused even if a check is somehow held before its time; a stale duplicate
+-- that claimed the check before its first observation changes nothing.
+UPDATE public.analysis_url_checks SET state = 'leased', lease_key = 'k-early', requests = 2
 WHERE id = pg_temp.check_id(current_setting('test.run'), 'https://l.example/b');
-SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k-early', %L::jsonb) $$, current_setting('test.run'),
+SELECT is(public.record_link_check(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'),
+  'k-early', 0, pg_temp.rec('reachable', 200, 'done', 'reachable')), 'leased', 'a record made for 0 observations is ignored once one exists');
+SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k-early', 1, %L::jsonb) $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('broken_candidate', 404, 'done', 'confirmed_broken')),
   '22023', NULL, 'a second 404 less than 30 s later does not confirm');
 -- Simulate the 30 s passing (now() is fixed inside a transaction).
-UPDATE public.analysis_url_checks SET state = 'awaiting_confirmation', lease_key = NULL, confirm_after = now() - interval '1 second'
+UPDATE public.analysis_url_checks SET state = 'awaiting_confirmation', lease_key = NULL, requests = 1, confirm_after = now() - interval '1 second',
+  observations = jsonb_set(observations, '{0,observed_at}', to_jsonb(now() - interval '31 seconds'))
 WHERE id = pg_temp.check_id(current_setting('test.run'), 'https://l.example/b');
-SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k2', false)), 'https://l.example/b',
-  'a due confirmation is claimed even when no new target is allowed');
-SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k2', %L::jsonb) $$, current_setting('test.run'),
+SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k3')), 'https://l.example/b', 'a due confirmation is claimed');
+SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k3', 1, %L::jsonb) $$, current_setting('test.run'),
+  pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('broken_candidate', 404, 'done', 'confirmed_broken')),
+  '22023', NULL, 'every request in the evidence must have been counted');
+UPDATE public.analysis_crawl_configs SET link_last_request_at = NULL WHERE run_id = current_setting('test.run')::uuid;
+SELECT is(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), 'k3') ->> 'kind', 'send', 'sent');
+SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k3', 1, %L::jsonb) $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('access_restricted', 403, 'done', 'confirmed_broken')),
   '22023', NULL, 'a 403 never confirms a broken link');
-SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k2', %L::jsonb) $$, current_setting('test.run'),
+SELECT throws_ok(format($$ SELECT public.record_link_check(%L::uuid, %s, 'k3', 1, %L::jsonb) $$, current_setting('test.run'),
   pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'), pg_temp.rec('rate_limited', 429, 'done', 'reachable')),
   '22023', NULL, 'the outcome must be what the observation saw');
 SELECT is(public.record_link_check(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/b'),
-  'k2', pg_temp.rec('broken_candidate', 404, 'done', 'confirmed_broken')), 'done', 'a second 404 30 s later confirms');
+  'k3', 1, pg_temp.rec('broken_candidate', 404, 'done', 'confirmed_broken')), 'done', 'a second 404 30 s later confirms');
 SELECT is((SELECT outcome || ':' || jsonb_array_length(observations) || ':' || attempts || ':' || http_status || ':' || method
-             || ':' || (observations -> 0 ? 'observed_at')::text
+             || ':' || (observations -> 0 ? 'observed_at')::text || ':' || broken_via_redirect::text
            FROM public.analysis_url_checks WHERE id = pg_temp.check_id(current_setting('test.run'), 'https://l.example/b')),
-  'confirmed_broken:2:2:404:get:true', 'both observations are kept with their time');
-
--- Request budget -------------------------------------------------------------------------------------
-UPDATE public.analysis_crawl_configs SET link_request_limit = 2 WHERE run_id = current_setting('test.run')::uuid;
-SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run')::uuid, 'k3', true)), 'https://l.example/a', 'next target');
-SELECT ok(public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/a'), 'k3'),
-  'second request of the run is within the budget');
-SELECT ok(NOT public.begin_link_request(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/a'), 'k3'),
-  'the third request is refused before it is sent');
-SELECT is(public.record_link_check(current_setting('test.run')::uuid, pg_temp.check_id(current_setting('test.run'), 'https://l.example/a'),
-  'k3', pg_temp.rec('reachable', 200, 'done', 'reachable')), 'done', 'a reachable target is done after one observation');
+  'confirmed_broken:2:2:404:get:true:false', 'both observations are kept with their time; reached directly, not through a redirect');
 SELECT throws_ok($$ SELECT public.close_link_checks(current_setting('test.run')::uuid, 'BROKEN') $$, '22023', NULL, 'unknown close reasons are rejected');
 SELECT is(public.close_link_checks(current_setting('test.run')::uuid, 'NOT_COMPLETED'), 0, 'nothing is left open');
 
 -- Summary ------------------------------------------------------------------------------------------
 SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.run')::uuid, 'running', 'aggregating') $$, 'aggregating');
-SELECT throws_ok($$ SELECT * FROM public.claim_link_check(current_setting('test.run')::uuid, 'k4', true) $$, 'AT002', NULL,
+SELECT throws_ok($$ SELECT * FROM public.claim_link_check(current_setting('test.run')::uuid, 'k4') $$, 'AT002', NULL,
   'no link check is claimed after verification ended');
 SELECT lives_ok($$ SELECT public.write_run_summary(current_setting('test.run')::uuid) $$, 'summary written');
-SELECT is((SELECT jsonb_build_object('broken', broken_links, 'eligible', link_targets_eligible, 'planned', link_targets_planned,
-             'requests', link_check_requests, 'outcomes', link_checks_by_outcome, 'findings', findings_total)
+SELECT is((SELECT jsonb_build_object('broken', broken_links, 'via_redirect', broken_links_via_redirect, 'eligible', link_targets_eligible,
+             'planned', link_targets_planned, 'requests', link_check_requests, 'outcomes', link_checks_by_outcome, 'findings', findings_total)
            FROM public.analysis_run_summaries WHERE run_id = current_setting('test.run')::uuid),
-  '{"broken": 1, "eligible": 2, "planned": 2, "requests": 2, "outcomes": {"confirmed_broken": 1, "reachable": 1}, "findings": 0}'::jsonb,
+  '{"broken": 1, "via_redirect": 0, "eligible": 2, "planned": 2, "requests": 3, "outcomes": {"confirmed_broken": 1, "reachable": 1}, "findings": 0}'::jsonb,
   'the summary counts link checks and own HTTP requests; no site findings are created yet');
 SELECT is((SELECT count(*)::integer FROM public.provider_usage WHERE run_id = current_setting('test.run')::uuid AND operation <> 'scrape'), 0,
   'link check requests never appear as provider (Firecrawl) usage');
-
 -- Close reasons and run end --------------------------------------------------------------------------
 SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.run')::uuid, 'running', 'saving') $$, 'saving');
 SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.run')::uuid, 'succeeded', 'completed') $$, 'run 1 completed');
@@ -179,7 +188,11 @@ SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.r
 SELECT set_config('test.run2', pg_temp.prepare_run(current_setting('test.project_m')::uuid, jsonb_build_array(
   pg_temp.link('https://m.example/x', true, false), pg_temp.link('https://m.example/y', true, false))), true);
 SELECT is(public.plan_link_checks(current_setting('test.run2')::uuid, 200), 2, 'run 2 planned');
-SELECT is((SELECT count(*)::integer FROM public.claim_link_check(current_setting('test.run2')::uuid, 'k9', true)), 1, 'one check held');
+SELECT is((SELECT count(*)::integer FROM public.claim_link_check(current_setting('test.run2')::uuid, 'k9')), 1, 'one check held');
+UPDATE public.analysis_crawl_configs SET link_request_limit = 0 WHERE run_id = current_setting('test.run2')::uuid;
+SELECT is(public.begin_link_request(current_setting('test.run2')::uuid, pg_temp.check_id(current_setting('test.run2'), 'https://m.example/x'), 'k9') ->> 'kind',
+  'budget', 'a spent request budget refuses before sending');
+SELECT is(public.link_check_status(current_setting('test.run2')::uuid) ->> 'stop', 'REQUEST_LIMIT', 'the spent budget is a persisted stop');
 SELECT is(public.close_link_checks(current_setting('test.run2')::uuid, 'TIME_LIMIT'), 2, 'held and pending checks close');
 SELECT is(pg_temp.checks(current_setting('test.run2')), '/x:done:budget_skipped:TIME_LIMIT,/y:done:budget_skipped:TIME_LIMIT'::text,
   'budget reasons close as budget_skipped');
@@ -190,27 +203,50 @@ SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.r
 SELECT set_config('test.run3', pg_temp.prepare_run(current_setting('test.project_m')::uuid, jsonb_build_array(
   pg_temp.link('https://m.example/x', true, false), pg_temp.link('https://m.example/y', true, false))), true);
 SELECT is(public.plan_link_checks(current_setting('test.run3')::uuid, 1), 1, 'the limit bounds planning');
-SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run3')::uuid, 'k10', true)), 'https://m.example/x', 'held');
+SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run3')::uuid, 'k10')), 'https://m.example/x', 'held');
+SELECT is(public.begin_link_request(current_setting('test.run3')::uuid, pg_temp.check_id(current_setting('test.run3'), 'https://m.example/x'), 'k10') ->> 'kind', 'send', 'sent');
 SELECT is(public.record_link_check(current_setting('test.run3')::uuid, pg_temp.check_id(current_setting('test.run3'), 'https://m.example/x'),
-  'k10', pg_temp.rec('broken_candidate', 410, 'awaiting_confirmation', NULL)), 'awaiting_confirmation', 'a 410 awaits confirmation');
+  'k10', 0, pg_temp.rec('broken_candidate', 410, 'awaiting_confirmation', NULL)), 'awaiting_confirmation', 'a 410 awaits confirmation');
 SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.run3')::uuid, 'failed', 'failed', 'RUN_CANCELLED') $$,
   'cancelled during the confirmation wait');
 SELECT is(pg_temp.checks(current_setting('test.run3')), '/x:done:unchecked:RUN_ENDED'::text,
   'run end closes an awaiting candidate as unchecked, never broken');
-SELECT throws_ok($$ SELECT * FROM public.claim_link_check(current_setting('test.run3')::uuid, 'k11', false) $$, 'AT002', NULL,
+SELECT throws_ok($$ SELECT * FROM public.claim_link_check(current_setting('test.run3')::uuid, 'k11') $$, 'AT002', NULL,
   'a cancelled run takes no further link checks');
+
+-- A recorded 429 is a persisted stop: nothing is claimed or sent afterwards, whatever a step returned.
+SELECT set_config('test.run4', pg_temp.prepare_run(current_setting('test.project_m')::uuid, jsonb_build_array(
+  pg_temp.link('https://m.example/x', true, false), pg_temp.link('https://m.example/y', true, false))), true);
+SELECT is(public.plan_link_checks(current_setting('test.run4')::uuid, 200), 2, 'run 4 planned');
+SELECT is((SELECT url FROM public.claim_link_check(current_setting('test.run4')::uuid, 'k12')), 'https://m.example/x', 'held');
+SELECT is(public.begin_link_request(current_setting('test.run4')::uuid, pg_temp.check_id(current_setting('test.run4'), 'https://m.example/x'), 'k12') ->> 'kind', 'send', 'sent');
+SELECT is(public.record_link_check(current_setting('test.run4')::uuid, pg_temp.check_id(current_setting('test.run4'), 'https://m.example/x'),
+  'k12', 0, pg_temp.rec('rate_limited', 429, 'done', 'rate_limited')), 'done', 'a 429 is recorded');
+SELECT is((SELECT count(*)::integer FROM public.claim_link_check(current_setting('test.run4')::uuid, 'k12')), 0,
+  'a replayed step with the same key claims nothing after the 429');
+SELECT is((SELECT count(*)::integer FROM public.claim_link_check(current_setting('test.run4')::uuid, 'k13')), 0, 'nor does any other step');
+UPDATE public.analysis_url_checks SET state = 'leased', lease_key = 'k-dup'
+WHERE id = pg_temp.check_id(current_setting('test.run4'), 'https://m.example/y'); -- a duplicate that claimed before the 429
+SELECT is(public.begin_link_request(current_setting('test.run4')::uuid, pg_temp.check_id(current_setting('test.run4'), 'https://m.example/y'), 'k-dup') ->> 'kind',
+  'stopped', 'a check held before the 429 may not send either');
+SELECT is(public.link_check_status(current_setting('test.run4')::uuid) ->> 'stop', 'RATE_LIMITED', 'status reports the persisted stop');
+SELECT is(public.close_link_checks(current_setting('test.run4')::uuid, 'RATE_LIMITED'), 1, 'the rest closes');
+SELECT is(pg_temp.checks(current_setting('test.run4')), '/x:done:rate_limited:-,/y:done:unchecked:RATE_LIMITED'::text, 'unchecked, not broken');
+SELECT lives_ok($$ SELECT public.transition_analysis_run(current_setting('test.run4')::uuid, 'failed', 'failed', 'RUN_CANCELLED') $$, 'run 4 ended');
 
 -- Tenancy and service-role-only writes -----------------------------------------------------------------
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_link_a","role":"authenticated"}', true);
-SELECT is((SELECT count(*)::integer FROM public.analysis_url_checks WHERE organization_id = current_setting('test.org_a')::uuid), 5,
+SELECT is((SELECT count(*)::integer FROM public.analysis_url_checks WHERE organization_id = current_setting('test.org_a')::uuid), 7,
   'members read their own link checks');
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_link_b","role":"authenticated"}', true);
 SELECT is((SELECT count(*)::integer FROM public.analysis_url_checks WHERE organization_id = current_setting('test.org_a')::uuid), 0,
   'organization B cannot read A link checks');
-SELECT throws_ok($$ SELECT * FROM public.claim_link_check(current_setting('test.run')::uuid, 'x', true) $$, '42501', NULL,
+SELECT throws_ok($$ SELECT * FROM public.claim_link_check(current_setting('test.run')::uuid, 'x') $$, '42501', NULL,
   'browser roles cannot claim link checks');
-SELECT throws_ok($$ SELECT public.record_link_check(current_setting('test.run')::uuid, 1, 'x', '{}'::jsonb) $$, '42501', NULL,
+SELECT throws_ok($$ SELECT public.begin_link_request(current_setting('test.run')::uuid, 1, 'x') $$, '42501', NULL,
+  'browser roles cannot send link requests');
+SELECT throws_ok($$ SELECT public.record_link_check(current_setting('test.run')::uuid, 1, 'x', 0, '{}'::jsonb) $$, '42501', NULL,
   'browser roles cannot record link checks');
 SELECT throws_ok($$ UPDATE public.analysis_url_checks SET outcome = 'reachable' $$, '42501', NULL, 'browser roles cannot change link checks');
 

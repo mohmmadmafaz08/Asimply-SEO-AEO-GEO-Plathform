@@ -755,6 +755,39 @@ Migration `20261205090000_internal_link_verification.sql`; modules in `supabase/
 - **Summary**: `broken_links` (confirmed only), `link_targets_eligible`, `link_targets_planned`,
   `link_check_requests`, `link_checks_by_outcome`.
 
+**Follow-up after review of `4ef9134`** (commit "M4.5b: Harden link verification replay and evidence";
+migration `20261206090000_link_verification_hardening.sql`):
+
+- **Database-authoritative replay.** A link step returns `link_check_status` (pending, awaiting, confirmation
+  wait, persisted `stop`) instead of local counters; `maxNew`/`started` are gone. A recorded 429 is a persisted
+  stop: `claim_link_check` returns nothing and `begin_link_request` answers `stopped` once any check of the run is
+  `rate_limited`, so a step replayed after a crash cannot send again. A spent request budget is reported as
+  `stop = REQUEST_LIMIT`.
+- **Crawl delay across retries and duplicates.** `analysis_crawl_configs.link_last_request_at` holds the run's last
+  request time (wall clock). `begin_link_request` returns `send` (counted, time set), `wait` (with `wait_ms`;
+  nothing counted), `budget` or `stopped`; the run row lock serializes concurrent callers. `record_link_check` also
+  sets the time when an observation ends, so the next target waits from the end of the previous response.
+  Within an observation, the in-step pause still follows each response. The guarantee is between request grants;
+  a request is sent right after its grant.
+- **Duplicates.** `record_link_check` takes the observation count the caller claimed; a record from a duplicate
+  that claimed before another observation was stored is ignored. Requests sent by duplicates are counted.
+- **Evidence validation** (`app_private.link_observation_outcome`): required fields and types; statuses 100–599;
+  hops 0–3 within the followed redirects; ≤ 5 requests, each with method, sanitized URL and exactly one of status
+  or error; earlier requests must be followed redirects or a HEAD with a fallback status followed by a GET of the
+  same URL; top-level method and status mirror the last request; refusals and errors consistent with the last
+  request; a final HEAD with a fallback status is incomplete. The stored outcome must equal the implied one, the
+  error code must match, and every request listed must have been counted. URLs: http(s), no credentials,
+  fragment or whitespace, ≤ 2,048 characters.
+- **Confirmation** also needs the second observation recorded ≥ 30 s after the first observation's own
+  `observed_at` (not only `confirm_after`) and at the same `final_url`. A second 404/410 at another destination is
+  `inconclusive` (`DESTINATION_CHANGED`).
+- **Redirect evidence.** Each request stores `{method, url, status, error}`; `url` is the URL requested (fragment
+  and credentials dropped), the check's `url` is the original target and `final_url` the last URL reached or
+  refused. A destination outside the site keeps only origin and path (no query). `broken_via_redirect`
+  (confirmed only) and the summary's `broken_links_via_redirect` separate links that redirect to a broken page.
+- **Integration**: `supabase/functions/_integration/` (docs/testing/link-verification-integration.md) runs the real
+  worker, store and Inngest durable execution against the local database with scripted status answers.
+
 ## 16. Acceptance criteria
 
 - A site run of the validation site discovers URLs from robots.txt, sitemaps and links within scope; respects

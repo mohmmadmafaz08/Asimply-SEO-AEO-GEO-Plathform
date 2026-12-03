@@ -142,6 +142,30 @@ test('an exhausted request budget stops before sending: budget_skipped', async (
   assert.deepEqual(midway.calls, ['HEAD /a']);
 });
 
+test('request evidence: HEAD 405, then GET follows the redirect; every request keeps its URL, method and status', async () => {
+  const h = harness({ 'HEAD /a': { status: 405 }, 'GET /a': { status: 301, location: '/b?x=1#top' }, 'GET /b': { status: 200 } });
+  const observation = await h.run('/a');
+  assert.equal(outcome(observation), 'redirected');
+  assert.deepEqual(h.calls, ['HEAD /a', 'GET /a', 'GET /b']);
+  assert.deepEqual(observation.requests, [
+    { method: 'head', url: page('/a'), status: 405, error: null },
+    { method: 'get', url: page('/a'), status: 301, error: null },
+    { method: 'get', url: page('/b?x=1'), status: 200, error: null },
+  ], 'fragments are dropped; in-site query strings are kept');
+  assert.equal(observation.final_url, page('/b?x=1'));
+});
+
+test('request evidence for loops and off-site redirects; foreign query strings are not stored', async () => {
+  const loop = harness({ '/a': { status: 301, location: '/b' }, '/b': { status: 301, location: '/a' } });
+  const looped = await loop.run('/a');
+  assert.deepEqual(looped.requests.map((r) => `${r.method} ${r.url} ${r.status}`), [`head ${page('/a')} 301`, `head ${page('/b')} 301`]);
+  const off = harness({ '/out': { status: 302, location: 'https://user:pw@evil.net/landing?token=secret#x' } });
+  const observation = await off.run('/out');
+  assert.equal(outcome(observation), 'out_of_scope');
+  assert.equal(observation.final_url, 'https://evil.net/landing', 'credentials, query and fragment of a foreign URL are dropped');
+  assert.deepEqual(observation.requests.map((r) => r.url), [page('/out')], 'the off-site hop is never requested');
+});
+
 test('stored observations are bounded', async () => {
   const h = harness({ '/a': { status: 301, location: `/${'x'.repeat(3000)}` } });
   const observation = await h.run('/a');

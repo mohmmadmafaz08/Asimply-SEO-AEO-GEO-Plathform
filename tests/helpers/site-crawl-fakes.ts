@@ -11,7 +11,7 @@ import { seedUrl } from '../../supabase/functions/_shared/crawl/url-normalize.ts
 import { RunFinishedError } from '../../supabase/functions/_shared/analysis/store.ts';
 import type { VerifiedResponse } from '../../supabase/functions/_shared/outbound.ts';
 import type {
-  ClaimedLinkCheck, LinkCheckRecord, LinkCheckStatus, LinkCloseReason,
+  ClaimedLinkCheck, LinkCheckRecord, LinkCheckStatus, LinkCloseReason, RequestGate,
 } from '../../supabase/functions/_shared/crawl/links/types.ts';
 import { FakeLinkChecks, type FakeLinkRow } from './fake-link-checks.ts';
 
@@ -41,7 +41,7 @@ export class FakeSiteStore implements SiteCrawlStore {
   beforeOperation: (name: string) => void = () => undefined;
   /** Database clock (now()) for link-check confirmation times. */
   now: () => number = () => Date.now();
-  readonly links = new FakeLinkChecks(() => this.now());
+  readonly links = new FakeLinkChecks(() => this.now(), () => this.config.crawlDelayMs);
   summaryLinkChecks: Record<string, number> | null = null;
   private seq = 0;
 
@@ -248,19 +248,19 @@ export class FakeSiteStore implements SiteCrawlStore {
     return this.links.plan(limit);
   }
 
-  async claimLinkCheck(_runId: string, leaseKey: string, allowNew: boolean): Promise<ClaimedLinkCheck | null> {
+  async claimLinkCheck(_runId: string, leaseKey: string): Promise<ClaimedLinkCheck | null> {
     this.active('claimLinkCheck', ['verifying_links']);
-    return this.links.claim(leaseKey, allowNew);
+    return this.links.claim(leaseKey);
   }
 
-  async beginLinkRequest(_runId: string, checkId: string, leaseKey: string): Promise<boolean> {
+  async beginLinkRequest(_runId: string, checkId: string, leaseKey: string): Promise<RequestGate> {
     this.active('beginLinkRequest', ['verifying_links']);
     return this.links.begin(checkId, leaseKey);
   }
 
-  async recordLinkCheck(_runId: string, checkId: string, leaseKey: string, record: LinkCheckRecord): Promise<void> {
+  async recordLinkCheck(_runId: string, checkId: string, leaseKey: string, expected: number, record: LinkCheckRecord): Promise<void> {
     this.active('recordLinkCheck', ['verifying_links']);
-    this.links.record(checkId, leaseKey, record);
+    this.links.record(checkId, leaseKey, expected, record);
   }
 
   async linkCheckStatus(): Promise<LinkCheckStatus> {

@@ -21,7 +21,8 @@ export type HttpMethod = 'HEAD' | 'GET';
 /** Status and Location of one response; redirects are never followed by the fetcher. */
 export type StatusFetch = (url: string, method: HttpMethod) => Promise<{ status: number; location: string | null }>;
 
-export type LinkRequest = { method: 'head' | 'get'; status: number | null; error: string | null };
+/** One request as evidence: the URL requested (sanitized, no fragment), method, and status or error. */
+export type LinkRequest = { method: 'head' | 'get'; url: string | null; status: number | null; error: string | null };
 
 /** What one observation saw. Refused: the request was never sent (or the next hop was not). */
 export type LinkObservation = {
@@ -54,6 +55,8 @@ export type ClaimedLinkCheck = {
   /** Observations already recorded (0 for a new target, 1 for a confirmation). */
   observations: number;
   previous: ObservationOutcome | null;
+  /** Final URL of the previous observation (a confirmation must reach the same destination). */
+  previousFinalUrl: string | null;
 };
 
 export type LinkCheckRecord = {
@@ -63,17 +66,30 @@ export type LinkCheckRecord = {
   errorCode: string | null;
 };
 
-export type LinkCheckStatus = { pending: number; awaiting: number; confirmInMs: number | null };
+/** Persisted conditions that end link verification for the run, whatever a step returned. */
+export type LinkStopReason = 'RATE_LIMITED' | 'REQUEST_LIMIT';
+
+export type LinkCheckStatus = { pending: number; awaiting: number; confirmInMs: number | null; stop: LinkStopReason | null };
+
+/**
+ * Whether a request may be sent now. send: counted, and the run's last-request time set. wait: the
+ * crawl delay since the run's last request has not passed (nothing counted). budget: the request
+ * budget is spent. stopped: link verification was stopped (a 429 is recorded).
+ */
+export type RequestGate = { kind: 'send' } | { kind: 'wait'; waitMs: number } | { kind: 'budget' } | { kind: 'stopped' };
 
 export interface LinkCheckStore {
   /** Inserts the run's eligible internal link targets (at most `limit`) once; returns the planned count. */
   planLinkChecks(runId: string, limit: number): Promise<number>;
-  /** The check held under this key, else a due confirmation, else (if allowed) a new target. */
-  claimLinkCheck(runId: string, leaseKey: string, allowNew: boolean): Promise<ClaimedLinkCheck | null>;
-  /** Counts one HTTP request before it is sent; false when the run's request budget is spent. */
-  beginLinkRequest(runId: string, checkId: string, leaseKey: string): Promise<boolean>;
-  /** Records one observation once (a check no longer held under the key is left unchanged). */
-  recordLinkCheck(runId: string, checkId: string, leaseKey: string, record: LinkCheckRecord): Promise<void>;
+  /** The check held under this key, else a due confirmation, else a new target; none once stopped. */
+  claimLinkCheck(runId: string, leaseKey: string): Promise<ClaimedLinkCheck | null>;
+  /** Gates and counts one HTTP request before it is sent (crawl delay, budget and stop are persisted). */
+  beginLinkRequest(runId: string, checkId: string, leaseKey: string): Promise<RequestGate>;
+  /**
+   * Records one observation once: unchanged unless the check is still held under the key and still has
+   * the number of observations it had when claimed.
+   */
+  recordLinkCheck(runId: string, checkId: string, leaseKey: string, expectedObservations: number, record: LinkCheckRecord): Promise<void>;
   linkCheckStatus(runId: string): Promise<LinkCheckStatus>;
   /** Ends every open check with the reason's outcome; returns how many were closed. */
   closeLinkChecks(runId: string, reason: LinkCloseReason): Promise<number>;

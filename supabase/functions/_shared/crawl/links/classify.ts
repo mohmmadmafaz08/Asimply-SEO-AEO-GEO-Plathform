@@ -38,16 +38,21 @@ export function observationCode(observation: LinkObservation): string | null {
 
 /**
  * The check after this observation. A first broken candidate waits for confirmation; a second one
- * confirms; any other second answer decides the outcome (both observations stay as evidence).
+ * at the same destination confirms; a second one elsewhere (a redirect that changed) is inconclusive;
+ * any other second answer decides the outcome. Both observations stay as evidence.
  */
-export function resolveCheck(previous: ObservationOutcome | null, observation: LinkObservation): LinkCheckRecord {
+export function resolveCheck(
+  previous: { outcome: ObservationOutcome | null; finalUrl: string | null },
+  observation: LinkObservation,
+): LinkCheckRecord {
   const outcome = classifyObservation(observation);
   const stored = { ...observation, outcome };
   const errorCode = observationCode(observation);
   if (outcome === 'broken_candidate') {
-    return previous === 'broken_candidate'
+    if (previous.outcome !== 'broken_candidate') return { observation: stored, state: 'awaiting_confirmation', outcome: null, errorCode };
+    return previous.finalUrl === observation.final_url
       ? { observation: stored, state: 'done', outcome: 'confirmed_broken', errorCode }
-      : { observation: stored, state: 'awaiting_confirmation', outcome: null, errorCode };
+      : { observation: stored, state: 'done', outcome: 'inconclusive', errorCode: 'DESTINATION_CHANGED' };
   }
   return { observation: stored, state: 'done', outcome, errorCode };
 }

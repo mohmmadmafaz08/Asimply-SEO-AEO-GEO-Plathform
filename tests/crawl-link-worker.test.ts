@@ -2,73 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OutboundError } from '../supabase/functions/_shared/outbound.ts';
 import { linkCheckBlocker, linkCheckPlanLimit, RUN_LIMITS } from '../supabase/functions/_shared/crawl/limits.ts';
-import { runSiteCrawl, type SiteCrawlResult, type SiteWorkerDeps } from '../supabase/functions/_shared/crawl/site-worker.ts';
-import { FakeSiteStore, FakeSteps, htmlPage, RUN_ID, urlset, website } from './helpers/site-crawl-fakes.ts';
+import { FakeSiteStore } from './helpers/site-crawl-fakes.ts';
+import { driveLinks as drive, linkCheck as check, linkHarness as harness, page } from './helpers/link-worker-harness.ts';
 
 // M4.5b link verification inside the site crawl: after fetching, internal link targets that the
 // crawl did not assess are checked with our own pinned fetcher, durably spaced and confirmed.
-
-type Answer = { status: number; location?: string } | Error;
-const page = (path: string) => `https://example.com${path}`;
-
-type Setup = {
-  targets: string[];
-  answers?: Record<string, Answer | Answer[]>;
-  robots?: string;
-  store?: FakeSiteStore;
-  /** Clock advance per status request (ms). */
-  perRequestMs?: number;
-};
-
-function harness(setup: Setup) {
-  const store = setup.store ?? new FakeSiteStore();
-  store.linkTargets = setup.targets.map(page);
-  const clock = { now: 1_000_000 };
-  store.now = () => clock.now;
-  const steps = new FakeSteps();
-  steps.onSleep = (ms) => { clock.now += ms; };
-  const site = website({ '/robots.txt': setup.robots ?? 'User-agent: *\nAllow: /' });
-  const statusRequests: string[] = [];
-  const counts = new Map<string, number>();
-  const scraped: string[] = [];
-  const deps: SiteWorkerDeps = {
-    store,
-    createFetcher: () => site.fetcher,
-    createStatusFetcher: () => async (url, method) => {
-      const key = `${method} ${new URL(url).pathname}`;
-      statusRequests.push(key);
-      clock.now += setup.perRequestMs ?? 0;
-      const configured = setup.answers?.[key] ?? setup.answers?.[new URL(url).pathname] ?? { status: 200 };
-      const n = counts.get(key) ?? 0;
-      counts.set(key, n + 1);
-      const answer = Array.isArray(configured) ? configured[Math.min(n, configured.length - 1)] : configured;
-      if (answer instanceof Error) throw answer;
-      return { status: answer.status, location: answer.location ?? null };
-    },
-    scrape: async (url) => {
-      scraped.push(url);
-      return htmlPage(url);
-    },
-    assertPublicDestination: async () => undefined,
-    extract: async ({ provider }) => ({ page: { final_url: provider.finalUrl, http_status: provider.httpStatus }, links: [] }),
-    now: () => clock.now,
-    pause: async (ms) => { clock.now += ms; },
-  };
-  return { store, steps, deps, statusRequests, scraped, clock };
-}
-
-async function drive(h: ReturnType<typeof harness>): Promise<SiteCrawlResult> {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    try {
-      return await runSiteCrawl({ runId: RUN_ID, attempt, instanceId: 'inngest-run-1' }, h.steps, h.deps);
-    } catch {
-      // A thrown step is retried with the next attempt; completed steps replay from the memo.
-    }
-  }
-  throw new Error('retries exhausted');
-}
-
-const check = (h: ReturnType<typeof harness>, path: string) => h.store.linkChecks.find((row) => row.url === page(path));
 
 test('a target answering 404 twice, at least 30 s apart, is confirmed broken', async () => {
   const h = harness({ targets: ['/gone'], answers: { '/gone': { status: 404 } } });
