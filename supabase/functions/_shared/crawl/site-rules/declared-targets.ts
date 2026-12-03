@@ -1,14 +1,26 @@
 import { byUrl, Coverage, finding, headObserved, pageGate, type RuleText, scopeOf, sha256Hex, shownUrl, urlKey } from './common.ts';
+import {
+  checkProblem, describeProblem, inconclusiveReason, pageProblem, problemEvidence, type ProblemPolicy, type TargetProblem,
+} from './target-problems.ts';
 import type { RuleCoverage, SiteCheck, SiteFinding, SitePage, SiteRuleInput } from './types.ts';
 
-// Canonical and hreflang targets, judged only from what this run observed: a crawled page with a
-// confirmed (website-attributed) availability problem, or a link check confirmed broken. Targets outside
-// the site are never judged; targets not crawled or checked, or checked without a conclusion, are skipped.
+// Canonical and hreflang targets, judged only from what this run observed with its own requests: a
+// crawled page with a website-attributed availability finding, or a link check. The specific reason is
+// kept (missing, restricted, temporary server error, redirect loop, other HTTP error) with a severity and
+// remediation that fit it. External targets are never judged; unassessed or inconclusive ones are skipped.
 
+// v2 (M4.5c review): specific target problems, severity and remediation per problem.
 const CANONICAL: RuleText = {
-  rule_id: 'canonical.points_to_non_200', rule_version: 1, category: 'canonical', severity: 'high',
+  rule_id: 'canonical.points_to_non_200', rule_version: 2, category: 'canonical', severity: 'high',
   title: 'Canonical link points to an unavailable page',
-  recommendation: 'Point the canonical link to the page that should be shown in search results and that answers normally, or restore the target page.',
+  recommendation: 'Point the canonical link to the page that should be shown in search results and that answers normally.',
+};
+const CANONICAL_POLICY: ProblemPolicy = {
+  missing: { severity: 'high', recommendation: 'Point the canonical link to an existing page that should appear in search results, or restore the missing page.' },
+  redirect_loop: { severity: 'high', recommendation: 'Fix the redirect loop on the canonical target, or point the canonical link to the final page.' },
+  restricted: { severity: 'medium', recommendation: 'A canonical target should be publicly accessible. Point the canonical link to a public page, or allow access to the target if it is meant to be public.' },
+  http_error: { severity: 'medium', recommendation: 'Check how the server answers the canonical target and point the canonical link to a page that answers normally.' },
+  server_error: { severity: 'low', recommendation: 'Check the server logs for the canonical target. If the error was temporary, run the analysis again to confirm.' },
 };
 const HREFLANG_INVALID: RuleText = {
   rule_id: 'international.hreflang_invalid', rule_version: 1, category: 'international', severity: 'low',
@@ -16,9 +28,16 @@ const HREFLANG_INVALID: RuleText = {
   recommendation: 'Use valid language (and optional region) codes such as "en" or "de-AT", or "x-default", with an absolute URL for each alternate.',
 };
 const HREFLANG_UNAVAILABLE: RuleText = {
-  rule_id: 'international.hreflang_target_unavailable', rule_version: 1, category: 'international', severity: 'medium',
+  rule_id: 'international.hreflang_target_unavailable', rule_version: 2, category: 'international', severity: 'medium',
   title: 'hreflang alternate points to an unavailable page',
   recommendation: 'Point the alternate to the page in that language that answers normally, or remove the declaration.',
+};
+const HREFLANG_POLICY: ProblemPolicy = {
+  missing: { severity: 'medium', recommendation: 'Point the alternate to the existing page in that language, or remove the declaration.' },
+  redirect_loop: { severity: 'medium', recommendation: 'Fix the redirect loop on the alternate, or point the declaration to the final page.' },
+  restricted: { severity: 'low', recommendation: 'Alternates should be publicly accessible. Allow access if the page is meant to be public, or remove the declaration.' },
+  http_error: { severity: 'low', recommendation: 'Check how the server answers the alternate and point the declaration to a page that answers normally.' },
+  server_error: { severity: 'low', recommendation: 'Check the server logs for the alternate. If the error was temporary, run the analysis again to confirm.' },
 };
 const HREFLANG_RETURN: RuleText = {
   rule_id: 'international.hreflang_missing_return_link', rule_version: 1, category: 'international', severity: 'low',
@@ -27,7 +46,7 @@ const HREFLANG_RETURN: RuleText = {
 };
 
 type Output = { findings: SiteFinding[]; coverage: Record<string, RuleCoverage> };
-type TargetStatus = { kind: 'ok' } | { kind: 'unavailable'; detail: string } | { kind: 'skip'; reason: string };
+type TargetStatus = { kind: 'ok' } | { kind: 'problem'; problem: TargetProblem } | { kind: 'skip'; reason: string };
 
 export function targetLookup(input: SiteRuleInput) {
   const inScope = scopeOf(input.seed_url);
@@ -45,12 +64,19 @@ export function targetLookup(input: SiteRuleInput) {
     const key = urlKey(raw);
     if (!key || !inScope(key)) return { kind: 'skip', reason: 'external_target' };
     const page = pages.get(key);
-    if (page?.unavailable) return { kind: 'unavailable', detail: `${page.unavailable} (HTTP ${page.http_status ?? 'n/a'})` };
-    if (page && pageGate(page) === null) return { kind: 'ok' };
+    if (page) {
+      const problem = pageProblem(page);
+      if (problem) return { kind: 'problem', problem };
+      if (pageGate(page) === null) return { kind: 'ok' };
+    }
     const check = checks.get(key);
-    if (check?.outcome === 'confirmed_broken') return { kind: 'unavailable', detail: `HTTP ${check.http_status} on two checks` };
-    if (check && (check.outcome === 'reachable' || check.outcome === 'redirected')) return { kind: 'ok' };
-    return { kind: 'skip', reason: page || check ? 'inconclusive' : 'not_assessed' };
+    if (check) {
+      const problem = checkProblem(check);
+      if (problem) return { kind: 'problem', problem };
+      if (check.outcome === 'reachable' || check.outcome === 'redirected') return { kind: 'ok' };
+      return { kind: 'skip', reason: inconclusiveReason(check) };
+    }
+    return { kind: 'skip', reason: page ? 'inconclusive_unconfirmed_status' : 'not_assessed' };
   };
   return { status, pageAt: (raw: string) => { const key = urlKey(raw); return key ? pages.get(key) ?? null : null; }, inScope };
 }
@@ -67,10 +93,11 @@ export async function canonicalRule(input: SiteRuleInput, lookup = targetLookup(
     }
     coverage.evaluated();
     if (target.kind === 'ok') continue;
-    findings.push(finding(CANONICAL, {
+    const policy = CANONICAL_POLICY[target.problem.kind];
+    findings.push(finding({ ...CANONICAL, ...policy }, {
       subject: `canonical:${await sha256Hex(urlKey(page.canonical_url) ?? page.canonical_url)}`,
-      description: `The canonical link of this page points to ${shownUrl(page.canonical_url)}, which is unavailable: ${target.detail}.`,
-      evidence: { canonical_url: shownUrl(page.canonical_url), target_problem: target.detail },
+      description: `The canonical link of this page points to ${shownUrl(page.canonical_url)}, but ${describeProblem(target.problem)}.`,
+      evidence: { canonical_url: shownUrl(page.canonical_url), ...problemEvidence(target.problem) },
       page_id: page.id, page_ids: [page.id],
     }));
   }
@@ -103,22 +130,22 @@ export async function hreflangRules(input: SiteRuleInput, lookup = targetLookup(
       const key = urlKey(alternate.href);
       if (!key || self.has(key)) continue;
       const target = lookup.status(alternate.href);
-      if (target.kind === 'unavailable') {
+      if (target.kind === 'problem') {
         unavailable.evaluated();
-        findings.push(finding(HREFLANG_UNAVAILABLE, { subject: `alternate:${await sha256Hex(key)}`,
-          description: `The ${alternate.hreflang} alternate ${shownUrl(alternate.href)} is unavailable: ${target.detail}.`,
-          evidence: { hreflang: alternate.hreflang, alternate_url: shownUrl(alternate.href), target_problem: target.detail },
+        findings.push(finding({ ...HREFLANG_UNAVAILABLE, ...HREFLANG_POLICY[target.problem.kind] }, { subject: `alternate:${await sha256Hex(key)}`,
+          description: `The ${alternate.hreflang} alternate ${shownUrl(alternate.href)} is not usable: ${describeProblem(target.problem)}.`,
+          evidence: { hreflang: alternate.hreflang, alternate_url: shownUrl(alternate.href), ...problemEvidence(target.problem) },
           page_id: page.id, page_ids: [page.id] }));
-        returns.skip('alternate_not_crawled');
+        returns.skip(lookup.pageAt(alternate.href) ? 'alternate_incomplete' : 'alternate_not_crawled');
         continue;
       }
       if (target.kind === 'skip') unavailable.skip(target.reason);
       else unavailable.evaluated();
-      const other = target.kind === 'skip' && target.reason === 'external_target' ? null : lookup.pageAt(alternate.href);
       if (target.kind === 'skip' && target.reason === 'external_target') {
         returns.skip('external_alternate');
         continue;
       }
+      const other = lookup.pageAt(alternate.href);
       if (!other) {
         returns.skip('alternate_not_crawled');
         continue;

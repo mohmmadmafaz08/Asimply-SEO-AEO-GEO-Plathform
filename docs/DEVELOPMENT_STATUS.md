@@ -5,8 +5,20 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.5c committed ("M4.5c: Site-wide audit rules and intelligence aggregation"); awaiting review.** M4.5b
-(`4ef9134`, `e3d9cdb`) is conditionally approved. M4.6 is not started.
+**M4.5c follow-up committed ("M4.5c: Refine site-rule evidence and coverage"); awaiting review.** The M4.5c core
+(`7f08f56`) is accepted. M4.6 (server-side queries and indexing) is not started: its brief arrived truncated (after
+"Distinguish new, persistent" in historical comparisons), and the rest was requested before planning.
+
+## M4.5c follow-up (review of `7f08f56`; architecture §15.7, "Follow-up")
+
+| # | Review item | Found | Change | Tests |
+|---|---|---|---|---|
+| 1 | Near-duplicate clusters | The description implied every page pair was within distance 3; pairs had no total or cap flag | v2 wording (connected through the listed pairs, not every pair similar); `pairs_total`, `pairs_capped`, `grouping` | A-B-C transitive test, cap test |
+| 2 | Orphan coverage | Not gated on link extraction, sitemap truncation (not persisted) or the frontier limit (silent) | Skips with `incomplete_link_extraction`, `sitemap_truncated`, `discovery_limit_reached`; robots-blocked pages recorded; `analysis_runs.sitemap_truncated` | 6 unit cases, worker test (11 sitemaps), pgTAP |
+| 3 | Broken-link source coverage | Referring pages of crawled 404/5xx pages were not exposed | `links.internal.to_unavailable_page` (one observation, never called confirmed); twice-confirmed rule unchanged | unit, pgTAP snapshot, integration `site-rules` |
+| 4 | Canonical / hreflang availability | One generic "unavailable"; 5xx checks inconclusive; one severity | Specific `target_problem`, observations, severity and remediation per problem; specific inconclusive reasons | unit (9 target cases) |
+| 5 | Finding limits | Omitted count only per rule in coverage; page vs site findings not separated | `origin` column, totals validated on save, summary `page_findings` / `site_findings_stored` / `_omitted` / `_detected` | unit (300-page overflow), pgTAP |
+| 6 | Request timing | — | Documented: dispatch spacing, not network arrival spacing; concurrency and delayed-dispatch tests re-run (pass) | existing |
 
 ## M4.5c as built (details: architecture §15.7, rule coverage matrix there)
 
@@ -130,13 +142,13 @@ request. That is AI-assisted review, not independent human sign-off; no human si
 | M4.4 | HTML extraction, link graph, structured data, questions, entities, fingerprints | `0e887f0`, `e712dbe`, `b09d0c0` |
 | M4.5a | Page audit rules, failed pages, crawl-scoped internal inlinks | `6af11bb`, `caaa7f6` |
 | M4.5b | Secure internal link verification (conditionally approved) | `4ef9134`, `e3d9cdb` |
-| M4.5c | Site-wide audit rules and aggregation (awaiting review) | "M4.5c: Site-wide audit rules and intelligence aggregation" |
+| M4.5c | Site-wide audit rules and aggregation (core accepted; follow-up awaiting review) | `7f08f56`, "M4.5c: Refine site-rule evidence and coverage" |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the M4.5c commit (verify with `git status`).
+None after the M4.5c follow-up commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -201,6 +213,19 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-03, M4.5c follow-up)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 472 / 472 pass (466 + 6; the 6 new site-rule tests failed before the change), including the send-window concurrency and delayed-dispatch tests |
+| Typecheck, build | pass |
+| Database: reset (22 migrations from empty), `supabase test db` | 497 / 497 pass (8 new in `site_rules_test.sql`) |
+| Deno check, five Edge Functions + harness | pass |
+| Secret scan, tracked files | pass (re-run after staging) |
+| E2E (local stack, 3 workers) | 92 / 92 pass |
+| Controlled integration | 8 / 8 scenarios pass; `site-rules` now also shows `links.internal.to_unavailable_page` 1 finding / 1 referring page (`/services` → crawled 404 `/retired`); the orphan candidate is still evaluated (complete extraction, sitemap and frontier) |
+| Recorded integration, 3 pages, real Edge Function | pass (discovery with the new truncation argument): 5 page findings, 0 site findings, orphan `not_evaluated: insufficient_crawl_coverage`; **0 Firecrawl credits** |
 
 ## Test results (2026-12-03, M4.5c)
 
@@ -323,7 +348,10 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 - Sensitive query values are redacted in evidence by parameter name; a secret in an unusually named parameter or in
   a URL path is not detected. Page URLs in page-level findings and `analysis_url_checks.url` keep the published URL.
 - The send window adds up to 1 s per link request; a worker that cannot write within 1 s three times fails the step
-  (Inngest retries it).
+  (Inngest retries it). The crawl delay is enforced on dispatch (when our worker writes a request), not on network
+  arrival at the website.
+- `links.internal.to_unavailable_page` uses one observation of a crawled page (website-attributed by our own request);
+  a temporary error at crawl time is reported (low, "may be temporary") until a later run shows it resolved.
 - `pages_with_findings` counts pages that a finding is about (`page_id`), not every affected page of group findings.
 - Link verification (M4.5b): only targets on the verified host and its `www.` twin; external links are not checked
   (§17). Robots rules come from policies stored during the run; a target on an origin without one is `unchecked`
@@ -365,10 +393,11 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 ## Pending approvals
 
 1. Review of the M4.5a follow-up (`caaa7f6`, migration `20261204090000_failure_attribution_sitemap_membership.sql`).
-2. Review of M4.5c ("M4.5c: Site-wide audit rules and intelligence aggregation", migration
-   `20261207090000_site_rules.sql`), including the rule naming and severity decisions in architecture §15.7.
-3. M4.6 is not started and needs approval.
+2. Review of the M4.5c follow-up ("M4.5c: Refine site-rule evidence and coverage", migration
+   `20261208090000_site_rule_refinements.sql`).
+3. M4.6: the complete brief is needed (it arrived truncated), then a plan for approval per CLAUDE.md.
 
 ## Exact next actionable step
 
-Wait for the M4.5c review.
+Receive the rest of the M4.6 brief, then plan M4.6 (server-side queries, cursor pagination, indexes after EXPLAIN
+ANALYZE, RLS-protected reads, historical comparisons) for approval.

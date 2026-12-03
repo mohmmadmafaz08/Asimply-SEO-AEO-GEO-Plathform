@@ -60,7 +60,8 @@ export interface SiteCrawlStore extends LinkCheckStore, SiteRuleStore {
   transition(runId: string, status: RunStatus, stage: RunStage | SiteStage, errorCode?: string, errorMessage?: string): Promise<void>;
   saveRobots(runId: string, policy: StoredRobots): Promise<void>;
   loadRobots(runId: string): Promise<StoredRobots[]>;
-  recordDiscovery(runId: string, robotsStatus: string, sitemapUrlsFound: number, crawlDelayMs: number): Promise<void>;
+  recordDiscovery(runId: string, robotsStatus: string, sitemapUrlsFound: number, crawlDelayMs: number,
+    sitemapTruncated: boolean): Promise<void>;
   enqueue(runId: string, entries: FrontierEntry[]): Promise<number>;
   /** Marks known frontier URLs as listed in a sitemap (at most 1,000 per call); returns rows marked. */
   recordSitemapMembership(runId: string, members: SitemapMember[]): Promise<number>;

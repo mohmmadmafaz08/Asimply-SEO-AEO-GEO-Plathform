@@ -56,6 +56,15 @@ test('cancellation during aggregation ends the run without site findings', async
   assert.equal(h.store.siteFindings.size, 0);
 });
 
+test('a sitemap read cut at a discovery limit is recorded and keeps orphan candidates from being evaluated', async () => {
+  const sitemaps = Array.from({ length: 11 }, (_, i) => `Sitemap: https://example.com/sitemap-${i}.xml`).join('\n');
+  const h = linkHarness({ targets: [], robots: `User-agent: *\nAllow: /\n${sitemaps}` });
+  await driveLinks(h);
+  assert.equal(h.store.run.sitemapTruncated, true, 'eleven sitemap files exceed the ten-file limit');
+  const orphan = h.store.siteCoverage?.['links.orphan_in_sitemap'];
+  assert.equal(`${orphan?.status}:${orphan?.reason}`, 'not_evaluated:sitemap_truncated');
+});
+
 test('the aggregation step returns counts only', async () => {
   const h = withDuplicates();
   await driveLinks(h);

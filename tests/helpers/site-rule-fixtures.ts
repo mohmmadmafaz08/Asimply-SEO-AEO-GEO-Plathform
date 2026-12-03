@@ -18,7 +18,8 @@ export function sitePage(path: string, overrides: Partial<SitePage> = {}): SiteP
     canonical_url: url(path), canonical_kind: 'self', indexability: 'indexable', hreflang: [], hreflang_invalid: 0,
     // No SimHash unless a test sets one: arbitrary values could fall within distance 3 by chance.
     content_hash: uniqueHash(), simhash: null, word_count: 300, extractor_version: 'html-v3',
-    word_count_source: 'html', truncated_fields: [], signal_status: { rendered_head: 'collected', content: 'collected' }, unavailable: null,
+    word_count_source: 'html', truncated_fields: [], signal_status: { rendered_head: 'collected', content: 'collected', links: 'collected' },
+    unavailable: null,
     ...overrides,
   };
 }
@@ -36,8 +37,12 @@ export const robotsTarget = (path: string, sources: string[]): SiteLinkTarget =>
   url: url(path), kind: 'robots', check: null, source_page_ids: sources, source_pages_total: sources.length,
 });
 
+export const pageTarget = (page: SitePage, sources: string[]): SiteLinkTarget => ({
+  url: page.url, kind: 'page', check: null, page_id: page.id, source_page_ids: sources, source_pages_total: sources.length,
+});
+
 export const completeCoverage = (fetched: number): SiteCoverageInput =>
-  ({ fetched, failed: 0, pending: 0, leased: 0, skipped: {}, partial: false });
+  ({ fetched, failed: 0, pending: 0, leased: 0, skipped: {}, partial: false, sitemap_truncated: false, frontier_limit_reached: false });
 
 export function siteInput(pages: SitePage[], extra: Partial<SiteRuleInput> = {}): SiteRuleInput {
   const checks = extra.checks ?? extra.link_targets?.flatMap((t) => (t.check ? [t.check] : [])) ?? [];

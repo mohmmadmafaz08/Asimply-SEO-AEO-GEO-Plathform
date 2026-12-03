@@ -88,7 +88,7 @@ export async function discover(deps: SiteWorkerDeps, runId: string, startedAt: n
   const enqueued = await enqueueAll(deps.store, runId, toFrontierEntries(classified, { source: 'sitemap', depth: 1 }));
   await recordMembership(deps.store, runId, classified);
 
-  await deps.store.recordDiscovery(runId, seedPolicy.status, sitemaps.urls.length, crawlDelayMs);
+  await deps.store.recordDiscovery(runId, seedPolicy.status, sitemaps.urls.length, crawlDelayMs, sitemaps.truncated);
   await deps.store.transition(runId, 'running', 'fetching');
   const planned = plannedPageLimit({ pageLimit: run.pageLimit, crawlDelayMs, elapsedMs: deps.now() - startedAt });
   return {

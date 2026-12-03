@@ -29,8 +29,10 @@ const EXACT: RuleText = {
   rule_id: 'content.duplicate', rule_version: 1, category: 'content', severity: 'medium', title: 'Pages have identical main content',
   recommendation: 'If these URLs show the same page, link to one version and point the others to it with a canonical link or a redirect. If they should differ, give each page its own content.',
 };
+// v2 (M4.5c review): the cluster is described as connected by direct similar pairs, which are listed
+// with their total count and whether the list was capped; not every pair of a cluster is similar.
 const NEAR: RuleText = {
-  rule_id: 'content.near_duplicate', rule_version: 1, category: 'content', severity: 'low', title: 'Pages may have very similar main content',
+  rule_id: 'content.near_duplicate', rule_version: 2, category: 'content', severity: 'low', title: 'Pages may have very similar main content',
   recommendation: 'Review whether these pages serve different purposes. If they are variants of one page, consider consolidating them or using a canonical link.',
 };
 
@@ -137,14 +139,15 @@ async function nearDuplicates(exactGroups: SitePage[][], coverage: Coverage): Pr
   for (const members of clusters.values()) {
     if (members.length < 2) continue;
     const pages = members.flatMap((index) => candidates[index]).sort(byUrl);
-    const distances = pairs.filter((pair) => root(pair.a) === root(members[0]))
-      .slice(0, SITE_RULE_LIMITS.maxEvidenceMembers)
-      .map((pair) => ({ a: shownUrl(candidates[pair.a][0].url), b: shownUrl(candidates[pair.b][0].url), distance: pair.distance }));
+    const direct = pairs.filter((pair) => root(pair.a) === root(members[0]))
+      .map((pair) => ({ a: shownUrl(candidates[pair.a][0].url), b: shownUrl(candidates[pair.b][0].url), distance: pair.distance }))
+      .sort((x, y) => x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
     findings.push(finding(NEAR, {
       subject: `near:${pages[0].extractor_version}:${await sha256Hex(pages.map((page) => page.normalized_url).join('\n'))}`,
-      description: `${pages.length} crawled pages may have very similar main content (content fingerprints differ in at most ${NEAR_MAX_DISTANCE} of 64 bits). This is an advisory similarity signal, not proof of duplicate content.`,
+      description: `${pages.length} crawled pages are connected by ${direct.length} pair${direct.length === 1 ? '' : 's'} of pages that may have very similar main content (content fingerprints of each listed pair differ in at most ${NEAR_MAX_DISTANCE} of 64 bits). The group is linked through these pairs; not every pair of pages in it is necessarily similar. This is an advisory similarity signal, not proof of duplicate content.`,
       evidence: { heuristic: true, max_distance: NEAR_MAX_DISTANCE, min_words: NEAR_MIN_WORDS, pages_total: pages.length,
-        pairs: distances, pages: memberEvidence(pages, SITE_RULE_LIMITS.maxEvidenceMembers) },
+        grouping: 'connected_pairs', pairs: direct.slice(0, SITE_RULE_LIMITS.maxEvidenceMembers), pairs_total: direct.length,
+        pairs_capped: direct.length > SITE_RULE_LIMITS.maxEvidenceMembers, pages: memberEvidence(pages, SITE_RULE_LIMITS.maxEvidenceMembers) },
       page_id: null, page_ids: pages.map((page) => page.id),
     }));
   }

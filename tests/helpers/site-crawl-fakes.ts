@@ -27,7 +27,8 @@ export const RUN_ID = '00000000-0000-4000-8000-0000000000aa';
 
 export class FakeSiteStore implements SiteCrawlStore {
   run = { status: 'queued', stage: 'queued', errorCode: null as string | null, partial: false,
-    robotsStatus: null as string | null, sitemapUrlsFound: null as number | null, verified: true, archived: false };
+    robotsStatus: null as string | null, sitemapUrlsFound: null as number | null, sitemapTruncated: false,
+    verified: true, archived: false };
   config = { maxDepth: 5, crawlDelayMs: 1000 };
   reservation = { reserved: 10, issued: 0, status: 'active' };
   urls: UrlRow[] = [];
@@ -123,9 +124,10 @@ export class FakeSiteStore implements SiteCrawlStore {
     return [...this.robots];
   }
 
-  async recordDiscovery(_runId: string, robotsStatus: string, sitemapUrlsFound: number, crawlDelayMs: number): Promise<void> {
+  async recordDiscovery(_runId: string, robotsStatus: string, sitemapUrlsFound: number, crawlDelayMs: number,
+    sitemapTruncated: boolean): Promise<void> {
     this.active('recordDiscovery', ['discovering']);
-    Object.assign(this.run, { robotsStatus, sitemapUrlsFound });
+    Object.assign(this.run, { robotsStatus, sitemapUrlsFound, sitemapTruncated });
     this.config.crawlDelayMs = crawlDelayMs;
   }
 
@@ -279,7 +281,8 @@ export class FakeSiteStore implements SiteCrawlStore {
   async loadSiteRuleInput(): Promise<SiteRuleInput> {
     this.active('loadSiteRuleInput', ['aggregating']);
     return this.siteRuleInput ?? { seed_url: seedUrl(this.projectUrl), pages: [], checks: [], link_targets: [],
-      coverage: { fetched: 0, failed: 0, pending: 0, leased: 0, skipped: {}, partial: false } };
+      coverage: { fetched: 0, failed: 0, pending: 0, leased: 0, skipped: {}, partial: false,
+        sitemap_truncated: this.run.sitemapTruncated, frontier_limit_reached: false } };
   }
 
   async saveSiteFindings(_runId: string, result: SiteRuleResult): Promise<number> {

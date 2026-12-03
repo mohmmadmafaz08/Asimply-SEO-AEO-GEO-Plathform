@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { evaluateSiteRules } from '../supabase/functions/_shared/crawl/site-rules/engine.ts';
 import type { SiteFinding } from '../supabase/functions/_shared/crawl/site-rules/types.ts';
 import {
-  check, completeCoverage, robotsTarget, siteInput, sitePage, target, url,
+  check, completeCoverage, pageTarget, robotsTarget, siteInput, sitePage, target, url,
 } from './helpers/site-rule-fixtures.ts';
 
 // M4.5c site-wide rules: positive, negative, unavailable, truncated and partial-crawl cases. Only
@@ -85,6 +85,30 @@ test('near-duplicate content: SimHash distance ≤ 3 and ≥ 50 HTML words; advi
   assert.deepEqual(ids(byRule(findings, 'content.duplicate')[0]), ['page-x', 'page-y'], 'the exact pair is reported once, as exact');
 });
 
+test('near-duplicate clusters are connected components: A~B and B~C group A, B, C without claiming A~C', async () => {
+  // A=0b0, B=0b111 (distance 3 from A), C=0b111111 (distance 3 from B, 6 from A).
+  const pages = [sitePage('/'), sitePage('/a', { simhash: '0' }), sitePage('/b', { simhash: '7' }), sitePage('/c', { simhash: '63' })];
+  const { findings } = await evaluateSiteRules(siteInput(pages));
+  const [near] = byRule(findings, 'content.near_duplicate');
+  assert.deepEqual(ids(near), ['page-a', 'page-b', 'page-c']);
+  assert.deepEqual(near.evidence.pairs, [
+    { a: url('/a'), b: url('/b'), distance: 3 }, { a: url('/b'), b: url('/c'), distance: 3 },
+  ], 'only direct similarity pairs are evidence');
+  assert.equal(near.evidence.pairs_total, 2);
+  assert.equal(near.evidence.pairs_capped, false);
+  assert.match(near.description, /not every pair/i);
+  assert.doesNotMatch(near.description, /pages may have very similar main content \(content fingerprints differ in at most/i);
+});
+
+test('near-duplicate pair evidence is capped and says so', async () => {
+  const pages = [sitePage('/'), ...Array.from({ length: 12 }, (_, i) => sitePage(`/n${i}`, { simhash: '0' }))];
+  const { findings } = await evaluateSiteRules(siteInput(pages));
+  const [near] = byRule(findings, 'content.near_duplicate');
+  assert.equal(near.evidence.pairs_total, 66);
+  assert.equal((near.evidence.pairs as unknown[]).length, 50);
+  assert.equal(near.evidence.pairs_capped, true);
+});
+
 test('canonicalized duplicate pages are not reported as duplicates', async () => {
   const hash = 'ef'.repeat(32);
   const pages = [sitePage('/'), sitePage('/a', { title: 'Same', content_hash: hash }),
@@ -125,20 +149,92 @@ test('internal links to robots-blocked pages', async () => {
   assert.match(finding.description, /intentional/);
 });
 
-test('canonical targets: confirmed problems only; external, unassessed and inconclusive targets are skipped', async () => {
+test('canonical targets: specific failure reasons with evidence-appropriate severity; inconclusive evidence is skipped', async () => {
   const pages = [sitePage('/'),
     sitePage('/dead', { http_status: 404, unavailable: 'availability.not_found' }),
+    sitePage('/locked', { http_status: 403, unavailable: 'availability.access_restricted' }),
+    sitePage('/crashing', { http_status: 500, unavailable: 'availability.server_error' }),
     sitePage('/to-dead', { canonical_kind: 'other', canonical_url: url('/dead') }),
+    sitePage('/to-locked', { canonical_kind: 'other', canonical_url: url('/locked') }),
+    sitePage('/to-crashing', { canonical_kind: 'other', canonical_url: url('/crashing') }),
     sitePage('/to-broken', { canonical_kind: 'other', canonical_url: url('/gone') }),
     sitePage('/to-flaky', { canonical_kind: 'other', canonical_url: url('/flaky') }),
+    sitePage('/to-slow', { canonical_kind: 'other', canonical_url: url('/slow') }),
+    sitePage('/to-limited', { canonical_kind: 'other', canonical_url: url('/limited') }),
     sitePage('/to-external', { canonical_kind: 'other', canonical_url: 'https://other.example/page' }),
     sitePage('/to-unknown', { canonical_kind: 'other', canonical_url: url('/never-seen') }),
     sitePage('/to-ok', { canonical_kind: 'other', canonical_url: url('/') })];
-  const checks = [check('/gone', 'confirmed_broken'), check('/flaky', 'temporarily_unreachable', { http_status: 503 })];
+  const checks = [check('/gone', 'confirmed_broken'), check('/flaky', 'temporarily_unreachable', { http_status: 503 }),
+    check('/slow', 'temporarily_unreachable', { http_status: null, error_code: 'WEBSITE_TIMEOUT' }),
+    check('/limited', 'rate_limited', { http_status: 429 })];
   const { findings, coverage } = await evaluateSiteRules(siteInput(pages, { checks }));
   const canonical = byRule(findings, 'canonical.points_to_non_200');
-  assert.deepEqual(canonical.map((f) => f.page_id).sort(), ['page-to-broken', 'page-to-dead']);
-  assert.deepEqual(coverage['canonical.points_to_non_200'].skipped, { external_target: 1, not_assessed: 1, inconclusive: 1 });
+  assert.deepEqual(canonical.map((f) => `${f.page_id}:${f.evidence.target_problem}:${f.severity}`).sort(), [
+    'page-to-broken:missing:high', 'page-to-crashing:server_error:low', 'page-to-dead:missing:high',
+    'page-to-flaky:server_error:low', 'page-to-locked:restricted:medium',
+  ]);
+  const broken = canonical.find((f) => f.page_id === 'page-to-broken');
+  assert.equal(broken?.evidence.observations, 2, 'a link check confirmed twice');
+  assert.equal(canonical.find((f) => f.page_id === 'page-to-dead')?.evidence.observations, 1, 'a crawled page observed once');
+  assert.match(canonical.find((f) => f.page_id === 'page-to-crashing')?.description ?? '', /temporary/);
+  assert.notEqual(canonical.find((f) => f.page_id === 'page-to-locked')?.recommendation, broken?.recommendation, 'remediation fits the reason');
+  assert.deepEqual(coverage['canonical.points_to_non_200'].skipped,
+    { external_target: 1, not_assessed: 1, inconclusive_timeout_or_network: 1, inconclusive_rate_limited: 1 });
+});
+
+test('links to crawled pages with an observed HTTP problem name every referring page, as one observation', async () => {
+  const dead = sitePage('/dead', { http_status: 404, unavailable: 'availability.not_found' });
+  const busy = sitePage('/busy', { http_status: 503, unavailable: 'availability.server_error' });
+  const unconfirmed = sitePage('/maybe', { http_status: 404 }); // only the rendering service saw 404
+  const pages = [sitePage('/'), sitePage('/a'), dead, busy, unconfirmed];
+  const targets = [pageTarget(dead, ['page-home', 'page-a']), pageTarget(busy, ['page-a']), pageTarget(unconfirmed, ['page-a'])];
+  const { findings, coverage } = await evaluateSiteRules(siteInput(pages, { link_targets: targets }));
+  const observed = byRule(findings, 'links.internal.to_unavailable_page');
+  assert.deepEqual(observed.map((f) => `${f.evidence.target_problem}:${f.severity}:${ids(f).join('+')}`).sort(),
+    ['missing:medium:page-a+page-home', 'server_error:low:page-a']);
+  for (const finding of observed) {
+    assert.equal(finding.evidence.observations, 1);
+    assert.equal(finding.evidence.confirmed_twice, false);
+    assert.doesNotMatch(finding.description, /two checks|confirmed/i, 'a single observation is never called confirmed');
+  }
+  assert.equal(byRule(findings, 'links.internal.broken').length, 0, 'not a twice-confirmed broken link');
+  assert.equal(coverage['links.internal.to_unavailable_page'].skipped.unconfirmed_status, 1);
+});
+
+test('orphan evaluation needs complete outgoing-link extraction and unbounded discovery', async () => {
+  const base = () => [sitePage('/', { in_sitemap: true }), sitePage('/orphan', { in_sitemap: true, inlinks: 0 })];
+  const run = async (pages: ReturnType<typeof base>, coverage = {}) => {
+    const result = await evaluateSiteRules(siteInput(pages, { coverage: { ...completeCoverage(pages.length), ...coverage } }));
+    return result.coverage['links.orphan_in_sitemap'];
+  };
+  assert.equal((await run(base())).findings, 1, 'complete evidence: evaluated');
+  for (const status of ['truncated', 'unavailable', 'not_checked']) {
+    const pages = base();
+    pages[0].signal_status = { ...pages[0].signal_status, links: status };
+    const result = await run(pages);
+    assert.equal(`${result.status}:${result.reason}`, 'not_evaluated:incomplete_link_extraction', `links ${status}`);
+    assert.equal(result.skipped.pages_with_incomplete_links, 1);
+  }
+  assert.equal((await run(base(), { sitemap_truncated: true })).reason, 'sitemap_truncated');
+  assert.equal((await run(base(), { frontier_limit_reached: true })).reason, 'discovery_limit_reached');
+  const blocked = await run(base(), { skipped: { robots: 3 } });
+  assert.equal(blocked.status, 'evaluated', 'pages blocked by robots.txt are not followed by search engines either');
+  assert.equal(blocked.skipped.robots_blocked_pages_not_read, 3, 'and they are recorded');
+});
+
+test('finding totals: detected = stored + omitted, matching the finding_limit accounting', async () => {
+  const pages = Array.from({ length: 300 }, (_, i) => sitePage(i === 0 ? '/' : `/p${i}`, {
+    hreflang: Array.from({ length: 10 }, (__, j) => ({ hreflang: `l${j}`, href: url(`/p${(i + j + 1) % 300 || 1}`) })),
+  }));
+  const result = await evaluateSiteRules(siteInput(pages));
+  const omittedByRule = Object.values(result.coverage).reduce((sum, entry) => sum + (entry.skipped.finding_limit ?? 0), 0);
+  assert.equal(result.totals.stored, result.findings.length);
+  assert.equal(result.totals.stored, 1000);
+  assert.ok(result.totals.omitted > 0);
+  assert.equal(result.totals.omitted, omittedByRule);
+  assert.equal(result.totals.detected, result.totals.stored + result.totals.omitted);
+  const reported = Object.values(result.coverage).reduce((sum, entry) => sum + entry.findings, 0);
+  assert.equal(reported, result.totals.stored, 'coverage counts stored findings, never twice');
 });
 
 test('hreflang: reciprocity only between completely observed pages; invalid and unavailable alternates', async () => {

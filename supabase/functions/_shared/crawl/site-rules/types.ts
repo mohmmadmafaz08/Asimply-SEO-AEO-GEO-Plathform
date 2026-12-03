@@ -43,11 +43,16 @@ export type SiteCheck = {
   broken_via_redirect: boolean | null;
 };
 
-/** An internal link target with a link-check outcome or a robots block, and the pages linking to it. */
+/**
+ * An internal link target and the fetched pages linking to it: a link-checked URL (check), a URL
+ * blocked by robots.txt (robots), or a crawled page of the run with an observed availability problem
+ * (page, with page_id).
+ */
 export type SiteLinkTarget = {
   url: string;
-  kind: 'check' | 'robots';
+  kind: 'check' | 'robots' | 'page';
   check: SiteCheck | null;
+  page_id?: string | null;
   source_page_ids: string[];
   source_pages_total: number;
 };
@@ -59,6 +64,10 @@ export type SiteCoverageInput = {
   leased: number;
   skipped: Record<string, number>;
   partial: boolean;
+  /** Sitemap reading stopped at a discovery limit (files, URLs, bytes or time). */
+  sitemap_truncated: boolean;
+  /** The frontier reached its URL limit, so later discovered URLs were not recorded. */
+  frontier_limit_reached: boolean;
 };
 
 export type SiteRuleInput = {
@@ -98,7 +107,10 @@ export type RuleCoverage = {
   skipped: Record<string, number>;
 };
 
-export type SiteRuleResult = { findings: SiteFinding[]; coverage: Record<string, RuleCoverage> };
+/** Site findings detected, stored (at most the limit) and omitted by the limit: detected = stored + omitted. */
+export type SiteFindingTotals = { detected: number; stored: number; omitted: number };
+
+export type SiteRuleResult = { findings: SiteFinding[]; coverage: Record<string, RuleCoverage>; totals: SiteFindingTotals };
 
 export interface SiteRuleStore {
   /** The run's snapshot for the engine (stage aggregating; calculates crawl-scoped inlinks first). */

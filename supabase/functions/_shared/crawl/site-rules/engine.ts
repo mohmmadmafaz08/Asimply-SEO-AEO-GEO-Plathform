@@ -17,7 +17,7 @@ function compare(a: SiteFinding, b: SiteFinding): number {
 export async function evaluateSiteRules(input: SiteRuleInput): Promise<SiteRuleResult> {
   const lookup = targetLookup(input);
   const parts = [
-    await duplicateRules(input.pages), await linkRules(input.link_targets), await canonicalRule(input, lookup),
+    await duplicateRules(input.pages), await linkRules(input.link_targets, input.pages), await canonicalRule(input, lookup),
     await hreflangRules(input, lookup), orphanRule(input),
   ];
   const all = parts.flatMap((part) => part.findings).map((finding) => ({
@@ -30,5 +30,5 @@ export async function evaluateSiteRules(input: SiteRuleInput): Promise<SiteRuleR
     entry.findings -= 1;
     entry.skipped.finding_limit = (entry.skipped.finding_limit ?? 0) + 1;
   }
-  return { findings, coverage };
+  return { findings, coverage, totals: { detected: all.length, stored: findings.length, omitted: all.length - findings.length } };
 }

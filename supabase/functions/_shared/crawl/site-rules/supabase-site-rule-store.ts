@@ -28,12 +28,13 @@ const inputSchema = z.object({
   pages: z.array(pageSchema).max(1000),
   checks: z.array(checkSchema).max(1000),
   link_targets: z.array(z.object({
-    url, kind: z.enum(['check', 'robots']), check: checkSchema.nullable(),
+    url, kind: z.enum(['check', 'robots', 'page']), check: checkSchema.nullable(), page_id: z.string().uuid().nullable().optional(),
     source_page_ids: z.array(z.string().uuid()).max(300), source_pages_total: z.number().int().min(0),
-  })).max(1500),
+  })).max(2000),
   coverage: z.object({
     fetched: z.number().int(), failed: z.number().int(), pending: z.number().int(), leased: z.number().int(),
     skipped: z.record(z.string(), z.number().int()), partial: z.boolean().nullable().transform((value) => value === true),
+    sitemap_truncated: z.boolean(), frontier_limit_reached: z.boolean(),
   }),
 });
 
@@ -44,7 +45,7 @@ export function supabaseSiteRuleStore(rpc: Rpc): SiteRuleStore {
     },
     async saveSiteFindings(runId, result) {
       return z.number().int().min(0).parse(await rpc('save_site_findings', {
-        p_run_id: runId, p_findings: result.findings, p_coverage: result.coverage,
+        p_run_id: runId, p_findings: result.findings, p_coverage: result.coverage, p_totals: result.totals,
       }));
     },
   };

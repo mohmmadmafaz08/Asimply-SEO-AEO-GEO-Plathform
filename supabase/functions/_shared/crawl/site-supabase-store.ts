@@ -106,9 +106,10 @@ export function createSupabaseSiteCrawlStore(): SiteCrawlStore {
         crawlDelayMs: row.crawl_delay_ms, crawlDelayExceeded: row.crawl_delay_exceeded, body: row.body, sitemaps: row.sitemaps,
       }));
     },
-    async recordDiscovery(runId, robotsStatus, sitemapUrlsFound, crawlDelayMs) {
+    async recordDiscovery(runId, robotsStatus, sitemapUrlsFound, crawlDelayMs, sitemapTruncated) {
       await rpc('record_crawl_discovery', {
         p_run_id: runId, p_robots_status: robotsStatus, p_sitemap_urls_found: sitemapUrlsFound, p_crawl_delay_ms: crawlDelayMs,
+        p_sitemap_truncated: sitemapTruncated,
       });
     },
     async enqueue(runId, entries) {

@@ -404,7 +404,7 @@ pre-approved credit budget, happens in 4.9.
 | 4.2 | Normalizer, robots, sitemaps, scope checks (tests first) | **Done 2026-11-30** (see §15.2) |
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
-| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5); **4.5b built 2026-12-03** (see §15.6); **4.5c built 2026-12-03, awaiting review** (see §15.7) |
+| 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5); **4.5b built 2026-12-03** (see §15.6); **4.5c built 2026-12-03, follow-up awaiting review** (see §15.7) |
 | 4.9 gate | Parser CPU and memory in the Deno Edge runtime with rendered and source HTML processed together | Mandatory before release |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged) | API tests; M3 E2E still green |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
@@ -857,6 +857,41 @@ low and advisory (the earlier sketch said medium) because a limited crawl cannot
 - **A complete crawl has no broken-link findings by construction**: every linked in-scope page is fetched, so a
   missing page is a page-level `availability.not_found` finding (with its crawl-scoped inlinks), not a link check;
   broken-link findings come only from link checks of targets the crawl did not fetch.
+
+**Follow-up after review of `7f08f56`** (commit "M4.5c: Refine site-rule evidence and coverage"; migration
+`20261208090000_site_rule_refinements.sql`, which keeps the M4.5c functions as `app_private.*_v1` and extends them):
+
+- **Near-duplicate clusters** (`content.near_duplicate` v2) stay connected components, described as such: the
+  description says the group is linked through the listed pairs and that not every pair is necessarily similar.
+  Evidence: `grouping: connected_pairs`, direct `pairs` (≤ 50, sorted), `pairs_total`, `pairs_capped`.
+- **Orphan coverage** (`links.orphan_in_sitemap` v2) is also skipped with an explicit reason when any fetched 2xx page's
+  outgoing links were not completely extracted (`incomplete_link_extraction`, count in `pages_with_incomplete_links`;
+  links `truncated` at 500, `unavailable` or `not_checked`), when sitemap reading stopped at a discovery limit
+  (`sitemap_truncated`, now persisted on `analysis_runs`), or when the frontier reached `max_frontier_urls`
+  (`discovery_limit_reached`). Pages blocked by robots.txt are recorded (`robots_blocked_pages_not_read`) but are not
+  a gap: compliant crawlers do not read their links either. Links on non-2xx pages are not required.
+- **Referring pages of crawled error pages**: new rule `links.internal.to_unavailable_page` (v1) for crawled pages of the
+  run whose own-request status showed a problem (website-attributed availability finding), with every referring
+  page. Evidence `observations: 1`, `confirmed_twice: false`; the wording never says confirmed. Severity by problem:
+  missing / redirect loop medium; restricted, server error, other HTTP error low. Pages whose status only the
+  rendering service saw are skipped (`unconfirmed_status`). `links.internal.broken` still needs two observations.
+- **Canonical and hreflang targets** (`canonical.points_to_non_200` v2, `international.hreflang_target_unavailable` v2)
+  keep the specific problem (`target_problem`: `missing`, `restricted`, `server_error`, `redirect_loop`,
+  `http_error`), `http_status`, `observations` (1 crawled page or single check; 2 confirmed check) and
+  `confirmed_twice`, with severity and remediation per problem (canonical: missing / redirect loop high, restricted /
+  other HTTP error medium, server error low and "may be temporary"; hreflang: missing / redirect loop medium, others
+  low). A link check that answered 401/403 is restricted, 5xx a server error; timeouts and network errors
+  (`inconclusive_timeout_or_network`), 429 (`inconclusive_rate_limited`) and unchecked targets are skipped, as is a
+  crawled page whose problem was not confirmed by our own request (`inconclusive_unconfirmed_status`).
+- **Finding limits.** Findings record `origin` (`page_rule`, `site_rule`). The engine returns totals
+  `{detected, stored, omitted}` (detected = stored + omitted; omitted equals the `finding_limit` counts in coverage);
+  `save_site_findings` validates them. The summary shows `page_findings`, `site_findings_stored`,
+  `site_findings_omitted` and `site_findings_detected`; `findings_total` = page + stored site findings (website). The
+  1,000 limit applies to site findings only; page findings are limited per page (50) when saved.
+- **Request timing.** The authorization window and its tests are unchanged. The guarantee is about when our worker may
+  write a request: two writes are at least the crawl delay apart. It is not a guarantee of network arrival spacing:
+  TCP/TLS setup, retransmissions, proxies and the website's own queues can bring two requests closer together (or
+  further apart) by the time the server processes them.
 
 ## 16. Acceptance criteria
 

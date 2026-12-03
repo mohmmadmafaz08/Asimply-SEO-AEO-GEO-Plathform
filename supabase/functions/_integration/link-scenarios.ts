@@ -112,6 +112,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         'metadata.title.duplicate': '1:2', 'content.duplicate': '1:2', 'canonical.points_to_non_200': '1:1',
         'international.hreflang_missing_return_link': '1:2', 'links.orphan_in_sitemap': '1:1',
         'indexability.blocked_by_robots_but_linked': '1:1', 'links.internal.broken': '0:0',
+        // /services links to the crawled 404 page /retired: its referring page is named, as one observation.
+        'links.internal.to_unavailable_page': '1:1',
       },
     },
   },
