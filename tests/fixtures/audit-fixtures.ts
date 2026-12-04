@@ -2,7 +2,11 @@
 // database and are never imported by application code.
 import type { AnalysisRun, AnalysisRunsSummary } from '../../src/lib/api/analysisApi.ts';
 import type { AuditFindingDetail, AuditHistoryItem, AuditPageDetail } from '../../src/lib/api/auditSchemas.ts';
+import type { LinkTarget } from '../../src/lib/api/auditLinkSchemas.ts';
 import type { WorkspaceContextValue } from '../../src/features/workspace/ProjectWorkspace.tsx';
+import { SITE_PAGE, SITE_RUN, siteLinkTargets } from './audit-link-fixtures.ts';
+
+export { SITE_PAGE, SITE_RUN };
 
 export const PROJECT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const LATEST_RUN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -40,6 +44,8 @@ export const runs = {
     startedAt: '2026-11-29T09:00:02Z', finishedAt: '2026-11-29T09:00:50Z',
   }),
   active: run(ACTIVE_RUN, { status: 'running', stage: 'analysing', pagesDone: 0, createdAt: '2026-11-29T10:00:00Z', startedAt: '2026-11-29T10:00:02Z', finishedAt: null }),
+  /** A full-site run with link checks (audit-link-fixtures.ts); served only by the 'site' E2E scenario. */
+  site: run(SITE_RUN, { scope: 'site', pageLimit: 25, pagesDone: 2, findingsCount: 1, createdAt: '2026-11-30T09:00:00Z', startedAt: '2026-11-30T09:00:02Z', finishedAt: '2026-11-30T09:04:00Z' }),
 };
 
 export const summaries: Record<'settled' | 'active' | 'failed' | 'empty', AnalysisRunsSummary> = {
@@ -119,8 +125,21 @@ function historyItem(source: AnalysisRun): AuditHistoryItem {
 
 export const historyRuns: AuditHistoryItem[] = [runs.failed, runs.latest, runs.older].map(historyItem);
 
+const siteFindings: AuditFindingDetail[] = [finding('f0000007-0000-4000-8000-000000000007', {
+  rule_id: 'links.internal.broken', category: 'links', severity: 'high', title: 'Internal links to missing pages', evidence_level: 'confirmed',
+  origin: 'site_rule', scope: 'site', page: null, affected_pages: 2, description: 'Two internal link targets answered 404 or 410 on two checks.',
+  recommendation: 'Update or remove the links.', evidence: { targets: 2 },
+})];
+
+const sitePages: AuditPageDetail[] = [
+  page({ id: HOME_PAGE, title: 'Fixture website', internal_link_count: 9, indexability: 'indexable', in_sitemap: true }),
+  page({ id: SITE_PAGE, url: 'https://fixture.example/services', final_url: 'https://fixture.example/services', title: 'Services',
+    internal_link_count: 4, indexability: 'indexable', in_sitemap: true }),
+];
+
 /** The stored rows of each succeeded fixture run. */
-export const RUN_DATA: Record<string, { findings: AuditFindingDetail[]; pages: AuditPageDetail[] }> = {
+export const RUN_DATA: Record<string, { findings: AuditFindingDetail[]; pages: AuditPageDetail[]; links?: LinkTarget[] }> = {
   [LATEST_RUN]: { findings: latestFindings, pages: latestPages },
   [OLDER_RUN]: { findings: [], pages: olderPages },
+  [SITE_RUN]: { findings: siteFindings, pages: sitePages, links: siteLinkTargets },
 };

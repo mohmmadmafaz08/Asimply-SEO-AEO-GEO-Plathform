@@ -55,6 +55,38 @@ export function linkOutcome(value: string | null): OutcomeCopy {
   return isOutcome(value) ? OUTCOMES[value] : { ...OUTCOMES.inconclusive, label: 'Unrecognised outcome' };
 }
 
+/** The stored outcomes of a group (the server filter is per outcome; a group is shown as one choice). */
+export function outcomesOf(groups: LinkOutcomeGroup[]): LinkOutcome[] {
+  return LINK_OUTCOMES.filter((outcome) => groups.includes(OUTCOMES[outcome].group));
+}
+
+export type LinkListFilters = { query: string; groups: LinkOutcomeGroup[]; sort: 'url' | 'outcome' };
+export const EMPTY_LINK_FILTERS: LinkListFilters = { query: '', groups: [], sort: 'url' };
+
+const isGroup = (value: string): value is LinkOutcomeGroup => (LINK_OUTCOME_GROUPS as readonly string[]).includes(value);
+
+/** Links filters and the open target from the URL (prefixed "l", except target=<check id>). Malformed values are dropped. */
+export function parseLinkSearch(params: URLSearchParams): { targetId: number | null; links: LinkListFilters } {
+  const target = params.get('target');
+  const id = target && /^[1-9][0-9]{0,15}$/.test(target) ? Number(target) : null;
+  return {
+    targetId: id !== null && Number.isSafeInteger(id) ? id : null,
+    links: {
+      query: (params.get('lq') ?? '').slice(0, 200),
+      groups: [...new Set((params.get('outcome') ?? '').split(',').filter(isGroup))],
+      sort: params.get('lsort') === 'outcome' ? 'outcome' : 'url',
+    },
+  };
+}
+
+export function writeLinkSearch(params: URLSearchParams, targetId: number | null | undefined, links: LinkListFilters | undefined): void {
+  if (targetId) params.set('target', String(targetId));
+  if (!links) return;
+  if (links.query.trim()) params.set('lq', links.query);
+  if (links.groups.length) params.set('outcome', links.groups.join(','));
+  if (links.sort !== 'url') params.set('lsort', links.sort);
+}
+
 /** Counts per group from the server's exact per-outcome counts (never from a partial list). */
 export function groupOutcomeCounts(byOutcome: Record<string, number>): Record<LinkOutcomeGroup, number> {
   const result = Object.fromEntries(LINK_OUTCOME_GROUPS.map((group) => [group, 0])) as Record<LinkOutcomeGroup, number>;

@@ -8,6 +8,7 @@ import {
 } from '../src/features/audit/model.ts';
 import { applyAuditChange, auditPath, auditSearchParams, parseAuditSearch } from '../src/features/audit/auditParams.ts';
 import { EMPTY_PAGE_FILTERS } from '../src/features/audit/pageModel.ts';
+import { EMPTY_LINK_FILTERS } from '../src/features/audit/linkOutcomes.ts';
 import type { FindingFilters } from '../src/features/audit/model.ts';
 import { currentStack, type CursorStack, stepCursor } from '../src/features/audit/cursorPages.ts';
 import { RULE_CATALOG } from '../src/features/audit/ruleCatalog.ts';
@@ -105,13 +106,14 @@ test('audit URL state round-trips and rejects malformed values; list positions a
       origin: 'site_rule' as const, rules: ['links.internal.broken', 'metadata.title.missing'], evidence: ['confirmed' as const, 'advisory' as const], sort: 'title' as const,
     },
     pages: { query: 'blog', statuses: ['4xx' as const, 'failed' as const], indexability: ['non_indexable' as const], sitemap: 'out' as const, withFindings: true, sort: 'words' as const },
+    targetId: 42, links: { query: 'old', groups: ['confirmed_broken' as const], sort: 'outcome' as const },
   };
   assert.deepEqual(parseAuditSearch(auditSearchParams(state)), state);
   const junk = parseAuditSearch(new URLSearchParams('run=1;drop&severity=urgent,high&category=evil&sort=x&p=3&source=all&finding=../x&origin=page&rule=Bad%20Rule,links.internal.broken&evidence=certain,observed'));
   assert.deepEqual(junk, {
     runId: null, findingId: null, pageId: null,
     filters: { ...EMPTY_FILTERS, severities: ['high'], rules: ['links.internal.broken'], evidence: ['observed'] },
-    pages: EMPTY_PAGE_FILTERS,
+    pages: EMPTY_PAGE_FILTERS, targetId: null, links: EMPTY_LINK_FILTERS,
   });
   assert.deepEqual(parseAuditSearch(new URLSearchParams('pstatus=9xx,2xx&pindex=maybe&psitemap=yes&pfindings=true&psort=random')).pages,
     { ...EMPTY_PAGE_FILTERS, statuses: ['2xx'] }, 'malformed pages filters fall back to defaults');

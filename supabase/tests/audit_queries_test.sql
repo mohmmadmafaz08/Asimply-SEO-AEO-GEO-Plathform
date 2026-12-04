@@ -142,6 +142,7 @@ SELECT set_config('test.f_intl', pg_temp.finding(current_setting('test.run')::uu
   'international.hreflang_invalid', 'hreflang:invalid', '{"category":"international","origin":"site_rule"}')::text, true);
 SELECT set_config('test.check', pg_temp.check(current_setting('test.run')::uuid, 'https://q.example/gone', 'confirmed_broken')::text, true);
 SELECT pg_temp.check(current_setting('test.run')::uuid, 'https://q.example/later', 'unchecked');
+SELECT set_config('test.check_secret', pg_temp.check(current_setting('test.run')::uuid, 'https://q.example/reset?token=abc123', 'access_restricted')::text, true);
 SELECT pg_temp.link(current_setting(k)::uuid, 'https://q.example/gone') FROM unnest(array['test.p_home', 'test.p_secret', 'test.p_dead']) k;
 -- Two pages that differ only in a redacted value: their order must not reveal it.
 SELECT set_config('test.p_k1', pg_temp.page(current_setting('test.run')::uuid, 'https://q.example/k?token=aaa')::text, true);
@@ -291,10 +292,23 @@ SELECT is((SELECT (i ->> 'referring_pages') || ':' || (i ->> 'outcome') FROM jso
   'link targets with referring page counts');
 SELECT is((public.audit_link_referrers(current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.check')::bigint,
   NULL, 2) ->> 'has_more'), 'true', 'referring pages paginate');
-SELECT is((SELECT jsonb_build_object('checked', o -> 'link_targets' -> 'checked', 'unchecked', o -> 'link_targets' -> 'unchecked',
+-- M4.7e: one link target by id (the Links tab's target panel, deep-linkable).
+SELECT is((SELECT (t ->> 'outcome') || ':' || (t ->> 'referring_pages') || ':' || (t ->> 'url') FROM (SELECT public.audit_link_target(
+  current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.check')::bigint) -> 'target' AS t) x),
+  'confirmed_broken:3:https://q.example/gone', 'one target: outcome, referring pages, display URL');
+SELECT is((SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(public.audit_link_target(current_setting('test.project')::uuid,
+  current_setting('test.run')::uuid, current_setting('test.check')::bigint) -> 'target') k),
+  'broken_via_redirect,error_code,final_url,http_status,id,observations,outcome,referring_pages,requests,state,url',
+  'exactly the list projection (no original URL, no hash)');
+SELECT is(public.audit_link_target(current_setting('test.project')::uuid, current_setting('test.run')::uuid,
+  current_setting('test.check_secret')::bigint) -> 'target' ->> 'url', 'https://q.example/reset?token=***', 'the target URL is the masked display value');
+SELECT is(public.audit_link_target(current_setting('test.project')::uuid, current_setting('test.run')::uuid, 9223372036854775807) ->> 'status',
+  'not_found', 'an unknown target id');
+SELECT is(public.audit_link_target(current_setting('test.project')::uuid, gen_random_uuid(), current_setting('test.check')::bigint) ->> 'status',
+  'not_found', 'a target is read only within its run');SELECT is((SELECT jsonb_build_object('checked', o -> 'link_targets' -> 'checked', 'unchecked', o -> 'link_targets' -> 'unchecked',
   'page', o -> 'counts' -> 'page_findings', 'site', o -> 'counts' -> 'site_findings', 'limitations', o -> 'counts' -> 'limitations', 'snapshot', o -> 'snapshot')
   FROM public.audit_run_overview(current_setting('test.project')::uuid, current_setting('test.run')::uuid) o),
-  '{"checked": 1, "unchecked": 1, "page": 10, "site": 2, "limitations": 1, "snapshot": "final"}'::jsonb,
+  '{"checked": 2, "unchecked": 1, "page": 10, "site": 2, "limitations": 1, "snapshot": "final"}'::jsonb,
   'overview: checked vs unchecked targets, page vs site findings, limitations, final snapshot');
 SELECT is((public.audit_history(current_setting('test.project')::uuid) ->> 'total'), '1', 'history');
 
@@ -318,6 +332,8 @@ SELECT is(public.audit_finding_pages(current_setting('test.project')::uuid, curr
 SELECT is(public.audit_link_targets(current_setting('test.project')::uuid, current_setting('test.run')::uuid) ->> 'status', 'not_found', 'B: link targets');
 SELECT is(public.audit_link_referrers(current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.check')::bigint) ->> 'status',
   'not_found', 'B: referrers');
+SELECT is(public.audit_link_target(current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.check')::bigint) ->> 'status',
+  'not_found', 'B: one link target');
 SELECT is(public.audit_run_overview(current_setting('test.project')::uuid, current_setting('test.run')::uuid) ->> 'status', 'not_found', 'B: overview');
 SELECT is(public.audit_history(current_setting('test.project')::uuid) ->> 'status', 'not_found', 'B: history');
 SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.run')::uuid) ->> 'status',
@@ -342,6 +358,8 @@ SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
 SELECT is(pg_temp.errcode(format($$SELECT public.audit_findings(%L::uuid, %L::uuid)$$, current_setting('test.project'), current_setting('test.run'))),
   '42501:permission denied for function audit_findings', 'anonymous callers cannot execute audit functions');
+SELECT is(pg_temp.errcode(format('SELECT public.audit_link_target(%L::uuid, %L::uuid, %s)', current_setting('test.project'), current_setting('test.run'),
+  current_setting('test.check'))), '42501:permission denied for function audit_link_target', 'nor read one link target');
 SELECT is(pg_temp.errcode('SELECT audit_internal.page_limit(25)'), '42501:permission denied for schema audit_internal',
   'nor the internal helpers');
 RESET ROLE;

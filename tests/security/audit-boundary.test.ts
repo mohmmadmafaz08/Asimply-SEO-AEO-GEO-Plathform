@@ -166,6 +166,23 @@ test('another organization sees nothing: tables filtered by RLS, RPCs answer not
   assert.deepEqual(facets.json, { status: 'not_found' }, 'level facets of another tenant');
 });
 
+test('one link target (M4.7e) is masked for members, not_found for another tenant and refused to anonymous callers', async () => {
+  const base = { p_project_id: ids.projectA, p_run_id: ids.runA };
+  const list = await request('rpc/audit_link_targets', member(users.a), { body: base });
+  const checkId = (list.json as { items: { id: number }[] }).items[0]?.id;
+  assert.ok(Number.isSafeInteger(checkId), 'the probe run has a checked target');
+  const own = await request('rpc/audit_link_target', member(users.a), { body: { ...base, p_check_id: checkId } });
+  assert.equal(own.status, 200, own.text.slice(0, 200));
+  const target = (own.json as { target: Record<string, unknown> }).target;
+  assert.deepEqual([target.url, target.final_url], ['https://sec.example/check?token=***&lang=***', 'https://sec.example/checked?token=***&lang=***']);
+  assert.doesNotMatch(own.text, new RegExp(SECRET), 'no original address or observation evidence');
+  const other = await request('rpc/audit_link_target', member(users.b), { body: { ...base, p_check_id: checkId } });
+  assert.deepEqual(other.json, { status: 'not_found' });
+  const wrongProject = await request('rpc/audit_link_target', member(users.b), { body: { ...base, p_project_id: ids.projectB, p_check_id: checkId } });
+  assert.deepEqual(wrongProject.json, { status: 'not_found' }, 'own project id with another tenant\'s run');
+  assertDenied(await request('rpc/audit_link_target', null, { body: { ...base, p_check_id: checkId } }), 'anon link target');
+});
+
 test('anonymous callers can read nothing and call no audit function', async () => {
   assertDenied(await request('analysis_pages?select=url_display', null), 'anon table');
   assertDenied(await request('analysis_runs?select=id', null), 'anon runs');

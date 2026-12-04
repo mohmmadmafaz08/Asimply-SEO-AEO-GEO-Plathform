@@ -2,7 +2,7 @@ import type { ApiResult } from '@/src/lib/types';
 import { apiErr, ok } from './client';
 import {
   type Comparison, comparisonSchema, type ComparisonItem, incompatibleSchema, type LinkingPage, linkingPageListSchema, type LinkTarget,
-  linkTargetListSchema,
+  linkTargetDetailSchema, linkTargetListSchema,
 } from './auditLinkSchemas';
 import type { FindingCategory, FindingSeverity, Paged } from './auditSchemas';
 import { callAudit, compactFilters, type PageRequest, pageArgs, pageRequestError, paged, type RpcOptions, validIds } from './auditRpc';
@@ -24,6 +24,13 @@ export async function getLinkTargets(
 }
 
 const validCheckId = (checkId: number) => Number.isSafeInteger(checkId) && checkId > 0;
+
+/** One link-checked target of the run (masked URLs), or null when it is not part of this run or not accessible. */
+export async function getLinkTarget(projectId: string, runId: string, checkId: number, options: RpcOptions = {}): Promise<ApiResult<LinkTarget | null>> {
+  if (!validIds(projectId, runId) || !validCheckId(checkId)) return ok(null);
+  const result = await callAudit('audit_link_target', { p_project_id: projectId, p_run_id: runId, p_check_id: checkId }, linkTargetDetailSchema, options);
+  return result.ok ? ok(result.data ? result.data.target : null) : (result as ApiResult<LinkTarget | null>);
+}
 
 /** The fetched pages of a run that link to one checked target, with occurrences per page. */
 export async function getLinkReferrers(

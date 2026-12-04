@@ -8,7 +8,37 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 **M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
 (`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer, `da92ddc`) and M4.7b (Overview) are
 reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) `a78ce79`; M4.7c (Issues explorer) `b562305`;
-M4.7d (Pages) built; M4.7e–f follow in sequence.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+M4.7d (Pages) `bead342`; M4.7e (Links) built; M4.7f follows.** M4.8 and M4.9 are not started. Public site-run
+creation stays disabled.
+
+## M4.7e as built: Internal Links Explorer (plan §3.4)
+
+- **Links tab** (`/audit/links`, between Pages and Analysis History): run totals (targets recorded, with a recorded
+  outcome, not checked, eligible / planned), the broken-link rule stated in the UI, outcome-group chips with the
+  run's exact per-outcome counts from the overview (labelled as run totals), search (`lq`), sort (`lsort`
+  address / outcome), cursor pages of 25. Table from 1024 px, cards below. Groups map to stored outcomes
+  (`outcomesOf`); the server filters them (`audit_link_targets`). URL state: `target`, `lq`, `outcome`, `lsort`.
+- **Broken means confirmed**: only `confirmed_broken` (two 404/410 answers at least 30 s apart, enforced by the
+  database) carries the critical colour and the word "broken". 401/403 (access restricted), 429 (rate limited),
+  5xx and timeouts (temporarily unreachable), robots-blocked, not checked and inconclusive are neutral and their
+  explanations say they are not broken links. An unknown future outcome shows as inconclusive.
+- **Target panel** (`?target=<check id>`): outcome with explanation, stored error code in plain language, HTTP
+  status, masked final address, broken-after-redirect, requests and observations, paginated referring pages
+  (`audit_link_referrers`) linking to the page panel, and "website issues of this kind" for groups with a rule.
+  Masked addresses are never links.
+- **Overview**: the Confirmed broken links tile now opens `/audit/links?outcome=confirmed_broken` (was a filtered
+  issue list until this tab existed).
+- **Database**: one new invoker RPC `audit_link_target(project, run, check_id)` (migration
+  `20261214090000_audit_link_target.sql`), the projection of one list item; added to the privilege inventory
+  and ADR 0005. pgTAP covers values, exact keys, masking, unknown id, other run, other tenant and anon refusal.
+- **Shared filter controls** (`FilterControls.tsx`) now serve both the Pages and Links filter bars.
+- **Tests**: unit 520 (new `tests/audit-links.test.tsx`: no non-confirmed outcome is called broken or styled
+  critical, group mapping and exact counts, URL round-trip and malformed values, error-code copy, target panel,
+  tab rendering, tile destination, homepage "not checked"); a fixture site run with every outcome group
+  (`tests/fixtures/audit-link-fixtures.ts`, E2E scenario `site`); pgTAP 805; HTTP probes 9/9 (new: one target is
+  masked for members, `not_found` across tenants, refused to anon); layout harness 6/6 with links and target
+  screens; E2E 113/113 (tile → confirmed broken targets → referrer → page panel → back; restricted / unreachable
+  never called broken; homepage run says links were not checked). Typecheck, build, secret scan pass.
 
 ## M4.7d as built: Pages and page intelligence (plan §3.3)
 
@@ -784,5 +814,5 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Exact next actionable step
 
-M4.7e (Links) and M4.7f (Indexability, History, final validation), each in
-its own commit (approved without intermediate review). Do not start M4.8 or M4.9.
+M4.7f (Indexability, History, cross-tab navigation, final validation incl. the integration harness and
+benchmarks) in its own commit (approved without intermediate review), then the complete M4.7c–f report. Do not start M4.8 or M4.9.

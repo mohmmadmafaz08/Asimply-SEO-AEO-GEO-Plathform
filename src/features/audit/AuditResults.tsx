@@ -1,17 +1,17 @@
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import type { AnalysisRun } from '@/src/lib/api/analysisApi';
 import type { AuditSearch, AuditSearchChange, AuditTabId } from './auditParams';
+import { EMPTY_LINK_FILTERS } from './linkOutcomes';
 import { EMPTY_FILTERS, type FindingFilters } from './model';
 import { errorMessage, useAuditOverview } from './useAudit';
 import { OverviewTab } from './components/OverviewTab';
 import { IssuesTab } from './components/IssuesTab';
 import { PagesTab } from './components/PagesTab';
+import { LinksTab } from './components/LinksTab';
 import { FindingDetail } from './components/FindingDetail';
 import { PageDetail } from './components/PageDetail';
+import { TargetDetail } from './components/TargetDetail';
 import { AuditSkeleton } from './components/states';
-
-/** Until the Links tab exists (M4.7e): the confirmed broken-link findings (two 404/410 answers each). */
-const BROKEN_LINK_RULES = ['links.internal.broken', 'links.internal.redirects_to_broken'];
 
 type Props = {
   tab: AuditTabId;
@@ -40,16 +40,19 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
   }
 
   // Detail links keep the current tab, run and filters, so closing a panel returns to the same view.
-  const keep = { runId: search.runId, filters: search.filters, pages: search.pages };
+  const keep = { runId: search.runId, filters: search.filters, pages: search.pages, links: search.links };
   const findingHref = (findingId: string) => href(tab, { ...keep, findingId });
   const pageHref = (pageId: string) => href(tab, { ...keep, pageId });
+  const targetHref = (targetId: number) => href(tab, { ...keep, targetId });
   const issuesHref = (filters: Partial<FindingFilters> = {}) => href('issues', { runId: search.runId, filters: { ...EMPTY_FILTERS, ...filters } });
+  // Confirmed broken targets: each answered 404 or 410 on two checks at least 30 seconds apart.
+  const brokenLinksHref = href('links', { runId: search.runId, links: { ...EMPTY_LINK_FILTERS, groups: ['confirmed_broken'] } });
 
   return (
     <>
       {tab === 'overview' && (
         <OverviewTab projectId={projectId} overview={overview.data} findingHref={findingHref} pagesHref={href('pages', { runId: search.runId })}
-          issuesHref={issuesHref} brokenLinksHref={issuesHref({ source: 'website', rules: BROKEN_LINK_RULES, evidence: ['confirmed'] })} />
+          issuesHref={issuesHref} brokenLinksHref={brokenLinksHref} />
       )}
       {tab === 'issues' && (
         <IssuesTab projectId={projectId} runId={run.id} scope={run.scope} overview={overview.data}
@@ -60,6 +63,10 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
         <PagesTab projectId={projectId} runId={run.id} overview={overview.data} filters={search.pages} pageHref={pageHref}
           onFiltersChange={(change) => update((latest) => ({ pages: change(latest.pages), pageId: null }))} />
       )}
+      {tab === 'links' && (
+        <LinksTab projectId={projectId} runId={run.id} overview={overview.data} filters={search.links} targetHref={targetHref}
+          onFiltersChange={(change) => update((latest) => ({ links: change(latest.links), targetId: null }))} />
+      )}
 
       {search.findingId && (
         <FindingDetail projectId={projectId} runId={run.id} findingId={search.findingId} pageHref={pageHref}
@@ -68,6 +75,10 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
       {search.pageId && !search.findingId && (
         <PageDetail projectId={projectId} runId={run.id} pageId={search.pageId} findingHref={findingHref} pageHref={pageHref}
           onClose={() => update({ pageId: null })} />
+      )}
+      {search.targetId && !search.pageId && !search.findingId && (
+        <TargetDetail projectId={projectId} runId={run.id} targetId={search.targetId} pageHref={pageHref}
+          rulesHref={(rules) => issuesHref({ source: 'website', rules })} onClose={() => update({ targetId: null })} />
       )}
     </>
   );

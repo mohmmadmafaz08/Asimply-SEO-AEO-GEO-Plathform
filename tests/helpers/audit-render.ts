@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ApiResult } from '../../src/lib/types.ts';
 import { getAuditOverview, getFinding, getFindingFacets, getFindingPages, getFindings, getHistory, getPage, getPages } from '../../src/lib/api/auditApi.ts';
+import { getLinkReferrers, getLinkTarget, getLinkTargets } from '../../src/lib/api/auditComparisonApi.ts';
 import { fixtureRpc } from '../fixtures/audit-rpc.ts';
 
 // Static rendering never runs queries. This helper renders, answers every audit query the render created
@@ -32,6 +33,9 @@ async function answer(key: readonly unknown[]): Promise<unknown> {
     case 'finding-pages': return data(await getFindingPages(projectId, runId, input, { cursor: extra }, options));
     case 'pages': return data(await getPages(projectId, runId, input, options));
     case 'page': return data(await getPage(projectId, runId, input, options));
+    case 'link-targets': return data(await getLinkTargets(projectId, runId, input, options));
+    case 'link-target': return data(await getLinkTarget(projectId, runId, input, options));
+    case 'link-referrers': return data(await getLinkReferrers(projectId, runId, input, { cursor: extra }, options));
     case 'history': return { pages: [data(await getHistory(projectId, { limit: 20 }, options))], pageParams: [null] };
     default: throw new Error(`No fixture answer for audit query ${JSON.stringify(key)}`);
   }

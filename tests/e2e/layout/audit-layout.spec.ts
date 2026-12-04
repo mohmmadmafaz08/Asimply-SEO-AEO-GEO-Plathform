@@ -9,9 +9,11 @@ import { WebsiteAudit } from '../../../src/features/audit/WebsiteAudit';
 import { FindingInspection } from '../../../src/features/audit/components/FindingDetail';
 import { PageInspection } from '../../../src/features/audit/components/PageDetail';
 import { OverviewTab } from '../../../src/features/audit/components/OverviewTab';
+import { TargetInspection } from '../../../src/features/audit/components/TargetDetail';
 import { WorkspaceContext } from '../../../src/features/workspace/ProjectWorkspace';
 import { queryKeys } from '../../../src/lib/api/queryKeys';
-import { LATEST_RUN, latestFindings, latestPages, PROJECT_ID, runs, summaries, workspace } from '../../fixtures/audit-fixtures';
+import { LATEST_RUN, latestFindings, latestPages, PROJECT_ID, runs, SITE_RUN, summaries, workspace } from '../../fixtures/audit-fixtures';
+import { siteLinkTargets } from '../../fixtures/audit-link-fixtures';
 import { siteOverview } from '../../fixtures/audit-site-overview';
 import type { AuditPageDetail } from '../../../src/lib/api/auditSchemas';
 import { renderResolved } from '../../helpers/audit-render';
@@ -25,7 +27,7 @@ const VIEWPORTS = [
   { name: 'tablet', width: 820, height: 1180 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const SCREENS = ['overview', 'overview-site', 'issues', 'pages', 'history', 'page-drawer', 'page-drawer-site', 'finding-drawer'] as const;
+const SCREENS = ['overview', 'overview-site', 'issues', 'pages', 'history', 'page-drawer', 'page-drawer-site', 'finding-drawer', 'links', 'target-drawer'] as const;
 const SHOTS = process.env.AUDIT_LAYOUT_SHOTS;
 
 /** A site-run page with long masked values (hreflang, redirects, canonical) and every observation state. */
@@ -49,6 +51,7 @@ async function auditMarkup(url: string, summary = summaries.failed): Promise<str
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   client.setQueryData(queryKeys.analysisRuns(PROJECT_ID), summary);
   client.setQueryData(queryKeys.auditRun(PROJECT_ID, LATEST_RUN), runs.latest);
+  client.setQueryData(queryKeys.auditRun(PROJECT_ID, SITE_RUN), runs.site);
   const html = await renderResolved(client, () => renderToStaticMarkup(
     h(QueryClientProvider, { client },
       h(WorkspaceContext.Provider, { value: workspace },
@@ -85,6 +88,11 @@ async function screen(name: (typeof SCREENS)[number]): Promise<string> {
   if (name === 'history') return auditMarkup(`${base}/history`);
   if (name === 'page-drawer') return drawer(h(PageInspection, { page: latestPages[0], flagged: new Set([1]), findings: null, siteFindings: null }));
   if (name === 'page-drawer-site') return drawer(h(PageInspection, { page: sitePage(), flagged: new Set<number>(), findings: null, siteFindings: null, inlinks: h('p', null, 'Linking pages') }));
+  if (name === 'links') return auditMarkup(`${base}/links`, { active: null, latestSucceeded: runs.site, latestFailed: null });
+  if (name === 'target-drawer') {
+    const long = 'https://fixture.example/' + 'very-long-segment/'.repeat(8) + '***';
+    return drawer(h(TargetInspection, { target: { ...siteLinkTargets[2], url: long, final_url: long }, rulesHref: () => '#' }));
+  }
   return drawer(h(FindingInspection, { finding: latestFindings[4], pageHref: '#' }));
 }
 

@@ -168,6 +168,51 @@ test('pages filters live in the URL, survive refresh and the page panel, and res
   await expect(shown).toHaveText('Showing 1–1 of 1 matching page');
   await expect(page).toHaveURL(new RegExp(`/audit/pages\\?psort=words$`));
 });
+test('Links: the broken-links tile opens confirmed broken targets; the target panel lists referring pages', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'site');
+  await page.goto(`/app/p/${projectId()}/audit`);
+  await page.getByRole('link', { name: 'View broken links' }).click();
+  await expect(page).toHaveURL(new RegExp(`/audit/links\\?outcome=confirmed_broken$`));
+  const shown = page.getByText(/^Showing \S+ of \d+ matching targets?$/);
+  await expect(shown).toHaveText(/^Showing 1.2 of 2 matching targets$/);
+  const outcome = page.getByRole('group', { name: 'Outcome' });
+  await expect(outcome.getByRole('button', { name: /^Confirmed broken/ })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('link', { name: /old-offer/ }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/[?&]target=102/);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('region', { name: 'Outcome' })).toContainText('two checks at least 30 seconds apart');
+  const referrers = dialog.getByRole('list', { name: 'Pages linking to this target' });
+  await expect(referrers.getByRole('listitem')).toHaveCount(2);
+  await referrers.getByRole('link', { name: /services/ }).click();
+  await expect(page).toHaveURL(/[?&]page=/);
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Fetch' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Outcome' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/[?&]target=/);
+
+  // Restricted and unreachable targets are listed apart and never called broken.
+  await outcome.getByRole('button', { name: /^Confirmed broken/ }).click();
+  await outcome.getByRole('button', { name: /^Access restricted 2/ }).click();
+  await outcome.getByRole('button', { name: /^Temporarily unreachable 2/ }).click();
+  await expect(shown).toHaveText(/^Showing 1.4 of 4 matching targets$/);
+  await expect(page).toHaveURL(/outcome=access_restricted(,|%2C)temporarily_unreachable/);
+  await page.getByRole('link', { name: /\/members/ }).filter({ visible: true }).first().click();
+  const restricted = page.getByRole('dialog').getByRole('region', { name: 'Outcome' });
+  await expect(restricted).toContainText('Access restricted');
+  await expect(restricted).toContainText('this is not a broken link');
+  await expect(restricted).not.toContainText('Confirmed broken');
+});
+
+test('Links: a homepage analysis says links were not checked', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/links`);
+  await expect(page.getByText(/Internal links are checked only in a full-site analysis/)).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Website Audit sections' }).getByRole('link', { name: 'Links', exact: true }))
+    .toHaveAttribute('aria-current', 'page');
+});
+
 test('while a new analysis runs, the previous results stay and starting again is disabled', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'active');
   await page.goto(`/app/p/${projectId()}/audit`);

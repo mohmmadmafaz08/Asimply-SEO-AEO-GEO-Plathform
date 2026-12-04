@@ -4,11 +4,13 @@ import {
 import { projectPath } from '@/src/features/workspace/sections';
 import { EMPTY_FILTERS, type FindingFilters } from './model';
 import { type PageListFilters, parsePageFilters, writePageFilters } from './pageModel';
+import { type LinkListFilters, parseLinkSearch, writeLinkSearch } from './linkOutcomes';
 
 export const AUDIT_TABS = [
   { id: 'overview', label: 'Audit Overview' },
   { id: 'issues', label: 'Issues' },
   { id: 'pages', label: 'Pages' },
+  { id: 'links', label: 'Links' },
   { id: 'history', label: 'Analysis History' },
 ] as const;
 
@@ -29,6 +31,9 @@ export type AuditSearch = {
   filters: FindingFilters;
   /** Pages list filters (Pages tab). */
   pages: PageListFilters;
+  /** The open link target panel (check id) and the Links tab filters. */
+  targetId: number | null;
+  links: LinkListFilters;
 };
 
 /** A partial state, or a function of the latest state (for changes that depend on it, like toggles). */
@@ -37,6 +42,7 @@ export type AuditSearchChange = Partial<AuditSearch> | ((latest: AuditSearch) =>
 /** A change to the filters computed from the latest filters, never from a rendered copy. */
 export type FiltersChange = (latest: FindingFilters) => FindingFilters;
 export type PageFiltersChange = (latest: PageListFilters) => PageListFilters;
+export type LinkFiltersChange = (latest: LinkListFilters) => LinkListFilters;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -74,6 +80,7 @@ export function parseAuditSearch(params: URLSearchParams): AuditSearch {
       sort: params.get('sort') === 'title' ? 'title' : EMPTY_FILTERS.sort,
     },
     pages: parsePageFilters(params),
+    ...parseLinkSearch(params),
   };
 }
 
@@ -95,6 +102,7 @@ export function auditSearchParams(state: Partial<AuditSearch>): URLSearchParams 
   if (filters?.evidence.length) params.set('evidence', filters.evidence.join(','));
   if (filters && filters.sort !== EMPTY_FILTERS.sort) params.set('sort', filters.sort);
   if (state.pages) writePageFilters(params, state.pages);
+  writeLinkSearch(params, state.targetId, state.links);
   return params;
 }
 

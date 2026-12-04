@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { attributionSchema, categorySchema, count, counts, listSchema, severitySchema } from './auditSchemas';
+import { attributionSchema, categorySchema, count, counts, listSchema, severitySchema, snapshotSchema } from './auditSchemas';
 import { uuidSchema } from './workspaceDataSchema';
 
 // Link targets, the pages linking to a target or a page, and run comparisons (public.audit_* RPCs).
@@ -11,6 +11,8 @@ export const linkTargetSchema = z.object({
   requests: count, observations: count, referring_pages: count,
 });
 export const linkTargetListSchema = listSchema(linkTargetSchema);
+/** One target (audit_link_target): the same projection as a list item. */
+export const linkTargetDetailSchema = z.object({ status: z.literal('ok'), snapshot: snapshotSchema.default('final'), target: linkTargetSchema });
 
 /** A fetched page of the run that links to a target (audit_link_referrers) or to a page (audit_page_inlinks). */
 export const linkingPageSchema = z.object({

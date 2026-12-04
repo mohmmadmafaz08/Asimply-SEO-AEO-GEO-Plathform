@@ -7,10 +7,11 @@ import { fixtureRpc } from '../../fixtures/audit-rpc';
 // response format: GET requests for this project's runs, and the audit RPCs (POST /rest/v1/rpc/audit_*)
 // for this project. Nothing reaches or changes the database. Test-only.
 
-export type Scenario = 'settled' | 'active' | 'failed';
+export type Scenario = 'settled' | 'active' | 'failed' | 'site';
 
 const RUNS_BY_SCENARIO: Record<Scenario, AnalysisRun[]> = {
   settled: [runs.latest, runs.older],
+  site: [runs.site, runs.latest, runs.older],
   active: [runs.active, runs.latest, runs.older],
   failed: [runs.failed, runs.latest, runs.older],
 };

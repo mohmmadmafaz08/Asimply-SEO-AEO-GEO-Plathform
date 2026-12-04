@@ -6,7 +6,7 @@ import {
   type FindingFilters, type FindingSort, getAuditOverview, getFinding, getFindingFacets, getFindingPages, getFindings, getHistory, getPage, getPages,
   getRun, type PageFilters, type PageSort,
 } from '@/src/lib/api/auditApi';
-import { getLinkReferrers, getPageInlinks } from '@/src/lib/api/auditComparisonApi';
+import { getPageInlinks } from '@/src/lib/api/auditComparisonApi';
 import type { Snapshot } from '@/src/lib/api/auditSchemas';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 
@@ -17,7 +17,7 @@ export class AuditQueryError extends Error {
   }
 }
 
-function unwrap<T>(result: ApiResult<T>, fallback: string): T {
+export function unwrap<T>(result: ApiResult<T>, fallback: string): T {
   if (!result.ok) throw new AuditQueryError(result.error?.code ?? 'AUDIT_QUERY_FAILED', result.error?.message ?? fallback);
   return result.data as T;
 }
@@ -26,8 +26,8 @@ export const errorMessage = (error: unknown, fallback: string) => (error instanc
 
 const FINISHED = new Set(['succeeded', 'failed']);
 // Results of a finished run never change; a live snapshot (active run) is always re-read.
-const RESULTS_GC_MS = 10 * 60 * 1000;
-const snapshotStale = (query: { state: { data?: { snapshot: Snapshot } | null } }) => (query.state.data?.snapshot === 'live' ? 0 : Infinity);
+export const RESULTS_GC_MS = 10 * 60 * 1000;
+export const snapshotStale = (query: { state: { data?: { snapshot: Snapshot } | null } }) => (query.state.data?.snapshot === 'live' ? 0 : Infinity);
 
 /** One run of the project, or null if it does not exist or is not accessible. */
 export function useAuditRun(projectId: string, runId: string | null) {
@@ -126,18 +126,6 @@ export function usePageInlinks(projectId: string, runId: string | null, pageId: 
     enabled: Boolean(runId && pageId),
     queryFn: async ({ signal }) =>
       unwrap(await getPageInlinks(projectId, runId ?? '', pageId ?? '', { cursor }, { signal }), 'Could not load the linking pages.'),
-    staleTime: snapshotStale,
-    gcTime: RESULTS_GC_MS,
-  });
-}
-
-/** The pages of the run linking to one checked target (one cursor page). */
-export function useLinkReferrers(projectId: string, runId: string | null, checkId: number | null, cursor: string | null) {
-  return useQuery({
-    queryKey: queryKeys.auditLinkReferrers(projectId, runId ?? 'none', checkId ?? 0, cursor),
-    enabled: Boolean(runId && checkId),
-    queryFn: async ({ signal }) =>
-      unwrap(await getLinkReferrers(projectId, runId ?? '', checkId ?? 0, { cursor }, { signal }), 'Could not load the referring pages.'),
     staleTime: snapshotStale,
     gcTime: RESULTS_GC_MS,
   });

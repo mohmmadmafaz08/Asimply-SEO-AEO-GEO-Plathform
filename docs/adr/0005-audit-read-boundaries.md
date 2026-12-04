@@ -100,7 +100,10 @@ The RPC-level redaction of M4.6 therefore minimized display only.
   a low-entropy URL can be guessed and checked against a stored hash. The RPC responses return none of them except
   the finding fingerprint (hex), which serves as the comparison's row key and cursor. `audit_page_inlinks` (M4.7a)
   matches on `to_url_hash` inside the invoker function and returns only masked page URLs, titles, statuses and
-  occurrence counts.
+  occurrence counts. `audit_link_target` (M4.7e) returns one checked target as the same projection as an
+  `audit_link_targets` item (masked `url_display` / `final_url_display`, outcome, error code, status, request and
+  observation counts, referring-page count); never the observations, original URLs or hashes. Security invoker,
+  `not_found` for another tenant's run or an unknown id, executable by `authenticated` and `service_role` only.
 - **Heuristic path masking.** A secret in an ordinary-looking path segment (a short token under 20 characters, a
   lowercase word-like token), or in page text (titles, headings, meta descriptions are shown as published), is not
   detected. Text masking covers URLs and relative references only: a bare token, e-mail address or JWT in free text
