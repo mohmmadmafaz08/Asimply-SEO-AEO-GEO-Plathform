@@ -219,7 +219,8 @@ SELECT is((SELECT array_agg(DISTINCT (SELECT sum(value::integer)::numeric FROM j
   array[12::numeric], 'every facet dimension sums to the total');
 SELECT is((SELECT jsonb_build_object('total', f -> 'total', 'severity', f -> 'by_severity', 'rule', f -> 'by_rule')
            FROM public.audit_finding_facets(current_setting('test.project')::uuid, current_setting('test.run')::uuid,
-             '{"severity":["critical"]}') AS f), '{"total": 0, "severity": {}, "rule": {}}'::jsonb, 'facets of an empty result');
+             '{"severity":["critical"]}') AS f), '{"total": 0, "severity": {"low": 9, "high": 1, "medium": 2}, "rule": {}}'::jsonb,
+  'facets of an empty result: other dimensions empty; severity counted without its own filter (M4.7: disjunctive facets)');
 SELECT is((SELECT jsonb_build_object('total', o -> 'counts' -> 'findings_total', 'website', o -> 'counts' -> 'website_findings',
              'severity', o -> 'counts' -> 'by_severity')
            FROM public.audit_run_overview(current_setting('test.project')::uuid, current_setting('test.run')::uuid) AS o),

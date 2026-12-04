@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getAuditOverview, getPage } from '../src/lib/api/auditApi.ts';
+import { getAuditOverview, getFindings, getPage } from '../src/lib/api/auditApi.ts';
 import { getLinkReferrers, getPageInlinks } from '../src/lib/api/auditComparisonApi.ts';
-import { EVIDENCE_LABELS, findingEvidenceLevel, rulesWithLevel } from '../src/features/audit/evidenceLevels.ts';
+import { EVIDENCE_LABELS, EVIDENCE_LEVELS } from '../src/features/audit/evidenceLevels.ts';
 import { groupOutcomeCounts, LINK_GROUP_LABELS, LINK_OUTCOMES, linkOutcome } from '../src/features/audit/linkOutcomes.ts';
-import { RULE_CATALOG } from '../src/features/audit/ruleCatalog.ts';
 
 // M4.7a data layer: evidence levels, link-outcome copy and the new response contracts.
 
@@ -25,39 +24,37 @@ function rpcClient(data: unknown) {
   return { client: client as unknown as SupabaseClient, calls };
 }
 
-test('evidence level: catalog level for website findings, limitation for any other attribution', () => {
-  assert.equal(findingEvidenceLevel({ rule_id: 'metadata.title.missing', attribution: 'website' }), 'observed');
-  assert.equal(findingEvidenceLevel({ rule_id: 'metadata.title.long', attribution: 'website' }), 'advisory');
-  assert.equal(findingEvidenceLevel({ rule_id: 'availability.server_error', attribution: 'website' }), 'confirmed');
-  for (const attribution of ['provider', 'crawler_policy', 'unknown'] as const) {
-    assert.equal(findingEvidenceLevel({ rule_id: 'availability.fetch_failed', attribution }), 'limitation', attribution);
+const LIST = { status: 'ok', snapshot: 'final', total: 1, returned: 1, has_more: false, next_cursor: null, limit: 25 };
+
+const FINDING = {
+  id: PAGE, rule_id: 'links.internal.broken', rule_version: 1, category: 'links', severity: 'high', title: 'T', description: 'D',
+  recommendation: 'R', attribution: 'website', origin: 'site_rule', scope: 'site', evidence_level: 'observed', page: null,
+  affected_pages: 2, detected_at: '2026-12-04T10:00:00Z',
+};
+
+test('evidence levels come from the server: a finding without one, or with an unknown one, is refused (never guessed)', async () => {
+  const ok = await getFindings(PROJECT, RUN, { filters: { evidence: ['confirmed'] } }, { client: rpcClient({ ...LIST, items: [FINDING] }).client });
+  assert.equal(ok.data?.items[0].evidence_level, 'observed', 'shown as the server derived it, whatever the catalog says about the rule');
+  const { evidence_level: _level, ...withoutLevel } = FINDING;
+  for (const item of [withoutLevel, { ...FINDING, evidence_level: 'certain' }]) {
+    const refused = await getFindings(PROJECT, RUN, {}, { client: rpcClient({ ...LIST, items: [item] }).client });
+    assert.equal(refused.error?.code, 'INVALID_AUDIT_DATA');
   }
-  assert.equal(findingEvidenceLevel({ rule_id: 'future.rule', attribution: 'website' }), null, 'an unknown rule gets no guessed level');
 });
 
-test('a broken link is confirmed only when the evidence records two observations', () => {
-  const broken = (evidence: unknown) => findingEvidenceLevel({ rule_id: 'links.internal.broken', attribution: 'website', evidence });
-  assert.equal(broken({ observations: 2, http_status: 404 }), 'confirmed');
-  assert.equal(broken({ observations: 1 }), 'observed');
-  assert.equal(broken({}), 'observed');
-  assert.equal(broken(null), 'observed');
-  assert.equal(broken({ observations: '2' }), 'observed', 'only an integer counts');
-  assert.equal(findingEvidenceLevel({ rule_id: 'links.internal.broken', attribution: 'website' }), 'confirmed',
-    'list items carry no evidence: the catalog level applies');
-  assert.equal(findingEvidenceLevel({ rule_id: 'links.internal.to_unavailable_page', attribution: 'website', evidence: { observations: 1 } }),
-    'observed', 'one observation of an error page is never confirmed');
+test('the level filter is sent to the server with the other filters (it covers the whole result, not a page)', async () => {
+  const { client, calls } = rpcClient({ ...LIST, items: [] });
+  await getFindings(PROJECT, RUN, { filters: { evidence: ['confirmed', 'observed'], severity: ['high'] } }, { client });
+  assert.deepEqual(calls[0].args.p_filters, { evidence: ['confirmed', 'observed'], severity: ['high'] });
 });
 
-test('evidence labels explain each level; limitations never read as website problems', () => {
-  assert.deepEqual(Object.keys(EVIDENCE_LABELS).sort(), ['advisory', 'confirmed', 'limitation', 'observed']);
+test('evidence labels explain each level; limitations never read as website problems; confirmed means two checks', () => {
+  assert.deepEqual([...EVIDENCE_LEVELS].sort(), Object.keys(EVIDENCE_LABELS).sort());
+  assert.match(EVIDENCE_LABELS.confirmed.meaning, /two checks/);
+  assert.match(EVIDENCE_LABELS.observed.meaning, /one observation/);
   assert.match(EVIDENCE_LABELS.limitation.meaning, /not necessarily a problem with the website/);
   assert.match(EVIDENCE_LABELS.advisory.meaning, /Check before acting/);
-  assert.deepEqual(rulesWithLevel(RULE_CATALOG, 'advisory'), [
-    'content.near_duplicate', 'content.thin', 'links.orphan_in_sitemap', 'metadata.description.long', 'metadata.description.short',
-    'metadata.title.long', 'metadata.title.short',
-  ]);
 });
-
 test('link outcomes: only confirmed_broken is called broken; every stored outcome has copy and a group', () => {
   for (const outcome of LINK_OUTCOMES) {
     const copy = linkOutcome(outcome);
@@ -80,7 +77,6 @@ test('outcome groups add the server counts exactly; not checked collects every u
   assert.equal(groupOutcomeCounts({}).reachable, 0);
 });
 
-const LIST = { status: 'ok', snapshot: 'final', total: 1, returned: 1, has_more: false, next_cursor: null, limit: 25 };
 const LINKING = { id: PAGE, url: 'https://example.test/a?ref=***', http_status: 200, title: 'A', occurrences: 2 };
 
 test('incoming links: bound to project, run and page, validated, invalid ids never sent', async () => {
@@ -110,16 +106,22 @@ const PAGE_DETAIL = {
   lang: 'en', depth: 0, inlinks_internal: 0, signal_status: null, in_sitemap: true, fetched_at: '2026-12-04T10:00:00Z',
   redirect_chain: [{ url: 'https://example.test/old?x=***', status: 301 }],
   hreflang: [{ hreflang: 'de', href: 'https://example.test/de?session=***' }, { hreflang: '***', href: 'https://example.test/x' }],
-  structured_data_types: ['Organization', '***'], truncated_fields: ['headings'], findings: 0, site_findings: 0,
+  hreflang_total: 2, hreflang_invalid: 1, structured_data_types: ['Organization'], structured_data_types_unrecognized: 1,
+  truncated_fields: ['headings'], findings: 0, site_findings: 0,
 };
 
-test('page detail carries the masked hreflang, allowlisted types and truncated fields; oversized lists are refused', async () => {
+test('page detail carries at most 50 masked alternates with their counts, allowlisted types and truncated fields; oversized lists are refused', async () => {
   const ok = await getPage(PROJECT, RUN, PAGE, { client: rpcClient({ status: 'ok', snapshot: 'final', page: PAGE_DETAIL }).client });
   assert.deepEqual(ok.data?.hreflang?.[1], { hreflang: '***', href: 'https://example.test/x' });
   assert.deepEqual(ok.data?.truncated_fields, ['headings']);
-  const tooMany = { ...PAGE_DETAIL, structured_data_types: Array.from({ length: 51 }, () => 'Thing') };
-  const refused = await getPage(PROJECT, RUN, PAGE, { client: rpcClient({ status: 'ok', snapshot: 'final', page: tooMany }).client });
-  assert.equal(refused.error?.code, 'INVALID_AUDIT_DATA');
+  assert.equal(ok.data?.hreflang_invalid, 1);
+  assert.equal(ok.data?.structured_data_types_unrecognized, 1);
+  const alternate = { hreflang: 'de', href: 'https://example.test/de' };
+  for (const tooMany of [{ structured_data_types: Array.from({ length: 51 }, () => 'Thing') }, { hreflang: Array.from({ length: 51 }, () => alternate) },
+    { structured_data_types_unrecognized: -1 }]) {
+    const refused = await getPage(PROJECT, RUN, PAGE, { client: rpcClient({ status: 'ok', snapshot: 'final', page: { ...PAGE_DETAIL, ...tooMany } }).client });
+    assert.equal(refused.error?.code, 'INVALID_AUDIT_DATA', Object.keys(tooMany)[0]);
+  }
 });
 
 test('overview parses the new distributions and keeps an older summary without coverage readable', async () => {

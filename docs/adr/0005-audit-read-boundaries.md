@@ -40,7 +40,14 @@ The RPC-level redaction of M4.6 therefore minimized display only.
    `20261212090000`, decision 3 of the dashboard plan) adds `hreflang_display` (at most 200 alternates; each `href`
    masked like any URL, a language code that does not match `xx[-yyyy…]` or `x-default` becomes `***`) and
    `structured_data_types_display` (at most 50 names; a name that is not schema.org-like, `^[A-Za-z][A-Za-z0-9_-]{0,63}$`,
-   becomes `***`). The raw `hreflang` and `structured_data_types` stay unreadable.
+   becomes `***`). The raw `hreflang` and `structured_data_types` stay unreadable. The M4.7 corrections (migration
+   `20261213090000`) replace the type pattern with a maintained allowlist of schema.org names: other names are not
+   shown at all, only counted (`structured_data_types_unrecognized`); hreflang codes are checked as the extractor checks
+   them, each masked `href` is capped at 300 characters, and `audit_page` returns at most 50 alternates with the stored
+   total and the number of rejected declarations. Evidence levels are derived in the invoker RPCs from the reference
+   table `audit_internal.rule_levels` (column-granted to `authenticated`, RLS read policy, not exposed by PostgREST),
+   the attribution and the observation count in `evidence_display`; `audit_internal.rule_evidence` and`rule_levels`are
+   the only `audit_internal` tables browser roles can read (inventory test).
 3. **Strict masking.** Every query value becomes `***`, whatever the parameter name (numeric values, "harmless"
    names, repeated and encoded names, nested URLs). Valueless, unnamed and malformed parameters become `***` entirely.
    Credentials and fragments are removed. Path segments that look like secrets become `***` (e-mail addresses,

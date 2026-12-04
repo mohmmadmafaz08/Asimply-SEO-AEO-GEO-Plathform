@@ -54,7 +54,7 @@ function finding(id: string, overrides: Partial<AuditFindingDetail>): AuditFindi
     id, rule_id: 'content.thin', rule_version: 1, category: 'content', severity: 'low', title: 'Little text content',
     description: 'The main content has about 90 words.',
     recommendation: 'Explain what you offer, who it is for and how to get started in plain text on the page.',
-    attribution: 'website', origin: 'page_rule', scope: 'page',
+    attribution: 'website', origin: 'page_rule', scope: 'page', evidence_level: 'advisory',
     page: { id: HOME_PAGE, url: 'https://fixture.example/', http_status: 503, fetch_status: 'fetched' },
     affected_pages: 0, detected_at: '2026-11-28T09:00:07Z', evidence: { word_count: 90 }, ...overrides,
   };
@@ -62,24 +62,24 @@ function finding(id: string, overrides: Partial<AuditFindingDetail>): AuditFindi
 
 export const latestFindings: AuditFindingDetail[] = [
   finding('f0000001-0000-4000-8000-000000000001', {
-    rule_id: 'availability.http_error', category: 'availability', severity: 'critical', title: 'Page returned HTTP 503',
+    rule_id: 'availability.http_error', category: 'availability', severity: 'critical', title: 'Page returned HTTP 503', evidence_level: 'observed',
     description: 'The page responded with an error status, so visitors and crawlers may not see its content.',
     recommendation: 'Make the page return HTTP 200, or redirect it to a working page.', evidence: { http_status: 503 },
   }),
   finding('f0000002-0000-4000-8000-000000000002', {
-    rule_id: 'metadata.title.missing', category: 'metadata', severity: 'high', title: 'Page title is missing',
+    rule_id: 'metadata.title.missing', category: 'metadata', severity: 'high', title: 'Page title is missing', evidence_level: 'observed',
     description: 'No <title> was found.', recommendation: 'Add a unique, descriptive title for this page.', evidence: {},
   }),
   finding('f0000003-0000-4000-8000-000000000003', {
-    rule_id: 'metadata.description.missing', category: 'metadata', severity: 'medium', title: 'Meta description is missing',
+    rule_id: 'metadata.description.missing', category: 'metadata', severity: 'medium', title: 'Meta description is missing', evidence_level: 'observed',
     description: 'No meta description was found.', recommendation: 'Add a meta description.', evidence: {},
   }),
   finding('f0000004-0000-4000-8000-000000000004', {
-    rule_id: 'links.internal.none', category: 'links', severity: 'medium', title: 'No internal links found',
+    rule_id: 'links.internal.none', category: 'links', severity: 'medium', title: 'No internal links found', evidence_level: 'observed',
     description: 'The main content does not link to other pages on this website.', recommendation: 'Link to your key pages.', evidence: {},
   }),
   finding('f0000005-0000-4000-8000-000000000005', {
-    rule_id: 'headings.level_skipped', category: 'headings', severity: 'low', title: 'Heading levels are skipped',
+    rule_id: 'headings.level_skipped', category: 'headings', severity: 'low', title: 'Heading levels are skipped', evidence_level: 'observed',
     description: 'An H1 is followed by an H3.', recommendation: 'Use heading levels in order.',
     evidence: { from_level: 1, to_level: 3, heading: 'Our services' },
   }),
@@ -93,7 +93,8 @@ function page(overrides: Partial<AuditPageDetail> & Pick<AuditPageDetail, 'id'>)
     external_link_count: 0, word_count: 0, word_count_source: null, canonical_url: null, canonical_kind: null, indexability: null,
     depth: null, inlinks_internal: null, signal_status: null, in_sitemap: false, fetched_at: '2026-11-28T09:00:05Z', findings: 0,
     site_findings: 0, indexability_reasons: null, h1_count: null, lang: null, redirect_chain: null, hreflang: null,
-    structured_data_types: null, truncated_fields: [], ...overrides,
+    structured_data_types: null, truncated_fields: [], hreflang_total: null, hreflang_invalid: null,
+    structured_data_types_unrecognized: null, ...overrides,
   };
 }
 

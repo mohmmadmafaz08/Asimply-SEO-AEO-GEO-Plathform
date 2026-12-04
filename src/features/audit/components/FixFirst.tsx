@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { Button } from '@/src/components/ui/button';
-import { findingEvidenceLevel } from '../evidenceLevels';
 import { CATEGORY_LABELS } from '../model';
 import { ruleName } from '../ruleCatalog';
 import { errorMessage, useFindings } from '../useAudit';
@@ -28,7 +27,7 @@ export function FixFirst({ projectId, runId, findingHref }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               <SeverityPill severity={finding.severity} />
               <span className="text-[13px] font-medium text-[var(--text-primary)]">{finding.title}</span>
-              <EvidenceLevelBadge level={findingEvidenceLevel(finding)} />
+              <EvidenceLevelBadge level={finding.evidence_level} />
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
               {CATEGORY_LABELS[finding.category]}{ruleName(finding.rule_id) && ` · ${ruleName(finding.rule_id)}`}

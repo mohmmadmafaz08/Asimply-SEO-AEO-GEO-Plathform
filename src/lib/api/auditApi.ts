@@ -4,7 +4,7 @@ import { getSupabaseClient } from '@/src/lib/supabase/client';
 import { apiErr, ok } from './client';
 import { type AnalysisRun, mapRun, RUN_COLUMNS, runRowSchema } from './analysisApi';
 import {
-  type AffectedPage, affectedPageListSchema, type AuditFacets, type AuditFinding, type AuditFindingDetail, type AuditHistoryItem,
+  type AffectedPage, affectedPageListSchema, type EvidenceLevel, type AuditFacets, type AuditFinding, type AuditFindingDetail, type AuditHistoryItem,
   type AuditOverview, type AuditPageDetail, type AuditPageItem, facetsSchema, findingDetailSchema, findingListSchema,
   type FindingAttribution, type FindingCategory, type FindingSeverity, historyListSchema, overviewSchema, pageDetailSchema,
   pageListSchema, type Paged,
@@ -23,6 +23,8 @@ export type FindingFilters = {
   page_id?: string;
   affects_page_id?: string;
   rule?: string[];
+  /** Server-derived evidence levels (audit_internal.rule_levels); applied to the whole result, like every filter. */
+  evidence?: EvidenceLevel[];
   q?: string;
 };
 export type FindingSort = 'severity' | 'title';

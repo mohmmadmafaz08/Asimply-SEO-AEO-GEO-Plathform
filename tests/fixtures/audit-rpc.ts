@@ -32,6 +32,7 @@ function matchingFindings(findings: AuditFindingDetail[], filters: Filters): Aud
     && (!list(filters.category) || list(filters.category)?.includes(finding.category))
     && (!list(filters.attribution) || list(filters.attribution)?.includes(finding.attribution))
     && (!list(filters.rule) || list(filters.rule)?.includes(finding.rule_id))
+    && (!list(filters.evidence) || list(filters.evidence)?.includes(finding.evidence_level))
     && (!filters.page_id || finding.page?.id === filters.page_id)
     && (!filters.affects_page_id || false)
     && (!q || text(finding.title).includes(q) || text(finding.rule_id).includes(q) || text(finding.page?.url).includes(q)));

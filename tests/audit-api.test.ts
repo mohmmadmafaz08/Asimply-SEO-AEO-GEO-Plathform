@@ -29,7 +29,7 @@ const LIST = { status: 'ok', snapshot: 'final', total: 1, returned: 1, has_more:
 const FINDING_ITEM = {
   id: FINDING, rule_id: 'canonical.points_to_non_200', rule_version: 2, category: 'canonical', severity: 'high', title: 'Canonical target is missing',
   description: 'https://example.test/a?token=***', recommendation: 'Point it elsewhere.', attribution: 'website', origin: 'site_rule',
-  scope: 'page', page: { id: PAGE, url: 'https://example.test/', http_status: 200, fetch_status: 'fetched' }, affected_pages: 0,
+  scope: 'page', evidence_level: 'observed', page: { id: PAGE, url: 'https://example.test/', http_status: 200, fetch_status: 'fetched' }, affected_pages: 0,
   detected_at: '2026-12-03T10:00:00Z',
 };
 const SITE_ITEM = { ...FINDING_ITEM, id: '55555555-5555-4555-8555-555555555555', rule_id: 'metadata.title.duplicate', category: 'international', scope: 'site', page: null, affected_pages: 3 };

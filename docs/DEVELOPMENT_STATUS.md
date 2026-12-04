@@ -10,6 +10,34 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 built and await review together (decision 8).** M4.7c–f, M4.8 and M4.9 are not started. Public site-run creation
 stays disabled.
 
+## M4.7 corrections (review of `da92ddc` / `241146c`, before M4.7c)
+
+Migration `20261213090000_audit_evidence_levels.sql` (forward-only, local only).
+
+- **Evidence levels on the server**: `audit_internal.rule_levels` (39 rules: the 38 site-run rules and the
+  homepage-only `links.internal.none`) and `audit_internal.evidence_level(attribution, level, required, evidence)`.
+  `audit_findings` and `audit_finding` return `evidence_level`; `audit_findings` and `audit_finding_facets` accept
+  the filter `evidence` (confirmed, observed, advisory, limitation, unrated) and apply it to the whole result, so
+  cursors walk only matching rows (cursor bound to the filter). Defect fixed: list items carry no evidence, and the
+  client returned "Confirmed" for broken-link rules whenever evidence was absent. **Behaviour change**: "Confirmed"
+  now means seen on two checks at least 30 seconds apart (the worker's own wording) and is possible only for
+  `links.internal.broken`, `links.internal.redirects_to_broken`, `canonical.points_to_non_200` and
+  `international.hreflang_target_unavailable` when the evidence records `observations: 2`; missing, nested or
+  non-numeric evidence never confirms. Single-response availability rules (`availability.not_found`, `server_error`,
+  `http_error`, `fetch_failed`) are now "Observed". The client catalog keeps names and explanations only.
+- **Disjunctive facets**: each `by_*` dimension of `audit_finding_facets` counts the rows matching every other filter
+  (its own ignored), so a filter rail shows what another choice gives; `total` applies every filter and equals the
+  list total. New `by_evidence_level`.
+- **Structured-data types**: a maintained allowlist of schema.org names replaces the naming-pattern check;
+  unrecognized names are not returned, only counted (`structured_data_types_unrecognized`, column-granted).
+- **Hreflang**: codes checked as the extractor checks them (lower case, 2–8 character subtags, at most three),
+  each masked `href` capped at 300 characters; `audit_page` returns at most 50 alternates plus `hreflang_total` and
+  `hreflang_invalid` (declarations rejected by the extractor, not stored); extractor truncation stays in
+  `truncated_fields`. Display columns recomputed (`ALTER COLUMN … SET EXPRESSION`).
+- **Tests**: pgTAP `audit_evidence_levels_test.sql` (new), inventory extended to `audit_internal` tables, facets
+  expectation updated; unit (contract: level required and validated, filter sent to the server; migration rows equal
+  the catalog; only repeated-observation rules can be confirmed); HTTP probes (level filter and facets, other tenant
+  `not_found`, `rule_levels` not exposed, unrecognized types counted).
 ## M4.7b as built (plan §3.1, §7–§9)
 
 - **Overview** (`OverviewTab.tsx` and new components, each under 200 lines): run strip (run, scope, finished,
@@ -110,7 +138,7 @@ are shown as stored.
 |---|---|---|---|
 | `analysis_runs` | ids, scope, limits, status, stage, counts, error code/message, timestamps, partial, engine, robots status, sitemap counts, rule manifest | — | none |
 | `analysis_run_summaries` | all aggregate columns | — | none |
-| `analysis_pages` | ids, status, title, meta description, headings, counts, depth, source, fetch status/error, canonical kind, indexability, lang, signal status, content stats, failure attribution, `*_display` (M4.7a: also `hreflang_display`, `structured_data_types_display`), `url_hash`, `url_key_hash`, `canonical_hash`, `hreflang_hashes`, `own_http_status` | `url`, `normalized_url`, `final_url`, `canonical_url`, `redirect_chain`, `hreflang`, `structured_data_types`, `social`, `head_source`, `meta_robots`, `x_robots_tag`, `content_hash`, `simhash` | none |
+| `analysis_pages` | ids, status, title, meta description, headings, counts, depth, source, fetch status/error, canonical kind, indexability, lang, signal status, content stats, failure attribution, `*_display` (M4.7a: also `hreflang_display`, `structured_data_types_display`; M4.7 corrections: `structured_data_types_unrecognized`), `url_hash`, `url_key_hash`, `canonical_hash`, `hreflang_hashes`, `own_http_status` | `url`, `normalized_url`, `final_url`, `canonical_url`, `redirect_chain`, `hreflang`, `structured_data_types`, `social`, `head_source`, `meta_robots`, `x_robots_tag`, `content_hash`, `simhash` | none |
 | `analysis_findings` | ids, rule, version, category, severity, title, scope, subject (hash), fingerprint, attribution, origin, `*_display` | `description`, `recommendation`, `evidence` | none |
 | `analysis_finding_pages` | all (ids) | — | none |
 | `analysis_url_checks` | ids, `url_hash`, status, method, attempts, error code, state, outcome, requests, `url_display`, `final_url_display`, `observation_count` | `url`, `final_url`, `observations`, `lease_key` | none |

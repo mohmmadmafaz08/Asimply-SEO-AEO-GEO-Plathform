@@ -108,7 +108,7 @@ test('direct table reads of originals are refused, whatever the shape of the req
 test('members read the masked display columns, directly and embedded, without the secret', async () => {
   const a = member(users.a);
   for (const path of [
-    'analysis_pages?select=url_display,final_url_display,canonical_url_display,redirect_chain_display,hreflang_display,structured_data_types_display',
+    'analysis_pages?select=url_display,final_url_display,canonical_url_display,redirect_chain_display,hreflang_display,structured_data_types_display,structured_data_types_unrecognized',
     'analysis_runs?select=id,analysis_pages(url_display)', 'analysis_findings?select=description_display,evidence_display,recommendation_display',
     'analysis_url_checks?select=url_display,final_url_display,observation_count', 'projects?select=id,name,normalized_url',
   ]) {
@@ -135,7 +135,14 @@ test('the audit RPCs return masked data, and search cannot probe a masked value'
   const inlinks = await request('rpc/audit_page_inlinks', a, { body: { ...base, p_page_id: ids.pageA } });
   assert.deepEqual((inlinks.json as { total: number; items: { url: string }[] }).items.map((item) => item.url), ['https://sec.example/from?token=***&lang=***']);
   const detail = await request('rpc/audit_page', a, { body: { ...base, p_page_id: ids.pageA } });
-  assert.deepEqual((detail.json as { page: { structured_data_types: string[] } }).page.structured_data_types, ['Organization', '***']);
+  const detailPage = (detail.json as { page: { structured_data_types: string[]; structured_data_types_unrecognized: number } }).page;
+  assert.deepEqual([detailPage.structured_data_types, detailPage.structured_data_types_unrecognized], [['Organization'], 1],
+    'only allowlisted type names are returned; others are counted');
+  const confirmed = await request('rpc/audit_findings', a, { body: { ...base, p_filters: { evidence: ['observed'] } } });
+  assert.deepEqual((confirmed.json as { items: { evidence_level: string }[] }).items.map((item) => item.evidence_level), ['observed'],
+    'the evidence level is derived and filtered on the server');
+  const facets = await request('rpc/audit_finding_facets', a, { body: base });
+  assert.deepEqual((facets.json as { by_evidence_level: unknown }).by_evidence_level, { observed: 1 });
   const searched = await request('rpc/audit_findings', a, { body: { ...base, p_filters: { q: SECRET } } });
   assert.equal((searched.json as { total: number }).total, 0, 'searching for the secret finds nothing');
   const pageSearch = await request('rpc/audit_pages', a, { body: { ...base, p_filters: { q: `token=${SECRET}` } } });
@@ -155,6 +162,8 @@ test('another organization sees nothing: tables filtered by RLS, RPCs answer not
   assert.deepEqual(wrongProject.json, { status: 'not_found' }, 'own project id with another tenant\'s run');
   const inlinks = await request('rpc/audit_page_inlinks', b, { body: { p_project_id: ids.projectA, p_run_id: ids.runA, p_page_id: ids.pageA } });
   assert.deepEqual(inlinks.json, { status: 'not_found' });
+  const facets = await request('rpc/audit_finding_facets', b, { body: { p_project_id: ids.projectA, p_run_id: ids.runA, p_filters: { evidence: ['observed'] } } });
+  assert.deepEqual(facets.json, { status: 'not_found' }, 'level facets of another tenant');
 });
 
 test('anonymous callers can read nothing and call no audit function', async () => {
@@ -184,6 +193,9 @@ test('members cannot reach internal schemas, internal helpers or worker function
   assert.equal(profile.status, 406, 'audit_internal is not an exposed schema');
   const readProfile = await request('rule_evidence?select=rule_id', a, { headers: { 'Accept-Profile': 'audit_internal' } });
   assert.equal(readProfile.status, 406);
+  const levels = await request('rule_levels?select=rule_id', a, { headers: { 'Accept-Profile': 'audit_internal' } });
+  assert.equal(levels.status, 406, 'the level table is not exposed either');
+  assert.equal((await request('rule_levels?select=rule_id', a)).status, 404);
   assert.equal((await request('rpc/mask_url', a, { body: { p_value: 'x' } })).status, 404, 'internal helpers are not in the public API');
   for (const [fn, body] of [
     ['save_site_findings', { p_run_id: ids.runA, p_findings: [], p_coverage: {}, p_totals: {} }],

@@ -286,6 +286,11 @@ rules confirmed by repeated observations (`needsObservations`), the stored evide
 `FixFirst`, `EvidenceLevelBadge`), masked URLs as text (decision 4). The six-tab set moves to M4.7e/f with the
 Links and Indexability content, so no tab shows a placeholder.
 
+**Corrections after review (before M4.7c)**: evidence levels are derived on the server (`audit_internal.rule_levels`,
+migration `20261213090000`), replacing the client derivation in decision 2, because a level filter must cover the whole
+result set; `audit_finding_facets` counts are disjunctive; structured-data types use a maintained allowlist; hreflang
+projections are bounded per entry and in the page detail. Details in `docs/DEVELOPMENT_STATUS.md`.
+
 ## 12. Decisions requiring approval
 
 1. RPC extensions: (a) indexability and canonical distributions in `audit_run_overview` and reasons in

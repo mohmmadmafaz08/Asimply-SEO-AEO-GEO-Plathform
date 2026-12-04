@@ -127,8 +127,10 @@ SELECT is(current_setting('test.home')::jsonb -> 'page' -> 'hreflang',
   '[{"hreflang":"en","href":"https://d.example/?session=***"},{"hreflang":"de-at","href":"https://d.example/de/u/***"},
     {"hreflang":"***","href":"https://d.example/x"},{"hreflang":"x-default","href":"https://d.example/"}]'::jsonb,
   'hreflang: query values and encoded e-mail masked, an implausible language code replaced');
-SELECT is(current_setting('test.home')::jsonb -> 'page' -> 'structured_data_types', '["Organization", "WebSite", "***", "***"]'::jsonb,
-  'structured-data types: only schema.org-like names pass');
+SELECT is(current_setting('test.home')::jsonb -> 'page' -> 'structured_data_types', '["Organization", "WebSite"]'::jsonb,
+  'structured-data types: only allowlisted schema.org names are shown (M4.7 corrections)');
+SELECT is(current_setting('test.home')::jsonb -> 'page' -> 'structured_data_types_unrecognized', '2'::jsonb,
+  'unrecognized names are counted, never shown');
 SELECT is(current_setting('test.home')::jsonb -> 'page' -> 'truncated_fields', '[]'::jsonb, 'truncated fields reported');
 SELECT is(public.audit_page(current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.p_a')::uuid)
   -> 'page' -> 'hreflang', 'null'::jsonb, 'no declaration: null, not an empty list');

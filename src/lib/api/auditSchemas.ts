@@ -12,6 +12,9 @@ export const attributionSchema = z.enum(['website', 'provider', 'crawler_policy'
 export type FindingSeverity = z.infer<typeof severitySchema>;
 export type FindingCategory = z.infer<typeof categorySchema>;
 export type FindingAttribution = z.infer<typeof attributionSchema>;
+/** Derived on the server (audit_internal.rule_levels + attribution + recorded observations). */
+export const evidenceLevelSchema = z.enum(['confirmed', 'observed', 'advisory', 'limitation', 'unrated']);
+export type EvidenceLevel = z.infer<typeof evidenceLevelSchema>;
 
 export const count = z.number().int().nonnegative();
 export const counts = z.record(z.string(), count);
@@ -51,6 +54,7 @@ export const findingItemSchema = z.object({
   attribution: attributionSchema,
   origin: z.enum(['page_rule', 'site_rule']),
   scope: z.enum(['page', 'site']),
+  evidence_level: evidenceLevelSchema,
   page: pageRefSchema.nullable(),
   affected_pages: count,
   detected_at: z.string(),
@@ -66,6 +70,7 @@ export const affectedPageListSchema = listSchema(affectedPageSchema);
 
 export const facetsSchema = z.object({
   status: z.literal('ok'), total: count, by_severity: counts, by_category: counts, by_attribution: counts, by_origin: counts, by_rule: counts,
+  by_evidence_level: counts,
 });
 
 export const pageItemSchema = z.object({
@@ -119,10 +124,14 @@ export const pageDetailSchema = z.object({
     fetched_at: z.string(),
     /** Masked hops of our own request; null when not collected. */
     redirect_chain: z.array(z.object({ url: z.string(), status: z.number().int().nullable() })).max(20).nullable(),
-    /** Masked alternates (query values and token-like segments replaced; implausible codes shown as ***); null: none declared. */
-    hreflang: z.array(z.object({ hreflang: z.string(), href: z.string().nullable() })).max(200).nullable(),
-    /** schema.org-like type names; anything else is shown as ***. */
+    /** First 50 masked alternates (query values and token-like segments replaced; implausible codes as ***); null: none declared. */
+    hreflang: z.array(z.object({ hreflang: z.string(), href: z.string().nullable() })).max(50).nullable(),
+    /** Alternates stored (at most 200) and declarations the extractor rejected (not stored). */
+    hreflang_total: count.nullable(),
+    hreflang_invalid: count.nullable(),
+    /** Allowlisted schema.org type names only; others are counted in structured_data_types_unrecognized, never shown. */
     structured_data_types: z.array(z.string()).max(50).nullable(),
+    structured_data_types_unrecognized: count.nullable(),
     truncated_fields: z.array(z.string()).max(50),
     findings: count,
     site_findings: count,

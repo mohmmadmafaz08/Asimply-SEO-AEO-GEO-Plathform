@@ -85,7 +85,7 @@ INSERT INTO expected_reads VALUES
   ('analysis_finding_pages', 'finding_id,page_id,run_id,project_id,organization_id'),
   ('analysis_findings', 'id,run_id,page_id,project_id,organization_id,rule_id,rule_version,category,severity,title,created_at,scope,subject,fingerprint,severity_rank,attribution,origin,description_display,recommendation_display,evidence_display'),
   ('analysis_page_links', 'id,run_id,project_id,organization_id,page_id,to_url_hash,is_internal,occurrences'),
-  ('analysis_pages', 'id,run_id,project_id,organization_id,http_status,title,meta_description,headings,internal_link_count,external_link_count,word_count,fetched_at,url_hash,depth,source,fetch_status,fetch_error_code,canonical_kind,indexability,indexability_reasons,lang,h1_count,inlinks_internal,content_stats,signal_status,failure_attribution,url_display,final_url_display,canonical_url_display,redirect_chain_display,url_key_hash,canonical_hash,hreflang_hashes,own_http_status,hreflang_display,structured_data_types_display'),
+  ('analysis_pages', 'id,run_id,project_id,organization_id,http_status,title,meta_description,headings,internal_link_count,external_link_count,word_count,fetched_at,url_hash,depth,source,fetch_status,fetch_error_code,canonical_kind,indexability,indexability_reasons,lang,h1_count,inlinks_internal,content_stats,signal_status,failure_attribution,url_display,final_url_display,canonical_url_display,redirect_chain_display,url_key_hash,canonical_hash,hreflang_hashes,own_http_status,hreflang_display,structured_data_types_display,structured_data_types_unrecognized'),
   ('analysis_run_summaries', 'run_id,project_id,organization_id,pages_fetched,pages_failed,pages_skipped,findings_total,pages_with_findings,broken_links,duplicate_groups,findings_by_severity,findings_by_category,pages_by_status_class,pages_by_indexability,created_at,limitations_total,findings_by_attribution,pages_failed_by_attribution,link_targets_eligible,link_targets_planned,link_check_requests,link_checks_by_outcome,broken_links_via_redirect,site_rule_coverage,findings_by_rule,broken_link_source_pages,redirected_links,crawl_limitations,usage,page_findings,site_findings_stored,site_findings_omitted,site_findings_detected,error_target_source_pages'),
   ('analysis_runs', 'id,project_id,organization_id,scope,page_limit,status,stage,pages_done,findings_count,requested_by,error_code,error_message,created_at,started_at,heartbeat_at,finished_at,pages_total,pages_failed,pages_skipped,partial,engine_version,robots_status,sitemap_urls_found,sitemap_truncated,rule_manifest'),
   ('analysis_url_checks', 'id,run_id,project_id,organization_id,url_hash,http_status,method,attempts,error_code,checked_at,state,outcome,requests,confirm_after,linking_pages,broken_via_redirect,url_display,final_url_display,observation_count'),
@@ -104,6 +104,19 @@ SELECT is(
    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'f', 'p') AND cols IS NOT NULL),
   (SELECT string_agg(relname || ':' || columns, ' | ' ORDER BY relname) FROM expected_reads),
   'authenticated reads exactly the approved columns of exactly these tables and views (no other table or view is readable)');
+-- audit_internal is not exposed by PostgREST; its reference tables are read by the invoker read functions.
+SELECT is(
+  (SELECT string_agg(c.relname || ':' || cols, ' | ' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
+     LATERAL (SELECT string_agg(a.attname, ',' ORDER BY a.attnum) AS cols FROM pg_attribute a
+              WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')) x
+   WHERE n.nspname = 'audit_internal' AND c.relkind IN ('r', 'v', 'm', 'f', 'p') AND cols IS NOT NULL),
+  'rule_evidence:rule_id,kind,signals,extractor_sensitive,ok_outcomes,page_ok,status_class,signals_required | rule_levels:rule_id,level,observations_required',
+  'authenticated reads only the two rule reference tables in audit_internal (rule metadata, no tenant data)');
+SELECT is((SELECT count(*)::integer FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'audit_internal' AND c.relkind IN ('r', 'p')
+             AND (has_table_privilege('authenticated', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+               OR has_any_column_privilege('authenticated', c.oid, 'INSERT,UPDATE,REFERENCES'))), 0,
+  'authenticated writes nothing in audit_internal');
 SELECT is(
   (SELECT string_agg(c.relname || ':' || privs, ' | ' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
      LATERAL (SELECT concat_ws(',', CASE WHEN has_table_privilege('authenticated', c.oid, 'INSERT') OR has_any_column_privilege('authenticated', c.oid, 'INSERT') THEN 'insert' END,

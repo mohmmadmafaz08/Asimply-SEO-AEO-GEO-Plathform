@@ -92,7 +92,8 @@ test('fix first lists the most severe website findings with their evidence level
   const { text } = await renderOverview(homepage(LATEST_RUN));
   assert.match(text, /Fix first/);
   assert.ok(text.indexOf('Page returned HTTP 503') < text.indexOf('Meta description is missing'), 'server order');
-  assert.match(text, /Page returned HTTP 503 Confirmed/);
+  assert.match(text, /Page returned HTTP 503 Observed/, 'one HTTP answer is an observation, never confirmed (M4.7 corrections)');
+  assert.doesNotMatch(text, /Confirmed :/, 'no fixture finding records two observations');
   assert.match(text, /Little text content Advisory/);
   const zero = await renderOverview(homepage(OLDER_RUN));
   assert.match(zero.text, /No issues were detected by the implemented homepage checks/);
