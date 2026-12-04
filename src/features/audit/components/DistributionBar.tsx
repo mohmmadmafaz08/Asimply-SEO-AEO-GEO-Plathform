@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom';
 import { cn } from '@/src/lib/utils';
-import type { Distribution, Tone } from '../overviewModel';
+import type { Distribution, Segment, Tone } from '../overviewModel';
 
 const TONE: Record<Tone, string> = {
   success: 'bg-[var(--success)]',
@@ -9,14 +10,35 @@ const TONE: Record<Tone, string> = {
   muted: 'bg-[var(--text-muted)]',
 };
 
-/** unit: singular and plural noun for the total. */
-type Props = { label: string; distribution: Distribution; unit: [string, string]; emptyText: string };
+/** unit: singular and plural noun for the total. hrefFor: where a row opens (the filtered list), or null for plain text. */
+type Props = { label: string; distribution: Distribution; unit: [string, string]; emptyText: string; hrefFor?: (key: string) => string | null };
+
+function Row({ segment, href }: { segment: Segment; href: string | null }) {
+  const content = (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5 text-[var(--text-secondary)]">
+        <span aria-hidden="true" className={cn('h-2 w-2 shrink-0 rounded-full', TONE[segment.tone])} />
+        <span className="truncate">{segment.label}</span>
+      </span>
+      <span className="tabular-nums font-medium text-[var(--text-primary)]">{segment.count}</span>
+    </>
+  );
+  const layout = 'flex items-center justify-between gap-2';
+  if (!href) return <li className={layout}>{content}</li>;
+  return (
+    <li>
+      <Link to={href} className={cn(layout, '-mx-1 rounded-[4px] px-1 hover:bg-[var(--surface-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]')}>
+        {content}
+      </Link>
+    </li>
+  );
+}
 
 /**
  * One stacked bar of exact server counts. The bar is decorative (aria-hidden); the labelled list below carries every
  * count, so colour never carries meaning alone. Segment widths are shares of the listed total.
  */
-export function DistributionBar({ label, distribution, unit, emptyText }: Props) {
+export function DistributionBar({ label, distribution, unit, emptyText, hrefFor }: Props) {
   const { segments, total } = distribution;
   return (
     <section aria-label={label} className="space-y-2">
@@ -36,15 +58,7 @@ export function DistributionBar({ label, distribution, unit, emptyText }: Props)
             ))}
           </div>
           <ul className="grid gap-x-4 gap-y-1 text-[12px] sm:grid-cols-2">
-            {segments.map((segment) => (
-              <li key={segment.key} className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-1.5 text-[var(--text-secondary)]">
-                  <span aria-hidden="true" className={cn('h-2 w-2 shrink-0 rounded-full', TONE[segment.tone])} />
-                  <span className="truncate">{segment.label}</span>
-                </span>
-                <span className="tabular-nums font-medium text-[var(--text-primary)]">{segment.count}</span>
-              </li>
-            ))}
+            {segments.map((segment) => <Row key={segment.key} segment={segment} href={hrefFor?.(segment.key) ?? null} />)}
           </ul>
         </>
       )}

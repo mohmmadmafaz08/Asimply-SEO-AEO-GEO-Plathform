@@ -8,8 +8,40 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 **M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
 (`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer, `da92ddc`) and M4.7b (Overview) are
 reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) `a78ce79`; M4.7c (Issues explorer) `b562305`;
-M4.7d (Pages) `bead342`; M4.7e (Links) built; M4.7f follows.** M4.8 and M4.9 are not started. Public site-run
-creation stays disabled.
+M4.7d (Pages) `bead342`; M4.7e (Links) `e4ed337`; M4.7f (Indexability, History, final validation) built; M4.7c–f
+await review.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+
+## M4.7f as built: Indexability, History, cross-tab navigation, final validation (plan §3.5, §3.6)
+
+- **Indexability tab** (`/audit/indexability`, sixth tab): the statement "Technical indexability is not proof of
+  Google indexing" (Search Console is not connected and not added); pages by state (each row opens Pages with
+  `pindex`); reasons per page in plain language (`non_2xx_status` and `other` as grouped by `reason_key`; a page
+  with several reasons counts under each); canonical-link breakdown; robots.txt (file status, pages not crawled
+  because of robots, linked pages blocked → Links `outcome=robots_blocked`, findings "blocked by robots but
+  linked"); a paginated non-indexable page list with reasons that opens the page panel; related website issues
+  (indexability, canonical, hreflang, structured data) with counts linking to filtered Issues. Homepage runs show
+  "collected only in a full-site analysis". No database change (all from `audit_run_overview` and `audit_pages`).
+- **Cross-tab navigation**: Overview coverage rows (HTTP status, indexability, link outcome) open the filtered
+  Pages or Links list (`DistributionBar` `hrefFor`); `OverviewTab` takes `pagesHref(filters)` and
+  `linksHref(groups)`; every destination keeps `?run=`.
+- **History**: website issues and limitations apart (`findings_total` counts website findings only), pages fetched
+  and not fetched, "Partial crawl" (site runs, from fields `audit_history` already returned; client schema only).
+  Skipped pages are not in the history payload; they stay on each run's Overview. Header: "Viewing run #… ·
+  Change" opens History.
+- **Responsive / accessibility**: the six-tab strip keeps the current tab in view on narrow screens (strip only);
+  robots counts have link text for screen readers; `dl` content valid.
+- **Tests**: unit 526 (new `tests/audit-indexability.test.tsx`; shared `tests/helpers/render-audit.tsx`); layout
+  6/6 with an Indexability screen; E2E 125/125 (Indexability → page panel, Links, Pages; homepage state; six tabs by
+  keyboard keep the run; Change → History; current tab in view; reads per tab); real-data spec covers all six tabs.
+- **Reads per tab** (site run, after the runs summary): Overview 2, Issues 3, Pages 2, Links 2, Indexability 2,
+  History 1.
+- **Final validation (2026-12-04)**: typecheck, unit 526/526, build, pgTAP 805, HTTP probes 9/9, layout 6/6,
+  E2E 125/125, Deno checks (5 functions), secret scan (tracked: clean; history: only the known `944cd29` /
+  `73d565a` / `0f060f5` entries). Recorded 3-page integration crawl (fake Firecrawl, zero credits): identical to
+  the reference run on every compared field; the M4.7 RPCs read it correctly (`audit_link_target` included).
+  Benchmarks (20 iterations, 0.8 GB free RAM, ±40% noise here) at 300 pages p50: overview 26 ms, facets 61 ms,
+  first findings page 53 ms, link targets 13 ms, one link target 6 ms, non-indexable pages 50 ms, page inlinks
+  9 ms; concurrency p95 549 ms; isolation `not_found`. Database reset and E2E snapshot reloaded afterwards.
 
 ## M4.7e as built: Internal Links Explorer (plan §3.4)
 
@@ -814,5 +846,5 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Exact next actionable step
 
-M4.7f (Indexability, History, cross-tab navigation, final validation incl. the integration harness and
-benchmarks) in its own commit (approved without intermediate review), then the complete M4.7c–f report. Do not start M4.8 or M4.9.
+Review of M4.7c–f (commits `b562305`, `bead342`, `e4ed337` and the M4.7f commit). Do not start M4.8 or M4.9
+until approved. Do not start M4.8 or M4.9.

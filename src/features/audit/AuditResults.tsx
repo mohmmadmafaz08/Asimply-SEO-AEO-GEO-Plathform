@@ -1,13 +1,15 @@
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import type { AnalysisRun } from '@/src/lib/api/analysisApi';
 import type { AuditSearch, AuditSearchChange, AuditTabId } from './auditParams';
-import { EMPTY_LINK_FILTERS } from './linkOutcomes';
+import { EMPTY_LINK_FILTERS, type LinkOutcomeGroup } from './linkOutcomes';
 import { EMPTY_FILTERS, type FindingFilters } from './model';
+import { EMPTY_PAGE_FILTERS, type PageListFilters } from './pageModel';
 import { errorMessage, useAuditOverview } from './useAudit';
 import { OverviewTab } from './components/OverviewTab';
 import { IssuesTab } from './components/IssuesTab';
 import { PagesTab } from './components/PagesTab';
 import { LinksTab } from './components/LinksTab';
+import { IndexabilityTab } from './components/IndexabilityTab';
 import { FindingDetail } from './components/FindingDetail';
 import { PageDetail } from './components/PageDetail';
 import { TargetDetail } from './components/TargetDetail';
@@ -44,16 +46,16 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
   const findingHref = (findingId: string) => href(tab, { ...keep, findingId });
   const pageHref = (pageId: string) => href(tab, { ...keep, pageId });
   const targetHref = (targetId: number) => href(tab, { ...keep, targetId });
+  // Cross-tab destinations: the other tab with exactly these filters, on the same run.
   const issuesHref = (filters: Partial<FindingFilters> = {}) => href('issues', { runId: search.runId, filters: { ...EMPTY_FILTERS, ...filters } });
-  // Confirmed broken targets: each answered 404 or 410 on two checks at least 30 seconds apart.
-  const brokenLinksHref = href('links', { runId: search.runId, links: { ...EMPTY_LINK_FILTERS, groups: ['confirmed_broken'] } });
+  const pagesHref = (filters: Partial<PageListFilters> = {}) => href('pages', { runId: search.runId, pages: { ...EMPTY_PAGE_FILTERS, ...filters } });
+  const linksHref = (groups: LinkOutcomeGroup[] = []) => href('links', { runId: search.runId, links: { ...EMPTY_LINK_FILTERS, groups } });
+  const cross = { issuesHref, pagesHref, linksHref };
 
   return (
     <>
-      {tab === 'overview' && (
-        <OverviewTab projectId={projectId} overview={overview.data} findingHref={findingHref} pagesHref={href('pages', { runId: search.runId })}
-          issuesHref={issuesHref} brokenLinksHref={brokenLinksHref} />
-      )}
+      {tab === 'overview' && <OverviewTab projectId={projectId} overview={overview.data} findingHref={findingHref} {...cross} />}
+      {tab === 'indexability' && <IndexabilityTab projectId={projectId} overview={overview.data} pageHref={pageHref} {...cross} />}
       {tab === 'issues' && (
         <IssuesTab projectId={projectId} runId={run.id} scope={run.scope} overview={overview.data}
           filters={search.filters} findingHref={findingHref}

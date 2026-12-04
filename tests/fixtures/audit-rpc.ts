@@ -101,7 +101,9 @@ function overview(runId: string, findings: AuditFindingDetail[], pages: AuditPag
     pages: {
       total: pages.length, fetched: pages.filter((p) => p.fetch_status === 'fetched').length,
       failed: pages.filter((p) => p.fetch_status === 'failed').length, by_status_class: tally(pages.map(statusClass)),
-      by_indexability: tally(pages.map((p) => p.indexability ?? 'not_collected')), by_indexability_reason: {},
+      by_indexability: tally(pages.map((p) => p.indexability ?? 'not_collected')),
+      // As audit_internal.reason_key: every http_status_* reason is grouped.
+      by_indexability_reason: tally(pages.flatMap((p) => p.indexability_reasons ?? []).map((r) => (r.startsWith('http_status_') ? 'non_2xx_status' : r))),
       by_canonical_kind: tally(pages.map((p) => p.canonical_kind ?? 'not_collected')), in_sitemap: pages.filter((p) => p.in_sitemap).length,
     },
     link_targets: linkTargetCounts(links),

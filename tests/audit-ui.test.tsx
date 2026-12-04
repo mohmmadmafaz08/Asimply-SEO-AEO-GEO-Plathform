@@ -30,7 +30,7 @@ async function renderOverview(overview: AuditOverview) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const html = await renderResolved(client, () => renderToStaticMarkup(
     <QueryClientProvider client={client}><MemoryRouter>
-      <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref={() => '/i'} pagesHref="/p" brokenLinksHref="/l" findingHref={(id) => `/f/${id}`} />
+      <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref={() => '/i'} pagesHref={() => '/p'} linksHref={() => '/l'} findingHref={(id) => `/f/${id}`} />
     </MemoryRouter></QueryClientProvider>,
   ));
   client.clear();
@@ -156,7 +156,7 @@ function summary(overrides: Partial<AnalysisRunsSummary>): AnalysisRunsSummary {
   return { active: null, latestSucceeded: RUN, latestFailed: null, ...overrides };
 }
 const header = (s: AnalysisRunsSummary, extra: Partial<Parameters<typeof AuditHeader>[0]> = {}) => render(
-  <AuditHeader domain="mafazstudios.netlify.app" summary={s} viewedRun={RUN} isHistorical={false} latestHref="/latest"
+  <AuditHeader domain="mafazstudios.netlify.app" summary={s} viewedRun={RUN} isHistorical={false} latestHref="/latest" historyHref="/history"
     canStart starting={false} startError={null} onStart={() => undefined} {...extra} />,
 );
 

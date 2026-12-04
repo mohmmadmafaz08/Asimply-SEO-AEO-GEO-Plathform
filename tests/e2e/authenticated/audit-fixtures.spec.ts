@@ -213,6 +213,66 @@ test('Links: a homepage analysis says links were not checked', async ({ page }) 
     .toHaveAttribute('aria-current', 'page');
 });
 
+test('Indexability: technical signals of a site run open the filtered Pages and Links lists and the page panel', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'site');
+  await page.goto(`/app/p/${projectId()}/audit/indexability`);
+  await expect(page.getByRole('note').filter({ hasText: 'Technical indexability is not proof of Google indexing' })).toBeVisible();
+  const nonIndexable = page.getByRole('list', { name: 'Non-indexable pages' });
+  await nonIndexable.getByRole('link', { name: /services/ }).click();
+  await expect(page).toHaveURL(/\/audit\/indexability\?page=/);
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Fetch' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('link', { name: /^1 \(view in Links\)$/ }).click();
+  await expect(page).toHaveURL(/\/audit\/links\?outcome=robots_blocked$/);
+  await expect(page.getByText(/^Showing \S+ of \d+ matching targets?$/)).toHaveText(/^Showing 1.1 of 1 matching target$/);
+  await page.goBack();
+  await page.getByRole('link', { name: 'Open in Pages' }).click();
+  await expect(page).toHaveURL(/\/audit\/pages\?pindex=non_indexable$/);
+  await expect(page.getByText(/^Showing \S+ of \d+ matching pages?$/)).toHaveText(/^Showing 1.1 of 1 matching page$/);
+});
+
+test('Indexability: a homepage analysis says the signals were not collected; the current tab stays in view', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/indexability`);
+  await expect(page.getByText(/collected only in a full-site analysis/)).toBeVisible();
+  const current = page.getByRole('navigation', { name: 'Website Audit sections' }).getByRole('link', { name: 'Indexability', exact: true });
+  // 0.9: the tab's 1px bottom border overlaps the strip's edge and is clipped; before the fix about half the tab was cut off.
+  await expect(current).toBeInViewport({ ratio: 0.9 });
+});
+
+test('all six tabs are reachable by keyboard and keep the viewed run; the header Change link opens History', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'site');
+  await page.goto(`/app/p/${projectId()}/audit?run=${runs.latest.id}`);
+  const tabs = page.getByRole('navigation', { name: 'Website Audit sections' });
+  await expect(tabs.getByRole('link')).toHaveText(['Audit Overview', 'Issues', 'Pages', 'Links', 'Indexability', 'Analysis History']);
+  for (const [label, path] of [['Links', 'links'], ['Indexability', 'indexability'], ['Pages', 'pages']]) {
+    await tabs.getByRole('link', { name: label, exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/audit/${path}\\?run=${runs.latest.id}$`));
+  }
+  await page.getByRole('link', { name: 'Change the analysis being viewed' }).click();
+  await expect(page).toHaveURL(new RegExp(`/audit/history\\?run=${runs.latest.id}$`));
+});
+
+test('each tab of a site run costs at most four audit reads after the runs summary', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'site');
+  const counts: Record<string, string[]> = {};
+  let current = '';
+  page.on('request', (request) => {
+    if (/\/rest\/v1\/rpc\/audit_/.test(request.url())) (counts[current] ??= []).push(new URL(request.url()).pathname.split('/').pop() ?? '');
+  });
+  for (const path of ['', '/issues', '/pages', '/links', '/indexability', '/history']) {
+    current = path || '/overview';
+    await page.goto(`/app/p/${projectId()}/audit${path}`);
+    await expect(page.getByRole('heading', { name: 'Website Audit', level: 1 })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+  }
+  test.info().annotations.push({ type: 'audit reads per tab', description: JSON.stringify(counts) });
+  for (const [tab, reads] of Object.entries(counts)) expect(reads.length, `${tab}: ${reads.join(', ')}`).toBeLessThanOrEqual(4);
+});
+
 test('while a new analysis runs, the previous results stay and starting again is disabled', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'active');
   await page.goto(`/app/p/${projectId()}/audit`);

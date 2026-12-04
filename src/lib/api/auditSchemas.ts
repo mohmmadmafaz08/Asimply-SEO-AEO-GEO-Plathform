@@ -187,7 +187,10 @@ export const historyItemSchema = z.object({
   created_at: z.string(),
   started_at: z.string().nullable(),
   finished_at: z.string().nullable(),
-  summary: z.object({ page_findings: count, site_findings_stored: count, site_findings_omitted: count, limitations_total: count }).nullable(),
+  summary: z.object({
+    pages_fetched: count, pages_failed: count, findings_total: count, page_findings: count, site_findings_stored: count, site_findings_omitted: count,
+    limitations_total: count,
+  }).nullable(),
 });
 export const historyListSchema = listSchema(historyItemSchema);
 

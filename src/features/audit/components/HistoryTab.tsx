@@ -33,18 +33,32 @@ function RunAction({ run, viewed, href }: { run: AuditHistoryItem; viewed: boole
   return <Button asChild size="sm" variant="outline"><Link to={href}>View results<span className="sr-only"> of {runReference(run.id)}</span></Link></Button>;
 }
 
-/** Stored findings; for site runs, analysis limitations are named apart and partial runs are marked. */
+const plural = (count: number, one: string, many: string) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
+const SECONDARY = 'block text-[11px] text-[var(--text-secondary)]';
+
+/** Website issues and analysis limitations apart (site runs record both in their summary). */
 function Findings({ run }: { run: AuditHistoryItem }) {
   if (run.status !== 'succeeded') return <>—</>;
+  if (!run.summary) return <span className="tabular-nums">{run.findings_count}</span>;
   return (
     <span className="tabular-nums">
-      {run.findings_count}
-      {run.summary && run.summary.limitations_total > 0 && <span className="block text-[11px] text-[var(--text-secondary)]">{run.summary.limitations_total} limitations</span>}
+      {plural(run.summary.findings_total, 'website issue', 'website issues')}
+      <span className={SECONDARY}>{plural(run.summary.limitations_total, 'limitation', 'limitations')}</span>
     </span>
   );
 }
 
-const pagesText = (run: AuditHistoryItem) => (run.status === 'succeeded' ? `${run.pages_done}${run.partial ? ' (partial)' : ''}` : '—');
+/** Pages fetched and not fetched (site runs), and whether the crawl stopped early. */
+function Pages({ run }: { run: AuditHistoryItem }) {
+  if (run.status !== 'succeeded') return <>—</>;
+  return (
+    <span className="tabular-nums">
+      {run.summary ? `${run.summary.pages_fetched.toLocaleString('en')} fetched` : run.pages_done}
+      {run.summary && run.summary.pages_failed > 0 && <span className={SECONDARY}>{run.summary.pages_failed.toLocaleString('en')} not fetched</span>}
+      {run.partial && <span className={SECONDARY}>Partial crawl</span>}
+    </span>
+  );
+}
 
 export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref }: Props) {
   const history = useRunHistory(projectId);
@@ -95,7 +109,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
                 <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.started_at)}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.finished_at)}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{duration(run)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{pagesText(run)}</td>
+                <td className="px-3 py-2.5 text-right"><Pages run={run} /></td>
                 <td className="px-3 py-2.5 text-right"><Findings run={run} /></td>
                 <td className="px-3 py-2.5 text-right"><RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} /></td>
               </tr>
@@ -121,7 +135,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
               <div><dt className="text-[var(--text-secondary)]">Completed</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.finished_at)}</dd></div>
               <div><dt className="text-[var(--text-secondary)]">Duration</dt><dd className="tabular-nums text-[var(--text-primary)]">{duration(run)}</dd></div>
               <div><dt className="text-[var(--text-secondary)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[run.scope]}</dd></div>
-              <div><dt className="text-[var(--text-secondary)]">Pages</dt><dd className="tabular-nums text-[var(--text-primary)]">{pagesText(run)}</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">Pages</dt><dd className="text-[var(--text-primary)]"><Pages run={run} /></dd></div>
               <div><dt className="text-[var(--text-secondary)]">Findings</dt><dd className="text-[var(--text-primary)]"><Findings run={run} /></dd></div>
             </dl>
           </li>

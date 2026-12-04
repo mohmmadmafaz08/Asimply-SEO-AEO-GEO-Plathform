@@ -21,7 +21,7 @@ async function renderOverview(overview: AuditOverview) {
   const html = await renderResolved(client, () => renderToStaticMarkup(
     <QueryClientProvider client={client}><MemoryRouter>
       <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref={(f) => `/issues?${new URLSearchParams(f as Record<string, string>)}`}
-        pagesHref="/pages" brokenLinksHref="/links?outcome=confirmed_broken" findingHref={(id) => `/f/${id}`} />
+        pagesHref={(p) => `/pages?${new URLSearchParams(p as Record<string, string>)}`} linksHref={(g) => `/links?outcome=${(g ?? []).join(",")}`} findingHref={(id) => `/f/${id}`} />
     </MemoryRouter></QueryClientProvider>,
   ));
   client.clear();

@@ -13,6 +13,8 @@ type Props = {
   viewedRun: AnalysisRun | null;
   isHistorical: boolean;
   latestHref: string;
+  /** Analysis History, where another run can be chosen. */
+  historyHref: string;
   canStart: boolean;
   starting: boolean;
   startError: string | null;
@@ -43,6 +45,15 @@ export function AuditHeader(props: Props) {
             <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Domain</dt><dd className="font-mono text-[var(--text-primary)]">{props.domain}</dd></div>
             <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[viewedRun?.scope ?? 'homepage']}{(viewedRun?.scope ?? 'homepage') === 'homepage' && ' (other pages are not crawled yet)'}</dd></div>
             <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Latest successful analysis</dt><dd className="text-[var(--text-primary)]">{latest ? formatDateTime(latest.finishedAt) : 'None'}</dd></div>
+            {viewedRun && (
+              <div className="flex gap-1.5">
+                <dt className="text-[var(--text-secondary)]">Viewing run</dt>
+                <dd className="text-[var(--text-primary)]">
+                  <span className="font-mono">{runReference(viewedRun.id)}</span>{' · '}
+                  <Link to={props.historyHref} className="font-medium text-[var(--accent)] hover:underline">Change<span className="sr-only"> the analysis being viewed</span></Link>
+                </dd>
+              </div>
+            )}
             <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Status</dt><dd className="text-[var(--text-primary)]" role="status">{statusText(summary)}</dd></div>
           </dl>
         </div>

@@ -80,6 +80,8 @@ const REASONS: Record<string, string> = {
   noindex_meta_source: 'A robots meta tag in the source HTML says noindex',
   noindex_header: 'The X-Robots-Tag response header says noindex',
   canonical_points_elsewhere: 'The canonical link names another page',
+  non_2xx_status: 'The page answered with a status other than 2xx',
+  other: 'Another reason (not yet described here)',
 };
 
 /** A stored indexability reason in plain language; unknown codes are shown as stored. */
@@ -91,7 +93,7 @@ export function indexabilityReason(reason: string): string {
 
 export const CANONICAL_LABELS: Record<string, string> = {
   self: 'Points to this page', other: 'Points to another page', missing: 'No canonical link', multiple: 'Several different canonical links',
-  invalid: 'Canonical link could not be read',
+  invalid: 'Canonical link could not be read', not_collected: 'Not collected',
 };
 
 /** Signal families the crawler records (supabase/functions/_shared/crawl/page-builder.ts), in display order. */

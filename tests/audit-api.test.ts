@@ -115,7 +115,7 @@ test('history pages with the server cursor', async () => {
   const run = {
     id: RUN, scope: 'site', status: 'succeeded', stage: 'completed', error_code: null, error_message: null, partial: true, pages_done: 10,
     findings_count: 4, created_at: '2026-12-03T10:00:00Z', started_at: null, finished_at: null,
-    summary: { page_findings: 3, site_findings_stored: 1, site_findings_omitted: 0, limitations_total: 1 },
+    summary: { pages_fetched: 3, pages_failed: 0, findings_total: 5, page_findings: 3, site_findings_stored: 1, site_findings_omitted: 0, limitations_total: 1 },
   };
   const { client, calls } = rpcClient({ data: { status: 'ok', items: [run], total: 30, returned: 1, has_more: true, next_cursor: 'nxt', limit: 20 } });
   const result = await getHistory(PROJECT, { cursor: 'prev', limit: 20 }, { client });

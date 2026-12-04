@@ -2,7 +2,9 @@ import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/card';
 import type { AuditOverview } from '@/src/lib/api/auditSchemas';
 import { CATEGORIES, CATEGORY_LABELS, type FindingFilters, HOMEPAGE_CATEGORIES, severityCountsFrom } from '../model';
+import type { LinkOutcomeGroup } from '../linkOutcomes';
 import { confirmedBrokenLinks, limitationLines, rulesNotEvaluated, skippedPages } from '../overviewModel';
+import type { PageListFilters } from '../pageModel';
 import { CoveragePanel } from './CoveragePanel';
 import { CoverageSummary } from './CoverageSummary';
 import { FixFirst } from './FixFirst';
@@ -16,27 +18,28 @@ type Props = {
   projectId: string;
   overview: AuditOverview;
   issuesHref: (filters?: Partial<FindingFilters>) => string;
-  pagesHref: string;
-  /** Where the confirmed broken links tile leads (the confirmed-broken link targets once the Links tab exists). */
-  brokenLinksHref: string;
+  /** The Pages tab with these filters (none: every page). */
+  pagesHref: (filters?: Partial<PageListFilters>) => string;
+  /** The Links tab showing these outcome groups. */
+  linksHref: (groups?: LinkOutcomeGroup[]) => string;
   findingHref: (findingId: string) => string;
 };
 
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
-function Tiles({ overview, issuesHref, pagesHref, brokenLinksHref }: Pick<Props, 'overview' | 'issuesHref' | 'pagesHref' | 'brokenLinksHref'>) {
+function Tiles({ overview, issuesHref, pagesHref, linksHref }: Pick<Props, 'overview' | 'issuesHref' | 'pagesHref' | 'linksHref'>) {
   const skipped = skippedPages(overview);
   const broken = confirmedBrokenLinks(overview);
   const sources = overview.summary?.broken_link_source_pages;
   return (
     <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Audit metrics">
-      <KpiTile label="Pages analysed" value={{ kind: 'measured', value: overview.pages.fetched }} href={pagesHref} linkLabel="View pages"
+      <KpiTile label="Pages analysed" value={{ kind: 'measured', value: overview.pages.fetched }} href={pagesHref()} linkLabel="View pages"
         detail={`${plural(overview.pages.failed, 'page', 'pages')} not fetched · ${skipped.kind === 'measured' ? `${skipped.value.toLocaleString('en')} skipped` : 'homepage only'}`} />
       <KpiTile label="Website issues" value={{ kind: 'measured', value: overview.counts.website_findings }}
         detail="Findings about the website itself" href={issuesHref({ source: 'website' })} linkLabel="View issues" />
       <KpiTile label="Analysis limitations" value={{ kind: 'measured', value: overview.counts.limitations }}
         detail="What could not be assessed; not website problems" href={issuesHref({ source: 'limitations' })} linkLabel="View limitations" />
-      <KpiTile label="Confirmed broken links" value={broken} href={brokenLinksHref} linkLabel="View broken links"
+      <KpiTile label="Confirmed broken links" value={broken} href={linksHref(['confirmed_broken'])} linkLabel="View broken links"
         detail={typeof sources === 'number' ? `Linked from ${plural(sources, 'page', 'pages')}; two 404/410 answers each` : 'Two 404/410 answers each'} />
     </dl>
   );
@@ -69,7 +72,7 @@ function Categories({ overview, issuesHref }: Pick<Props, 'overview' | 'issuesHr
   );
 }
 
-export function OverviewTab({ projectId, overview, issuesHref, pagesHref, brokenLinksHref, findingHref }: Props) {
+export function OverviewTab({ projectId, overview, issuesHref, pagesHref, linksHref, findingHref }: Props) {
   const severities = severityCountsFrom(overview.counts.by_severity);
   const websiteIssues = overview.counts.website_findings;
   const limitationCount = overview.run.scope === 'site' && overview.summary
@@ -77,7 +80,7 @@ export function OverviewTab({ projectId, overview, issuesHref, pagesHref, broken
   return (
     <div className="space-y-5">
       <CoverageSummary overview={overview} />
-      <Tiles overview={overview} issuesHref={issuesHref} pagesHref={pagesHref} brokenLinksHref={brokenLinksHref} />
+      <Tiles overview={overview} issuesHref={issuesHref} pagesHref={pagesHref} linksHref={linksHref} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
@@ -109,7 +112,7 @@ export function OverviewTab({ projectId, overview, issuesHref, pagesHref, broken
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader className="pb-1"><CardTitle>Crawl coverage</CardTitle></CardHeader>
-          <CardContent className="pt-2"><CoveragePanel overview={overview} /></CardContent>
+          <CardContent className="pt-2"><CoveragePanel overview={overview} pagesHref={pagesHref} linksHref={linksHref} /></CardContent>
         </Card>
         <ResponsiveSection title="What this analysis could not assess" meta={limitationCount ? `${limitationCount} recorded` : undefined}>
           <LimitationsPanel overview={overview} />

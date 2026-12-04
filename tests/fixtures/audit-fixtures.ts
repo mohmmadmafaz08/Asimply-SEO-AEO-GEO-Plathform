@@ -132,9 +132,10 @@ const siteFindings: AuditFindingDetail[] = [finding('f0000007-0000-4000-8000-000
 })];
 
 const sitePages: AuditPageDetail[] = [
-  page({ id: HOME_PAGE, title: 'Fixture website', internal_link_count: 9, indexability: 'indexable', in_sitemap: true }),
+  page({ id: HOME_PAGE, title: 'Fixture website', internal_link_count: 9, indexability: 'indexable', canonical_kind: 'self', in_sitemap: true }),
   page({ id: SITE_PAGE, url: 'https://fixture.example/services', final_url: 'https://fixture.example/services', title: 'Services',
-    internal_link_count: 4, indexability: 'indexable', in_sitemap: true }),
+    internal_link_count: 4, indexability: 'non_indexable', indexability_reasons: ['noindex_header', 'canonical_points_elsewhere'],
+    canonical_kind: 'other', canonical_url: 'https://fixture.example/', in_sitemap: true }),
 ];
 
 /** The stored rows of each succeeded fixture run. */

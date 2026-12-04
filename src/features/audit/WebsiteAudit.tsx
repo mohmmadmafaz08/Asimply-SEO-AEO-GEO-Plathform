@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/src/components/ui/button';
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
@@ -22,6 +23,13 @@ export function WebsiteAudit() {
   useRefreshHistoryOnRunChange(project.id, runs.data);
   const selection = selectRun(runs.data?.latestSucceeded ?? null, search.runId);
   const run = useAuditRun(project.id, selection.runId);
+  const nav = useRef<HTMLElement>(null);
+  // Six tabs scroll sideways on small screens: keep the current one in view (the strip only, never the page).
+  useEffect(() => {
+    const strip = nav.current;
+    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (strip && current) strip.scrollLeft = Math.max(0, current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2);
+  }, [tab, runs.isPending]);
 
   if (tab !== undefined && !isAuditTab(tab)) return <Navigate to={auditPath(project.id)} replace />;
   const activeTab: AuditTabId = isAuditTab(tab) ? tab : 'overview';
@@ -85,10 +93,10 @@ export function WebsiteAudit() {
   return (
     <div className="space-y-5">
       <AuditHeader domain={project.domain} summary={summary} viewedRun={run.data ?? null}
-        isHistorical={selection.isHistorical && Boolean(run.data)} latestHref={auditPath(project.id, activeTab)}
+        isHistorical={selection.isHistorical && Boolean(run.data)} latestHref={auditPath(project.id, activeTab)} historyHref={href('history')}
         canStart={canStart} starting={start.isPending}
         startError={start.error instanceof Error ? start.error.message : null} onStart={() => start.mutate()} />
-      <nav aria-label="Website Audit sections" className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
+      <nav ref={nav} aria-label="Website Audit sections" className="relative flex gap-1 overflow-x-auto border-b border-[var(--border)]">
         {AUDIT_TABS.map((item) => (
           <Link key={item.id} to={href(item.id)}
             aria-current={item.id === activeTab ? 'page' : undefined}

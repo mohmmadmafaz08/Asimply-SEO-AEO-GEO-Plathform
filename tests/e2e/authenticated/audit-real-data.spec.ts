@@ -5,7 +5,7 @@ import { projectId, useSignedInWorkspace } from './support';
 // least two succeeded runs. Assertions avoid hardcoded production values.
 useSignedInWorkspace();
 
-test('Overview links to the Website Audit, and all four tabs open by clicking', async ({ page }) => {
+test('Overview links to the Website Audit, and all six tabs open by clicking', async ({ page }) => {
   const id = projectId();
   await page.goto(`/app/p/${id}/overview`);
   await page.getByRole('link', { name: 'View Website Audit' }).click();
@@ -14,7 +14,7 @@ test('Overview links to the Website Audit, and all four tabs open by clicking', 
   await expect(page.getByText('Homepage only (other pages are not crawled yet)')).toBeVisible();
 
   const tabs = page.getByRole('navigation', { name: 'Website Audit sections' });
-  for (const [label, path] of [['Issues', '/issues'], ['Pages', '/pages'], ['Analysis History', '/history'], ['Audit Overview', '']]) {
+  for (const [label, path] of [['Issues', '/issues'], ['Pages', '/pages'], ['Links', '/links'], ['Indexability', '/indexability'], ['Analysis History', '/history'], ['Audit Overview', '']]) {
     await tabs.getByRole('link', { name: label, exact: true }).click();
     await expect(page).toHaveURL(`/app/p/${id}/audit${path}`);
     await expect(tabs.getByRole('link', { name: label, exact: true })).toHaveAttribute('aria-current', 'page');
@@ -80,7 +80,7 @@ test('the browser reads audit results only through bounded server queries (M4.6)
     pageSizes.push(response.json().then((body: { items?: unknown[] }) => (Array.isArray(body.items) ? body.items.length : null), () => null));
   });
   const id = projectId();
-  for (const path of ['', '/issues', '/pages', '/history']) {
+  for (const path of ['', '/issues', '/pages', '/links', '/indexability', '/history']) {
     await page.goto(`/app/p/${id}/audit${path}`);
     await expect(page.getByRole('heading', { name: 'Website Audit', level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');

@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import type { AuditOverview } from '@/src/lib/api/auditSchemas';
 import { formatDateTime } from '@/src/lib/utils';
 import { formatDuration, runReference, SCOPE_LABELS } from '../model';
-
-const ROBOTS: Record<string, string> = { found: 'Found and applied', not_found: 'None (everything allowed)', error: 'Could not be read' };
+import { ROBOTS_STATUS as ROBOTS } from '../indexabilityModel';
 
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return (

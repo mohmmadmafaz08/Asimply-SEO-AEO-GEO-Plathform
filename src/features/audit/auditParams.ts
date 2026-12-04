@@ -11,6 +11,7 @@ export const AUDIT_TABS = [
   { id: 'issues', label: 'Issues' },
   { id: 'pages', label: 'Pages' },
   { id: 'links', label: 'Links' },
+  { id: 'indexability', label: 'Indexability' },
   { id: 'history', label: 'Analysis History' },
 ] as const;
 

@@ -294,6 +294,10 @@ projections are bounded per entry and in the page detail. Details in `docs/DEVEL
 **M4.7c built**: Issues explorer as in §3.2, with two refinements: the evidence-level filter is a server filter
 (`evidence`, not a rule mapping), and the default source is All (absent `source`), so existing links keep their meaning.
 
+**M4.7d–f built**: Pages (§3.3), Links (§3.4, plus `audit_link_target` for the target panel), Indexability (§3.5,
+no database change) and History (§3.6; skipped pages stay on the run Overview because `audit_history` does not
+return them). Six tabs; details and measurements in `docs/DEVELOPMENT_STATUS.md`.
+
 ## 12. Decisions requiring approval
 
 1. RPC extensions: (a) indexability and canonical distributions in `audit_run_overview` and reasons in
