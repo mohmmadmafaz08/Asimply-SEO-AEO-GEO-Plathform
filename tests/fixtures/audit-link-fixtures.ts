@@ -43,5 +43,6 @@ export const referrersOf = (checkId: number) => REFERRERS.slice(0, siteLinkTarge
 export function linkTargetCounts(targets: LinkTarget[]) {
   const byOutcome = targets.reduce<Record<string, number>>((acc, item) => ({ ...acc, [item.outcome ?? 'open']: (acc[item.outcome ?? 'open'] ?? 0) + 1 }), {});
   const unchecked = targets.filter((item) => item.outcome === null || ['budget_skipped', 'unchecked'].includes(item.outcome)).length;
-  return { total: targets.length, checked: targets.length - unchecked, unchecked, by_outcome: byOutcome };
+  const requested = targets.filter((item) => item.requests > 0).length;
+  return { total: targets.length, checked: targets.length - unchecked, unchecked, requested, by_outcome: byOutcome };
 }

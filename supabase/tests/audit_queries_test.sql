@@ -46,7 +46,8 @@ CREATE FUNCTION pg_temp.affect(p_finding uuid, p_page uuid) RETURNS void LANGUAG
 $$;
 CREATE FUNCTION pg_temp.check(p_run uuid, p_url text, p_outcome text) RETURNS bigint LANGUAGE sql AS $$
   INSERT INTO public.analysis_url_checks (run_id, project_id, organization_id, url, url_hash, state, outcome, requests, observations, broken_via_redirect)
-  SELECT r.id, r.project_id, r.organization_id, p_url, pg_temp.h(p_url), 'done', p_outcome, 1,
+  SELECT r.id, r.project_id, r.organization_id, p_url, pg_temp.h(p_url), 'done', p_outcome,
+    CASE WHEN p_outcome = 'unchecked' THEN 0 ELSE 1 END,
     CASE WHEN p_outcome = 'confirmed_broken' THEN '[{},{}]'::jsonb ELSE '[{}]'::jsonb END,
     CASE WHEN p_outcome = 'confirmed_broken' THEN false END
   FROM public.analysis_runs r WHERE r.id = p_run RETURNING id;
@@ -305,11 +306,14 @@ SELECT is(public.audit_link_target(current_setting('test.project')::uuid, curren
 SELECT is(public.audit_link_target(current_setting('test.project')::uuid, current_setting('test.run')::uuid, 9223372036854775807) ->> 'status',
   'not_found', 'an unknown target id');
 SELECT is(public.audit_link_target(current_setting('test.project')::uuid, gen_random_uuid(), current_setting('test.check')::bigint) ->> 'status',
-  'not_found', 'a target is read only within its run');SELECT is((SELECT jsonb_build_object('checked', o -> 'link_targets' -> 'checked', 'unchecked', o -> 'link_targets' -> 'unchecked',
+  'not_found', 'a target is read only within its run');
+-- M4.8 Part A: 'requested' counts targets with at least one request attempt (the unchecked target has none).
+SELECT is((SELECT jsonb_build_object('checked', o -> 'link_targets' -> 'checked', 'unchecked', o -> 'link_targets' -> 'unchecked',
+  'requested', o -> 'link_targets' -> 'requested',
   'page', o -> 'counts' -> 'page_findings', 'site', o -> 'counts' -> 'site_findings', 'limitations', o -> 'counts' -> 'limitations', 'snapshot', o -> 'snapshot')
   FROM public.audit_run_overview(current_setting('test.project')::uuid, current_setting('test.run')::uuid) o),
-  '{"checked": 2, "unchecked": 1, "page": 10, "site": 2, "limitations": 1, "snapshot": "final"}'::jsonb,
-  'overview: checked vs unchecked targets, page vs site findings, limitations, final snapshot');
+  '{"checked": 2, "unchecked": 1, "requested": 2, "page": 10, "site": 2, "limitations": 1, "snapshot": "final"}'::jsonb,
+  'overview: checked vs unchecked vs requested targets, page vs site findings, limitations, final snapshot');
 SELECT is((public.audit_history(current_setting('test.project')::uuid) ->> 'total'), '1', 'history');
 
 -- Tenant isolation and anonymous access ---------------------------------------------------------------------

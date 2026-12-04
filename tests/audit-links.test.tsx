@@ -65,7 +65,7 @@ test('the target panel shows the outcome, the observed status, final address and
   const rulesHref = (rules: string[]) => `/issues?rule=${rules.join(',')}`;
   const broken = render(<TargetInspection target={byId(103)} rulesHref={rulesHref} />);
   assert.match(broken, /Confirmed broken The target answered 404 or 410 on two checks at least 30 seconds apart/);
-  assert.match(broken, /HTTP status 410 Final address https:\/\/fixture\.example\/gone \(opens in a new tab\) Broken after a redirect Yes Requests sent 2 Observations 2/);
+  assert.match(broken, /HTTP status 410 Final address https:\/\/fixture\.example\/gone \(opens in a new tab\) Broken after a redirect Yes Request attempts 2 Observations 2/);
   assert.match(broken, /View website issues of this kind/);
 
   const timeout = render(<TargetInspection target={byId(108)} rulesHref={rulesHref} />);
@@ -83,7 +83,7 @@ test('the target panel shows the outcome, the observed status, final address and
 
 test('the Links tab lists checked targets with exact outcome counts and the broken-link rule', async () => {
   const { text } = await renderAudit(`${base}/links`);
-  assert.match(text, /12 internal link targets recorded · 11 with a recorded outcome · 1 not checked · 12 of 12 eligible targets planned for checking/);
+  assert.match(text, /Planned for checking 12 .* Requested 10 /);
   assert.match(text, /called broken only after two 404 or 410 answers at least 30 seconds apart/);
   assert.match(text, /Confirmed broken 2 Redirected 1 Access restricted 2 Rate limited 1 Temporarily unreachable 2 Blocked by robots\.txt 1 Not checked 1 Inconclusive 1 Reachable 1/);
   assert.match(text, /Showing 1–12 of 12 matching targets/);

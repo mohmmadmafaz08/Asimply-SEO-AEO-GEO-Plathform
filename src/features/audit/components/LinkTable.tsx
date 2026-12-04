@@ -21,7 +21,7 @@ export function LinkTable({ items, targetHref }: { items: LinkTarget[]; targetHr
               <th scope="col" className="w-[190px] px-3 py-2 font-medium">Outcome</th>
               <th scope="col" className="w-[64px] px-3 py-2 text-right font-medium">HTTP</th>
               <th scope="col" className="w-[24%] px-3 py-2 font-medium">Final address</th>
-              <th scope="col" className="w-[124px] whitespace-nowrap px-3 py-2 text-right font-medium"><abbr title="Requests sent / observations recorded" className="no-underline">Requests / obs.</abbr></th>
+              <th scope="col" className="w-[124px] whitespace-nowrap px-3 py-2 text-right font-medium"><abbr title="Request attempts / observations recorded" className="no-underline">Requests / obs.</abbr></th>
               <th scope="col" className="w-[96px] px-3 py-2 text-right font-medium">Linked from</th>
             </tr>
           </thead>
@@ -29,7 +29,7 @@ export function LinkTable({ items, targetHref }: { items: LinkTarget[]; targetHr
             {items.map((target) => (
               <tr key={target.id} className="hover:bg-[var(--surface-subtle)]">
                 <td className="px-3 py-2.5"><Link to={targetHref(target.id)} className={LINK} title={target.url}>{target.url}</Link></td>
-                <td className="px-3 py-2.5"><LinkOutcomeBadge outcome={target.outcome} /></td>
+                <td className="px-3 py-2.5"><LinkOutcomeBadge outcome={target.outcome} requests={target.requests} /></td>
                 <td className={NUM}>{target.http_status ?? '—'}</td>
                 <td className="truncate px-3 py-2.5 font-mono text-[12px] text-[var(--text-secondary)]" title={target.final_url ?? undefined}>{target.final_url ?? '—'}</td>
                 <td className={NUM}>{target.requests} / {target.observations}</td>
@@ -44,10 +44,10 @@ export function LinkTable({ items, targetHref }: { items: LinkTarget[]; targetHr
           <li key={target.id}>
             <Link to={targetHref(target.id)}
               className="block space-y-1.5 rounded-[8px] border border-[var(--border)] p-3 hover:bg-[var(--surface-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]">
-              <LinkOutcomeBadge outcome={target.outcome} />
+              <LinkOutcomeBadge outcome={target.outcome} requests={target.requests} />
               <span className="block break-all font-mono text-[12px] text-[var(--text-primary)]">{target.url}</span>
               <span className="block text-[12px] text-[var(--text-secondary)]">
-                HTTP {target.http_status ?? '—'} · linked from {target.referring_pages} {target.referring_pages === 1 ? 'page' : 'pages'} · {target.requests} {target.requests === 1 ? 'request' : 'requests'}
+                HTTP {target.http_status ?? '—'} · linked from {target.referring_pages} {target.referring_pages === 1 ? 'page' : 'pages'} · {target.requests} {target.requests === 1 ? 'request attempt' : 'request attempts'}
               </span>
             </Link>
           </li>

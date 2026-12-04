@@ -3,7 +3,7 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/src/c
 import type { LinkTarget } from '@/src/lib/api/auditLinkSchemas';
 import { useCursorPages } from '../cursorPages';
 import { linkErrorText, RULES_BY_GROUP } from '../linkDetail';
-import { linkOutcome } from '../linkOutcomes';
+import { linkExplanation, linkOutcome } from '../linkOutcomes';
 import { errorMessage } from '../useAudit';
 import { useLinkReferrers, useLinkTarget } from '../useLinks';
 import { LinkOutcomeBadge } from './LinkOutcomeBadge';
@@ -49,8 +49,8 @@ export function TargetInspection({ target, rulesHref }: { target: LinkTarget; ru
   return (
     <>
       <DetailSection title="Outcome">
-        <p className="flex flex-wrap items-center gap-2"><LinkOutcomeBadge outcome={target.outcome} /></p>
-        <p className="text-[13px] text-[var(--text-primary)]">{copy.explanation}</p>
+        <p className="flex flex-wrap items-center gap-2"><LinkOutcomeBadge outcome={target.outcome} requests={target.requests} /></p>
+        <p className="text-[13px] text-[var(--text-primary)]">{linkExplanation(target.outcome, target.requests)}</p>
         {error && <p className="text-[13px] text-[var(--text-secondary)]">{error} <span className="font-mono text-[12px]">({target.error_code})</span></p>}
         <p className="text-[12px] text-[var(--text-secondary)]">
           A link is called broken only after two 404 or 410 answers at least 30 seconds apart. 401, 403, 429, server errors and timeouts are never called broken.
@@ -62,7 +62,7 @@ export function TargetInspection({ target, rulesHref }: { target: LinkTarget; ru
           <DetailRow label="HTTP status">{target.http_status ?? 'Not reported'}</DetailRow>
           <DetailRow label="Final address">{target.final_url ? <PageUrl url={target.final_url} /> : 'Not reported'}</DetailRow>
           {target.broken_via_redirect !== null && <DetailRow label="Broken after a redirect">{target.broken_via_redirect ? 'Yes' : 'No'}</DetailRow>}
-          <DetailRow label="Requests sent">{target.requests}</DetailRow>
+          <DetailRow label="Request attempts">{target.requests}</DetailRow>
           <DetailRow label="Observations">{target.observations}</DetailRow>
         </dl>
       </DetailSection>

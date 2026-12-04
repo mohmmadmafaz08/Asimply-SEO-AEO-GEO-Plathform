@@ -82,7 +82,7 @@ test('site overview: four tiles with links to their lists, coverage bars with co
 test('homepage overview says what was not collected instead of showing zeros', async () => {
   const { text } = await renderOverview(homepage(LATEST_RUN));
   assert.match(text, /Confirmed broken links Not available Homepage analyses do not crawl other pages/);
-  assert.match(text, /Internal link checks Not available/);
+  assert.match(text, /Planned internal link targets by outcome Not available/);
   assert.match(text, /robots\.txt Not checked \(homepage analysis\)/);
   assert.match(text, /Only the homepage was analysed/);
   assert.doesNotMatch(text, /Confirmed broken links 0/);

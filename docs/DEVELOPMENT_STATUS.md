@@ -5,11 +5,36 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
-(`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer, `da92ddc`) and M4.7b (Overview) are
-reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) `a78ce79`; M4.7c (Issues explorer) `b562305`;
-M4.7d (Pages) `bead342`; M4.7e (Links) `e4ed337`; M4.7f (Indexability, History, final validation) built; M4.7c–f
-await review.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+**M4.7 (Website Audit dashboard) accepted** (plan `255c943`; M4.7a `da92ddc` … M4.7f `8c9397b`). **M4.8 (historical
+comparison) is in planning**: Part A safeguards below are built. The comparison screens are not started and wait for
+approval of `docs/architecture/m4-8-comparison-plan.md`. M4.9 is not started. Public site-run creation stays disabled.
+
+## M4.8 Part A as built: final M4.7 safeguards (link coverage terms, truncated addresses)
+
+Reproduced before the fix (unit render against `8c9397b`):
+- A robots-blocked target reached through a redirect (`requests = 1`; `observe.ts` checks robots before every hop) read
+  "robots.txt disallows the target, so it was not requested." next to "Requests sent 1".
+- The Links summary said "1 not checked" (server `unchecked`: open, unchecked, budget_skipped) while the "Not checked"
+  filter chip said 2 (it also holds `out_of_scope`). "recorded" and "planned" were the same number under two names.
+
+Changes:
+- Migration `20261215090000_audit_link_requested.sql`: `audit_run_overview.link_targets.requested` = planned targets
+  with `requests > 0` (attempts; the SSRF-safe fetcher refusing before connecting also counts). Additive, same body
+  and grants otherwise; the column was already member-readable. pgTAP asserts it.
+- Outcome explanations depend on whether a request was attempted (`linkExplanation`): robots_blocked, out_of_scope
+  and budget_skipped never say "not requested" for a target with request attempts. "Requests sent" is now
+  "Request attempts".
+- The Links tab shows the stages from exact counts (`linkCoverage.ts`): eligible, eligible but not planned, planned,
+  requested, planned but not requested, confirmed broken, not checked (the same set as the filter chip). A stage the
+  run or an older server did not record reads "Not recorded", never 0. Discovered links before deduplication are not
+  stored and are said not to be counted.
+- Overview: "Planned internal link targets by outcome"; Indexability: "Link targets blocked by robots.txt (the target
+  or a redirect from it)".
+- Truncated addresses: no defect found (server cuts end in "…", `PageUrl` links only unmasked http(s) values);
+  regression test renders the final URL, redirect hop, canonical, hreflang and link target with server-style cuts.
+
+Validation: typecheck, unit 532, build, pgTAP 805 (clean reset), HTTP probes 9/9, E2E 125/125 (one mobile M4.6
+read-budget test timed out once under load and passed on the two reruns).
 
 ## M4.7f as built: Indexability, History, cross-tab navigation, final validation (plan §3.5, §3.6)
 

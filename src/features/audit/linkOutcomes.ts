@@ -15,7 +15,8 @@ export const LINK_OUTCOME_GROUPS = [
 ] as const;
 export type LinkOutcomeGroup = (typeof LINK_OUTCOME_GROUPS)[number];
 
-type OutcomeCopy = { label: string; group: LinkOutcomeGroup; explanation: string };
+/** explanation: no request was attempted; afterRequest: at least one was (the refusal came at a redirect hop or at connect). */
+type OutcomeCopy = { label: string; group: LinkOutcomeGroup; explanation: string; afterRequest?: string };
 
 const OUTCOMES: Record<LinkOutcome, OutcomeCopy> = {
   confirmed_broken: { label: 'Confirmed broken', group: 'confirmed_broken',
@@ -28,11 +29,14 @@ const OUTCOMES: Record<LinkOutcome, OutcomeCopy> = {
   temporarily_unreachable: { label: 'Temporarily unreachable', group: 'temporarily_unreachable',
     explanation: 'A server error, timeout or refused connection. It may be temporary; this is not a broken link.' },
   robots_blocked: { label: 'Blocked by robots.txt', group: 'robots_blocked',
-    explanation: 'robots.txt disallows the target, so it was not requested.' },
+    explanation: 'robots.txt disallows the target, so it was not requested.',
+    afterRequest: 'The target was requested and redirects to an address robots.txt disallows; that address was not requested.' },
   out_of_scope: { label: 'Not checked: out of scope', group: 'not_checked',
-    explanation: 'The target, or a redirect from it, leaves the verified site, or the crawler\'s safety rules did not allow the request.' },
+    explanation: 'The target is outside the verified site or is not a valid web address, so it was not requested.',
+    afterRequest: 'A request was attempted, but the target or a redirect from it leaves the verified site or was refused by the crawler\'s safety rules, so no conclusion was drawn.' },
   budget_skipped: { label: 'Not checked: check limit reached', group: 'not_checked',
-    explanation: 'The run reached its limit of link checks before this target.' },
+    explanation: 'The run reached its limit of link-check requests before this target was requested.',
+    afterRequest: 'The run reached its limit of link-check requests before this target\'s check could finish.' },
   unchecked: { label: 'Not checked', group: 'not_checked',
     explanation: 'The target was not requested in this run, for example because robots.txt could not be read.' },
   open: { label: 'Not checked: unfinished', group: 'not_checked', explanation: 'The check had not finished when this result was read.' },
@@ -53,6 +57,12 @@ const isOutcome = (value: string): value is LinkOutcome => (LINK_OUTCOMES as rea
 export function linkOutcome(value: string | null): OutcomeCopy {
   if (value === null) return OUTCOMES.open;
   return isOutcome(value) ? OUTCOMES[value] : { ...OUTCOMES.inconclusive, label: 'Unrecognised outcome' };
+}
+
+/** The explanation for a target, depending on whether any request was attempted for it. */
+export function linkExplanation(value: string | null, requests: number): string {
+  const copy = linkOutcome(value);
+  return requests > 0 && copy.afterRequest ? copy.afterRequest : copy.explanation;
 }
 
 /** The stored outcomes of a group (the server filter is per outcome; a group is shown as one choice). */

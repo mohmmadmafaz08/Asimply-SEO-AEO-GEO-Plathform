@@ -27,7 +27,7 @@ test('the Indexability tab shows states, reasons, canonical links, robots.txt an
   assert.match(text, /Pages by state 2 pages Indexable 1 Not indexable 1/);
   assert.match(text, /Why pages are not indexable Reason Pages The canonical link names another page 1 The X-Robots-Tag response header says noindex 1 A page with several reasons is counted under each/);
   assert.match(text, /Pages by canonical link 2 pages Points to this page 1 Points to another page 1/);
-  assert.match(text, /File status Found and applied Pages not crawled because robots\.txt disallows them 0 Linked pages blocked by robots\.txt 1 \(view in Links\)/);
+  assert.match(text, /File status Found and applied Pages not crawled because robots\.txt disallows them 0 Link targets blocked by robots\.txt \(the target or a redirect from it\) 1 \(view in Links\)/);
   assert.match(text, /Non-indexable pages \(1\) Open in Pages https:\/\/fixture\.example\/services Services The X-Robots-Tag response header says noindex · The canonical link names another page/);
   assert.match(text, /Indexability and noindex 0 Canonical links 0 Language versions \(hreflang\) 0 Structured data 0/);
   assert.match(html, /href="[^"]*\/audit\/pages\?pindex=non_indexable"/, 'the state rows open the filtered Pages list');

@@ -30,9 +30,9 @@ export function CoveragePanel({ overview, pagesHref, linksHref }: Props) {
         emptyText="No pages were stored for this analysis." distribution={distribution(overview.pages.by_indexability, INDEXABILITY)}
         hrefFor={(key) => (isIndexability(key) ? pagesHref({ indexability: [key] }) : null)} />
       {links.kind === 'unavailable' ? (
-        <Unavailable label="Internal link checks" reason={links.reason} />
+        <Unavailable label="Planned internal link targets by outcome" reason={links.reason} />
       ) : (
-        <DistributionBar label="Internal link checks" unit={['link target', 'link targets']} distribution={links.value}
+        <DistributionBar label="Planned internal link targets by outcome" unit={['link target', 'link targets']} distribution={links.value}
           emptyText="No internal link targets were eligible for checking in this analysis."
           hrefFor={(key) => (isGroup(key) ? linksHref([key]) : null)} />
       )}

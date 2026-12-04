@@ -160,7 +160,8 @@ export const overviewSchema = z.object({
     total: count, fetched: count, failed: count, by_status_class: counts,
     by_indexability: counts, by_indexability_reason: counts, by_canonical_kind: counts, in_sitemap: count,
   }),
-  link_targets: z.object({ total: count, checked: count, unchecked: count, by_outcome: counts }),
+  // requested (M4.8): planned targets with at least one request attempt; absent from an older server.
+  link_targets: z.object({ total: count, checked: count, unchecked: count, requested: count.optional(), by_outcome: counts }),
   summary: z.object({
     pages_fetched: count, pages_failed: count, pages_skipped: count, page_findings: count,
     pages_failed_by_attribution: counts.default({}),

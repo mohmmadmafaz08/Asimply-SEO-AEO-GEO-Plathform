@@ -7,6 +7,7 @@ import { EMPTY_LINK_FILTERS, groupOutcomeCounts, type LinkListFilters, outcomesO
 import { useDebounced } from '../useDebounced';
 import { AuditQueryError, errorMessage } from '../useAudit';
 import { useLinkTargets } from '../useLinks';
+import { linkStages } from '../linkCoverage';
 import { hasLinkFilters, LinkFilterBar } from './LinkFilterBar';
 import { LinkTable } from './LinkTable';
 import { Pager } from './primitives';
@@ -27,15 +28,22 @@ const n = (value: number) => value.toLocaleString('en');
 const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`;
 
 function Summary({ overview }: { overview: AuditOverview }) {
-  const targets = overview.link_targets;
-  const eligible = overview.summary?.link_targets_eligible;
-  const planned = overview.summary?.link_targets_planned;
   return (
-    <div className="space-y-1 text-[13px] text-[var(--text-secondary)]">
-      <p>
-        <span className="font-medium text-[var(--text-primary)]">{plural(targets.total, 'internal link target', 'internal link targets')}</span> recorded
-        {' · '}{n(targets.checked)} with a recorded outcome · {n(targets.unchecked)} not checked
-        {eligible != null && planned != null && <> · {n(planned)} of {n(eligible)} eligible targets planned for checking</>}
+    <div className="space-y-2 text-[13px] text-[var(--text-secondary)]">
+      <dl aria-label="Internal link check coverage" className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+        {linkStages(overview).map((stage) => (
+          <div key={stage.key} className="min-w-0">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[var(--text-primary)]">{stage.label}</dt>
+              <dd className="font-medium tabular-nums text-[var(--text-primary)]">{stage.value === null ? 'Not recorded' : n(stage.value)}</dd>
+            </div>
+            <dd className="text-[12px]">{stage.note}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[12px]">
+        Requested means at least one request was attempted; a target refused by robots.txt or the scope rules before its first
+        request was not requested. Links found on pages before deduplication are not counted separately.
       </p>
       <p className="text-[12px]">
         A link is called broken only after two 404 or 410 answers at least 30 seconds apart. Restricted access (401, 403), rate limits (429),

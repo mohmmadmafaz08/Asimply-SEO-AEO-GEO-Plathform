@@ -59,7 +59,7 @@ function Robots({ overview, issuesHref, linksHref }: Pick<Props, 'overview' | 'i
       <dl className="divide-y divide-[var(--border)] text-[12px]">
         <Row label="File status">{overview.run.robots_status ? ROBOTS_STATUS[overview.run.robots_status] ?? overview.run.robots_status : 'Not checked'}</Row>
         <Row label="Pages not crawled because robots.txt disallows them">{skipped.kind === 'measured' ? skipped.value : 'Not available'}</Row>
-        <Row label="Linked pages blocked by robots.txt">
+        <Row label="Link targets blocked by robots.txt (the target or a redirect from it)">
           {blocked > 0 ? <Link to={linksHref(['robots_blocked'])} className={LINK}>{blocked}<span className="sr-only"> (view in Links)</span></Link> : 0}
         </Row>
       </dl>
