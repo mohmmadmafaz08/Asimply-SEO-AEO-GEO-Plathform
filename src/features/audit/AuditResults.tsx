@@ -40,7 +40,7 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
   }
 
   // Detail links keep the current tab, run and filters, so closing a panel returns to the same view.
-  const keep = { runId: search.runId, filters: search.filters };
+  const keep = { runId: search.runId, filters: search.filters, pages: search.pages };
   const findingHref = (findingId: string) => href(tab, { ...keep, findingId });
   const pageHref = (pageId: string) => href(tab, { ...keep, pageId });
   const issuesHref = (filters: Partial<FindingFilters> = {}) => href('issues', { runId: search.runId, filters: { ...EMPTY_FILTERS, ...filters } });
@@ -56,14 +56,17 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
           filters={search.filters} findingHref={findingHref}
           onFiltersChange={(change) => update((latest) => ({ filters: change(latest.filters), findingId: null }))} />
       )}
-      {tab === 'pages' && <PagesTab projectId={projectId} runId={run.id} pageHref={pageHref} />}
+      {tab === 'pages' && (
+        <PagesTab projectId={projectId} runId={run.id} overview={overview.data} filters={search.pages} pageHref={pageHref}
+          onFiltersChange={(change) => update((latest) => ({ pages: change(latest.pages), pageId: null }))} />
+      )}
 
       {search.findingId && (
         <FindingDetail projectId={projectId} runId={run.id} findingId={search.findingId} pageHref={pageHref}
           onClose={() => update({ findingId: null })} />
       )}
       {search.pageId && !search.findingId && (
-        <PageDetail projectId={projectId} runId={run.id} pageId={search.pageId} findingHref={findingHref}
+        <PageDetail projectId={projectId} runId={run.id} pageId={search.pageId} findingHref={findingHref} pageHref={pageHref}
           onClose={() => update({ pageId: null })} />
       )}
     </>

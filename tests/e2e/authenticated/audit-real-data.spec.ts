@@ -24,13 +24,15 @@ test('Overview links to the Website Audit, and all four tabs open by clicking', 
 
 test('the analysed page opens with metadata, headings and link counts, and closes with back', async ({ page }) => {
   await page.goto(`/app/p/${projectId()}/audit/pages`);
-  await page.getByRole('link', { name: /^Inspect/ }).or(page.getByRole('list', { name: 'Analysed pages' }).getByRole('link')).first().click();
+  await page.getByRole('table', { name: 'Analysed pages' }).getByRole('link').or(page.getByRole('list', { name: 'Analysed pages' }).getByRole('link'))
+    .filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/[?&]page=/);
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Page details' }).or(dialog.getByText('Page details'))).toBeVisible();
   await expect(dialog.getByText(/\d+ characters/).first()).toBeVisible();
   await expect(dialog.getByRole('list', { name: 'Heading outline in document order' }).getByRole('listitem').first()).toBeVisible();
-  await expect(dialog.getByText('Internal link targets are stored for link checks; individual link URLs are not shown here, only their counts.')).toBeVisible();
+  await expect(dialog.getByText(/Link targets are stored for link checks; their addresses are not shown here/)).toBeVisible();
+  await expect(dialog.getByRole('region', { name: 'Signal collection' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goForward();
@@ -42,7 +44,7 @@ test('the analysed page opens with metadata, headings and link counts, and close
 test('the issues explorer reflects the stored findings honestly', async ({ page }) => {
   await page.goto(`/app/p/${projectId()}/audit/issues`);
   const zero = page.getByText('No issues were detected by the implemented homepage checks.');
-  const results = page.getByText(/\d+ of \d+ findings/);
+  const results = page.getByText(/of \d+ matching findings?$/);
   await expect(zero.or(results)).toBeVisible();
   await expect(page.getByText(/100%|perfect seo|fully optimi[sz]ed/i)).toHaveCount(0);
 });

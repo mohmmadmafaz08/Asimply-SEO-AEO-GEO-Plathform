@@ -7,8 +7,34 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 **M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
 (`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer, `da92ddc`) and M4.7b (Overview) are
-reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) `a78ce79`; M4.7c (Issues explorer) built;
-M4.7d–f follow in sequence.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) `a78ce79`; M4.7c (Issues explorer) `b562305`;
+M4.7d (Pages) built; M4.7e–f follow in sequence.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+
+## M4.7d as built: Pages and page intelligence (plan §3.3)
+
+- **Pages list**: filters in the URL with a `p` prefix so they never mix with issue filters (`pq`, `pstatus`,
+  `pindex`, `psitemap` in/out, `pfindings=1`, `psort` url / http_status / findings / words; `pageModel.ts`). All
+  applied by `audit_pages` on the server. Option counts are the run's totals from the overview and are labelled as
+  such (not recomputed under other filters). Columns: masked URL (the row's link to the panel) + title, HTTP (or
+  "Not fetched"), indexability, depth, words, internal / external links, findings (+ site-wide), sitemap; cards
+  below 1024 px. Page-panel links keep the pages filters.
+- **Page panel** (sheet `max-w-2xl`): Fetch (status or error code with cause, final URL, masked redirect chain,
+  click depth, sitemap), Metadata (title / description with character counts, `lang`), Headings (outline, H1
+  count, skipped level flagged), Indexability and canonical (state, each stored reason in plain language,
+  canonical kind and masked target, "technical signals, not search engine index status"), Links (counts, pages
+  linking here with a paginated `audit_page_inlinks` list and occurrences), Content (words and their source),
+  Language versions (first 50 masked alternates, stored total, invalid declarations not stored, 200-entry cap
+  note), Structured data types (allowlisted names; unrecognised ones counted, never shown), findings on the page
+  and site-wide findings listing it, Signal collection (every family).
+- **Observation states** (`ObservedValue`, `ObservationBadge`): Measured, Truncated, Unavailable, Not checked, with
+  their meaning as text for screen readers. A page that was not fetched never shows a measured value; homepage-only
+  pages say what was not checked. Masked addresses stay text.
+- **No database change.** Benchmark cases added for the new page filters and sorts (run with M4.7f's final
+  benchmarks).
+- **Tests**: unit 511 (new `tests/audit-pages.test.tsx`: query mapping, prefixed URL round-trip, reasons, states,
+  site page rendering incl. hreflang / structured data limits, homepage "not checked"); layout harness with a
+  site-page panel of long masked values (6/6, no overflow); E2E 107/107 (pages filters survive refresh and the
+  panel round-trip, reset). Typecheck, build, secret scan pass.
 
 ## M4.7c as built: Issues explorer (plan §3.2)
 
@@ -758,5 +784,5 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Exact next actionable step
 
-M4.7d (Pages and page intelligence), then M4.7e (Links) and M4.7f (Indexability, History, final validation), each in
+M4.7e (Links) and M4.7f (Indexability, History, final validation), each in
 its own commit (approved without intermediate review). Do not start M4.8 or M4.9.

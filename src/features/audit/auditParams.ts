@@ -3,6 +3,7 @@ import {
 } from '@/src/lib/api/auditSchemas';
 import { projectPath } from '@/src/features/workspace/sections';
 import { EMPTY_FILTERS, type FindingFilters } from './model';
+import { type PageListFilters, parsePageFilters, writePageFilters } from './pageModel';
 
 export const AUDIT_TABS = [
   { id: 'overview', label: 'Audit Overview' },
@@ -18,7 +19,7 @@ export function isAuditTab(value: string | undefined | null): value is AuditTabI
 }
 
 /**
- * Audit state kept in the URL: the run, open detail panels and the issue filters. The position within
+ * Audit state kept in the URL: the run, open detail panels, the issue filters and the pages filters. The position within
  * a list is not: it is a server cursor, so a refresh returns to the first page.
  */
 export type AuditSearch = {
@@ -26,6 +27,8 @@ export type AuditSearch = {
   findingId: string | null;
   pageId: string | null;
   filters: FindingFilters;
+  /** Pages list filters (Pages tab). */
+  pages: PageListFilters;
 };
 
 /** A partial state, or a function of the latest state (for changes that depend on it, like toggles). */
@@ -33,6 +36,7 @@ export type AuditSearchChange = Partial<AuditSearch> | ((latest: AuditSearch) =>
 
 /** A change to the filters computed from the latest filters, never from a rendered copy. */
 export type FiltersChange = (latest: FindingFilters) => FindingFilters;
+export type PageFiltersChange = (latest: PageListFilters) => PageListFilters;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -69,6 +73,7 @@ export function parseAuditSearch(params: URLSearchParams): AuditSearch {
       evidence: listParam(params.get('evidence'), isEvidence),
       sort: params.get('sort') === 'title' ? 'title' : EMPTY_FILTERS.sort,
     },
+    pages: parsePageFilters(params),
   };
 }
 
@@ -89,6 +94,7 @@ export function auditSearchParams(state: Partial<AuditSearch>): URLSearchParams 
   if (filters?.rules.length) params.set('rule', filters.rules.join(','));
   if (filters?.evidence.length) params.set('evidence', filters.evidence.join(','));
   if (filters && filters.sort !== EMPTY_FILTERS.sort) params.set('sort', filters.sort);
+  if (state.pages) writePageFilters(params, state.pages);
   return params;
 }
 

@@ -7,6 +7,7 @@ import {
   runDurationMs, runReference, selectRun, severityCountsFrom,
 } from '../src/features/audit/model.ts';
 import { applyAuditChange, auditPath, auditSearchParams, parseAuditSearch } from '../src/features/audit/auditParams.ts';
+import { EMPTY_PAGE_FILTERS } from '../src/features/audit/pageModel.ts';
 import type { FindingFilters } from '../src/features/audit/model.ts';
 import { currentStack, type CursorStack, stepCursor } from '../src/features/audit/cursorPages.ts';
 import { RULE_CATALOG } from '../src/features/audit/ruleCatalog.ts';
@@ -103,13 +104,17 @@ test('audit URL state round-trips and rejects malformed values; list positions a
       query: 'title', severities: ['high' as const, 'low' as const], categories: ['metadata' as const, 'canonical' as const], source: 'website' as const,
       origin: 'site_rule' as const, rules: ['links.internal.broken', 'metadata.title.missing'], evidence: ['confirmed' as const, 'advisory' as const], sort: 'title' as const,
     },
+    pages: { query: 'blog', statuses: ['4xx' as const, 'failed' as const], indexability: ['non_indexable' as const], sitemap: 'out' as const, withFindings: true, sort: 'words' as const },
   };
   assert.deepEqual(parseAuditSearch(auditSearchParams(state)), state);
   const junk = parseAuditSearch(new URLSearchParams('run=1;drop&severity=urgent,high&category=evil&sort=x&p=3&source=all&finding=../x&origin=page&rule=Bad%20Rule,links.internal.broken&evidence=certain,observed'));
   assert.deepEqual(junk, {
     runId: null, findingId: null, pageId: null,
     filters: { ...EMPTY_FILTERS, severities: ['high'], rules: ['links.internal.broken'], evidence: ['observed'] },
+    pages: EMPTY_PAGE_FILTERS,
   });
+  assert.deepEqual(parseAuditSearch(new URLSearchParams('pstatus=9xx,2xx&pindex=maybe&psitemap=yes&pfindings=true&psort=random')).pages,
+    { ...EMPTY_PAGE_FILTERS, statuses: ['2xx'] }, 'malformed pages filters fall back to defaults');
   const many = Array.from({ length: 60 }, (_, index) => `rule.n${index}`).join(',');
   assert.equal(parseAuditSearch(new URLSearchParams(`rule=${many}`)).filters.rules.length, 50, 'capped at the server list limit');
   assert.equal(auditSearchParams(junk).has('p'), false, 'a page number from an old URL is dropped (cursors cannot be bookmarked)');

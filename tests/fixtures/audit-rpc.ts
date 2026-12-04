@@ -121,9 +121,18 @@ export function fixtureRpc(fn: string, args: Args, projectId: string = PROJECT_I
       return page([], args);
     case 'audit_pages': {
       const q = text(filters.q as string | undefined).trim();
-      const rows = data.pages.map((detail) => pageItem(detail, data.findings))
-        .filter((row) => (!q || text(row.url).includes(q) || text(row.title).includes(q)) && (!filters.has_findings || row.findings + row.site_findings > 0));
-      return page(rows, args);
+      const statuses = list(filters.status_class);
+      const states = list(filters.indexability);
+      const rows = data.pages.map((detail) => ({ row: pageItem(detail, data.findings), status: statusClass(detail) }))
+        .filter(({ row, status }) => (!q || text(row.url).includes(q) || text(row.title).includes(q))
+          && (!filters.has_findings || row.findings + row.site_findings > 0)
+          && (!statuses || statuses.includes(status)) && (!states || states.includes(row.indexability))
+          && (typeof filters.in_sitemap !== 'boolean' || row.in_sitemap === filters.in_sitemap))
+        .map(({ row }) => row);
+      const by = String(args.p_sort ?? 'url');
+      const sorted = [...rows].sort((a, b) => (by === 'words' ? b.word_count - a.word_count : by === 'findings' ? b.findings - a.findings
+        : by === 'http_status' ? (a.http_status ?? 999) - (b.http_status ?? 999) : 0) || a.url.localeCompare(b.url));
+      return page(sorted, args);
     }
     case 'audit_page': {
       const found = data.pages.find((item) => item.id === args.p_page_id);

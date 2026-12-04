@@ -13,6 +13,7 @@ import { WorkspaceContext } from '../../../src/features/workspace/ProjectWorkspa
 import { queryKeys } from '../../../src/lib/api/queryKeys';
 import { LATEST_RUN, latestFindings, latestPages, PROJECT_ID, runs, summaries, workspace } from '../../fixtures/audit-fixtures';
 import { siteOverview } from '../../fixtures/audit-site-overview';
+import type { AuditPageDetail } from '../../../src/lib/api/auditSchemas';
 import { renderResolved } from '../../helpers/audit-render';
 
 // Layout harness: the real Website Audit markup with the production CSS build and synthetic
@@ -24,8 +25,20 @@ const VIEWPORTS = [
   { name: 'tablet', width: 820, height: 1180 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const SCREENS = ['overview', 'overview-site', 'issues', 'pages', 'history', 'page-drawer', 'finding-drawer'] as const;
+const SCREENS = ['overview', 'overview-site', 'issues', 'pages', 'history', 'page-drawer', 'page-drawer-site', 'finding-drawer'] as const;
 const SHOTS = process.env.AUDIT_LAYOUT_SHOTS;
+
+/** A site-run page with long masked values (hreflang, redirects, canonical) and every observation state. */
+function sitePage(): AuditPageDetail {
+  const long = 'https://fixture.example/' + 'very-long-segment/'.repeat(8) + '***';
+  return {
+    ...latestPages[0], http_status: 200, depth: 3, in_sitemap: true, indexability: 'non_indexable', indexability_reasons: ['noindex_header', 'http_status_404'],
+    canonical_kind: 'other', canonical_url: long, inlinks_internal: 12, redirect_chain: [{ url: long, status: 301 }], word_count_source: 'html',
+    hreflang: Array.from({ length: 6 }, (_, i) => ({ hreflang: i % 2 ? 'de-AT' : '***', href: long })), hreflang_total: 6, hreflang_invalid: 1,
+    structured_data_types: ['Organization', 'BreadcrumbList', 'Product'], structured_data_types_unrecognized: 1, truncated_fields: ['hreflang'],
+    signal_status: { rendered_head: 'truncated', source_head: 'collected', response_headers: 'collected', redirects: 'collected', headings: 'collected', links: 'unavailable', content: 'collected', structured_data: 'collected', images: 'not_checked' },
+  };
+}
 
 function css(): string {
   const dir = join(process.cwd(), 'dist', 'assets');
@@ -58,9 +71,9 @@ async function siteOverviewMarkup(): Promise<string> {
 }
 
 function drawer(content: ReactNode): string {
-  // Same width and padding as the Sheet drawer (max-w-xl, px-6 py-5).
+  // Same width and padding as the page and finding sheets (max-w-2xl / max-w-xl, px-6 py-5); the wider one is used.
   return renderToStaticMarkup(h(MemoryRouter, null,
-    h('div', { className: 'ml-auto w-full max-w-xl space-y-6 border-l border-[var(--border)] bg-[var(--bg)] px-6 py-5' }, content)));
+    h('div', { className: 'ml-auto w-full max-w-2xl space-y-6 border-l border-[var(--border)] bg-[var(--bg)] px-6 py-5' }, content)));
 }
 
 async function screen(name: (typeof SCREENS)[number]): Promise<string> {
@@ -71,6 +84,7 @@ async function screen(name: (typeof SCREENS)[number]): Promise<string> {
   if (name === 'pages') return auditMarkup(`${base}/pages`);
   if (name === 'history') return auditMarkup(`${base}/history`);
   if (name === 'page-drawer') return drawer(h(PageInspection, { page: latestPages[0], flagged: new Set([1]), findings: null, siteFindings: null }));
+  if (name === 'page-drawer-site') return drawer(h(PageInspection, { page: sitePage(), flagged: new Set<number>(), findings: null, siteFindings: null, inlinks: h('p', null, 'Linking pages') }));
   return drawer(h(FindingInspection, { finding: latestFindings[4], pageHref: '#' }));
 }
 

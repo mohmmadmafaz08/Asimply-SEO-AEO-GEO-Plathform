@@ -102,7 +102,10 @@ test('page inspection shows metadata with character counts, the heading outline 
   assert.match(html, /padding-left:32px/, 'H3 indented two levels');
   assert.match(plain, /Skipped level/);
   assert.match(plain, /Words in main content 402/);
-  assert.match(plain, /Internal link targets are stored for link checks; individual link URLs are not shown here/);
+  assert.match(plain, /Link targets are stored for link checks; their addresses are not shown here/);
+  assert.match(plain, /Headings \(3\) · 1 H1/);
+  assert.match(plain, /Pages linking here Not checked/, 'homepage pages have no inlink count');
+  assert.match(plain, /not search engine index status/);
   assert.match(plain, /Findings on this page \(1\)/);
   assert.doesNotMatch(plain, /Site-wide findings listing this page/, 'no empty site-wide section');
 });
@@ -112,12 +115,13 @@ test('page inspection never presents an unobserved value as measured', () => {
     signal_status: { rendered_head: 'unavailable', content: 'unavailable', links: 'unavailable', headings: 'unavailable' } };
   const plain = plainText(render(<PageInspection page={failed} flagged={new Set()} findings={null} siteFindings={null} />));
   assert.match(plain, /Not fetched \(PROVIDER_FAILED\)/);
-  assert.match(plain, /Title Not collected/, 'not "Not found": the head was never observed');
-  assert.match(plain, /Words in main content Not measured/);
-  assert.match(plain, /Internal links Not measured/);
-  assert.match(plain, /Headings were not collected for this page/);
+  assert.match(plain, /Title Unavailable/, 'not "Not found": the head was never observed');
+  assert.match(plain, /Words in main content Unavailable/);
+  assert.match(plain, /Internal links on the page Unavailable/);
+  assert.match(plain, /Headings \(3\) · 1 H1 Unavailable/);
+  assert.match(plain, /Signal collection Page head \(rendered\) Unavailable/);
   const markdownOnly: AuditPageDetail = { ...PAGE, word_count_source: 'provider_markdown', signal_status: { rendered_head: 'collected', content: 'unavailable', links: 'collected', headings: 'collected' } };
-  assert.match(plainText(render(<PageInspection page={markdownOnly} flagged={new Set()} findings={null} siteFindings={null} />)), /Words in main content Not measured/);
+  assert.match(plainText(render(<PageInspection page={markdownOnly} flagged={new Set()} findings={null} siteFindings={null} />)), /Words in main content Unavailable/);
 });
 
 test('finding inspection separates observed evidence from the recommendation', () => {

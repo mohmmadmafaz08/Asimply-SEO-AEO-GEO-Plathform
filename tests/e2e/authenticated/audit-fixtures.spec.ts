@@ -127,7 +127,7 @@ test('finding details show evidence and recommendation, and close with Escape an
 test('page details link to the findings on that page', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'settled');
   await page.goto(`/app/p/${projectId()}/audit/pages`);
-  await page.getByRole('link', { name: /Inspect|fixture\.example/ }).filter({ visible: true }).first().click();
+  await page.getByRole('link', { name: /fixture\.example/ }).filter({ visible: true }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Skipped level')).toBeVisible();
   await expect(dialog.getByText('Findings on this page (6)')).toBeVisible();
@@ -136,6 +136,38 @@ test('page details link to the findings on that page', async ({ page }) => {
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Heading levels are skipped' })).toBeVisible();
 });
 
+test('pages filters live in the URL, survive refresh and the page panel, and reset', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/pages`);
+  const shown = page.getByText(/^Showing \S+ of \d+ matching pages?$/);
+  await expect(shown).toHaveText('Showing 1–1 of 1 matching page');
+  const status = page.getByRole('group', { name: 'HTTP status' });
+  await expect(status.getByRole('button')).toHaveText([/5xx server error\s*1/]);
+  await status.getByRole('button', { name: /5xx server error/ }).click();
+  await expect(status.getByRole('button', { name: /5xx server error/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('group', { name: 'More' }).getByRole('button', { name: 'With findings' }).click();
+  await expect(page).toHaveURL(/pstatus=5xx/);
+  await expect(page).toHaveURL(/pfindings=1/);
+  await page.getByLabel('Sort by').selectOption('words');
+  await expect(page).toHaveURL(/psort=words/);
+  await page.reload();
+  await expect(shown).toHaveText('Showing 1–1 of 1 matching page');
+
+  await page.getByRole('link', { name: /fixture\.example/ }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('region', { name: 'Fetch' })).toContainText('503');
+  await expect(dialog.getByRole('region', { name: 'Signal collection' })).toBeVisible();
+  await expect(page).toHaveURL(/pstatus=5xx.*page=|page=.*pstatus=5xx/);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/pstatus=5xx/);
+  await expect(page).not.toHaveURL(/[?&]page=/);
+
+  await page.getByRole('searchbox', { name: 'Search pages' }).fill('nothing-matches');
+  await expect(page.getByText('No pages match the selected filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset filters' }).last().click();
+  await expect(shown).toHaveText('Showing 1–1 of 1 matching page');
+  await expect(page).toHaveURL(new RegExp(`/audit/pages\\?psort=words$`));
+});
 test('while a new analysis runs, the previous results stay and starting again is disabled', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'active');
   await page.goto(`/app/p/${projectId()}/audit`);

@@ -96,8 +96,8 @@ test('Issues tab sorts by severity by default and by title on request', async ()
 });
 test('Pages tab lists the analysed page with its finding count and stored values', async () => {
   const { text } = await renderAudit(`${base}/pages`);
-  assert.match(text, /1 pages/);
-  assert.match(text, /https:\/\/fixture\.example\/ No title found 503 90 0 3 6/);
+  assert.match(text, /1 page stored for this analysis · 1 fetched · 0 not fetched/);
+  assert.match(text, /https:\/\/fixture\.example\/ No title found 503 Not collected — 90 0 \/ 3 6 No/);
 });
 
 // The drawers render in a portal (not part of static markup; their content is covered by audit-ui tests and
@@ -135,7 +135,7 @@ test('selecting a previous run shows its own immutable results with a way back',
   assert.match(text, /Return to latest/);
   assert.match(text, /No issues were detected by the implemented homepage checks/);
   const pages = (await renderAudit(`${base}/pages?run=${OLDER_RUN}`)).text;
-  assert.match(pages, /Fixture website — Studio 200 410 4 1 0/);
+  assert.match(pages, /Fixture website — Studio 200 Not collected — 410 4 \/ 1 0/);
 });
 
 test('latest results stay visible while a new analysis runs, and after a failed one', async () => {

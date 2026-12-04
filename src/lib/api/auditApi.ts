@@ -33,6 +33,8 @@ export type PageFilters = {
   q?: string;
   status_class?: ('2xx' | '3xx' | '4xx' | '5xx' | 'failed' | 'unknown')[];
   fetch_status?: ('fetched' | 'failed')[];
+  indexability?: ('indexable' | 'non_indexable' | 'unknown' | 'not_collected')[];
+  in_sitemap?: boolean;
   has_findings?: boolean;
 };
 export type PageSort = 'url' | 'http_status' | 'findings' | 'words';
