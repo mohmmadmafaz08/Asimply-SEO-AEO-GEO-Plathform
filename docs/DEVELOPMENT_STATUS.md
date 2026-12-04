@@ -9,6 +9,16 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 comparison) is in planning**: Part A safeguards below are built. The comparison screens are not started and wait for
 approval of `docs/architecture/m4-8-comparison-plan.md`. M4.9 is not started. Public site-run creation stays disabled.
 
+## M4.8 plan and comparison performance (Parts B–E)
+
+Plan: `docs/architecture/m4-8-comparison-plan.md` (navigation, layouts, class and evidence mapping, API gaps, one
+proposed migration, coverage semantics, security, tests, submilestones M4.8a–d, seven decisions). Measured on the
+seeded 300 vs 300 comparison (18,300 rows, 15 iterations through PostgREST): first page p50 2,054 ms / p95 2,650 ms;
+every page, filter and limit costs the same because each call classifies every row. Root cause: the `paired` CTE is
+not materialized, so the reassessment runs about 3 times per unmatched finding (1,145 `site_reassessment` calls for
+400 findings). Materializing it gives identical results and p50 899 ms / p95 1,031 ms (10 concurrent p50 4,316 →
+2,053 ms); measured on a temporary local copy only, nothing is committed. Next step: approval of the plan, then M4.8a.
+
 ## M4.8 Part A as built: final M4.7 safeguards (link coverage terms, truncated addresses)
 
 Reproduced before the fix (unit render against `8c9397b`):
