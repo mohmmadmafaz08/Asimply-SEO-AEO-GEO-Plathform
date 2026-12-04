@@ -21,7 +21,7 @@ async function renderOverview(overview: AuditOverview) {
   const html = await renderResolved(client, () => renderToStaticMarkup(
     <QueryClientProvider client={client}><MemoryRouter>
       <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref={(f) => `/issues?${new URLSearchParams(f as Record<string, string>)}`}
-        pagesHref="/pages" findingHref={(id) => `/f/${id}`} />
+        pagesHref="/pages" brokenLinksHref="/links?outcome=confirmed_broken" findingHref={(id) => `/f/${id}`} />
     </MemoryRouter></QueryClientProvider>,
   ));
   client.clear();
@@ -92,12 +92,33 @@ test('fix first lists the most severe website findings with their evidence level
   const { text } = await renderOverview(homepage(LATEST_RUN));
   assert.match(text, /Fix first/);
   assert.ok(text.indexOf('Page returned HTTP 503') < text.indexOf('Meta description is missing'), 'server order');
-  assert.match(text, /Page returned HTTP 503 Observed/, 'one HTTP answer is an observation, never confirmed (M4.7 corrections)');
-  assert.doesNotMatch(text, /Confirmed :/, 'no fixture finding records two observations');
-  assert.match(text, /Little text content Advisory/);
+  assert.match(text, /Page returned HTTP 503 HTTP accessibility · Page returns an error status · https:\/\/fixture\.example\/ Observed/,
+    'one HTTP answer is an observation, never confirmed (M4.7 corrections)');
+  assert.doesNotMatch(text, /Confirmed(?! broken links)/, 'no fixture finding records two observations');
+  assert.match(text, /Little text content Content · Little text content · https:\/\/fixture\.example\/ Advisory/);
   const zero = await renderOverview(homepage(OLDER_RUN));
   assert.match(zero.text, /No issues were detected by the implemented homepage checks/);
-  assert.doesNotMatch(zero.text, /View all issues/);
+  assert.doesNotMatch(zero.text, /View all/);
+});
+
+test('fix first: every row is one link to its details (no nested links); narrow screens show three rows and a View all action', async () => {
+  const { html } = await renderOverview(homepage(LATEST_RUN));
+  const list = html.slice(html.indexOf('aria-label="Most severe website findings"'), html.indexOf('</ol>'));
+  const rows = list.match(/<li[^>]*>/g) ?? [];
+  assert.equal(rows.length, 6);
+  assert.deepEqual(rows.map((row) => row.includes('max-sm:hidden')), [false, false, false, true, true, true], 'rows 4 to 8 are hidden below sm');
+  assert.equal((list.match(/<a /g) ?? []).length, 6, 'one link per row; the page URL is text inside it');
+  assert.match(list, /href="\/f\/f0000001-0000-4000-8000-000000000001"/);
+  assert.match(html, /<a [^>]*href="\/issues\?source=website"[^>]*>View all 6 website issues<\/a>/);
+  assert.match(html, /class="[^"]*sm:hidden[^"]*"><a [^>]*>View all 6/, 'all six fit on wide screens, so the action is for narrow ones only');
+});
+
+test('severity and category counts open the issue list filtered to them; empty ones are not links', async () => {
+  const { html } = await renderOverview(homepage(LATEST_RUN));
+  assert.match(html, /href="\/issues\?source=website&amp;severities=critical"/);
+  assert.match(html, /href="\/issues\?source=website&amp;categories=metadata"/);
+  assert.doesNotMatch(html, /categories=canonical/, 'a category without issues has nothing to open');
+  assert.match(html, /<details open=""[^>]*><summary[^>]*><h3[^>]*>Website issues by category<\/h3>/, 'open by default where the viewport is wide (and without one)');
 });
 
 test('masked URLs are shown as text, never as links; plain http(s) URLs stay links', () => {

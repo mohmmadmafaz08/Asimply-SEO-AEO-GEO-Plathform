@@ -40,7 +40,7 @@ function SearchField({ query, onChange }: { query: string; onChange: (change: Fi
   }, [query]);
   return (
     <div className="relative flex-1">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" aria-hidden="true" />
       <Input ref={input} value={text} maxLength={200}
         onChange={(event) => { const typed = event.target.value; setText(typed); onChange((latest) => ({ ...latest, query: typed })); }}
         placeholder="Search issue title, rule or affected URL" aria-label="Search findings" className="h-8 pl-8 text-[13px]" />
@@ -73,21 +73,21 @@ export function IssueFilters({ filters, scope, onChange }: { filters: FindingFil
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by severity">
-        <span className="mr-1 text-[12px] text-[var(--text-muted)]">Severity</span>
+        <span className="mr-1 text-[12px] text-[var(--text-secondary)]">Severity</span>
         {SEVERITIES.map((severity) => (
           <FilterChip key={severity} label={SEVERITY_LABELS[severity]} pressed={filters.severities.includes(severity)}
             onClick={() => onChange((latest) => ({ ...latest, severities: toggle<FindingSeverity>(latest.severities, severity) }))} />
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by category">
-        <span className="mr-1 text-[12px] text-[var(--text-muted)]">Category</span>
+        <span className="mr-1 text-[12px] text-[var(--text-secondary)]">Category</span>
         {(scope === 'homepage' ? HOMEPAGE_CATEGORIES : CATEGORIES).map((category) => (
           <FilterChip key={category} label={CATEGORY_LABELS[category]} pressed={filters.categories.includes(category)}
             onClick={() => onChange((latest) => ({ ...latest, categories: toggle<FindingCategory>(latest.categories, category) }))} />
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by source">
-        <span className="mr-1 text-[12px] text-[var(--text-muted)]">Source</span>
+        <span className="mr-1 text-[12px] text-[var(--text-secondary)]">Source</span>
         {SOURCES.map((source) => (
           <FilterChip key={source.id} label={source.label} pressed={filters.source === source.id}
             onClick={() => onChange((latest) => ({ ...latest, source: latest.source === source.id ? null : source.id }))} />

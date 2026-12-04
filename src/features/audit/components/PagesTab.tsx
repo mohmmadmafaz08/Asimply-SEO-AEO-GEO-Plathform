@@ -29,7 +29,7 @@ function FindingCount({ page }: { page: AuditPageItem }) {
   return (
     <span className="tabular-nums">
       {page.findings}
-      {page.site_findings > 0 && <span className="ml-1 text-[11px] text-[var(--text-muted)]">+{page.site_findings} site-wide</span>}
+      {page.site_findings > 0 && <span className="ml-1 text-[11px] text-[var(--text-secondary)]">+{page.site_findings} site-wide</span>}
     </span>
   );
 }
@@ -40,7 +40,7 @@ function PageRows({ items, pageHref }: { items: AuditPageItem[]; pageHref: (id: 
       <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] lg:block">
         <table className="w-full min-w-[760px] text-left text-[13px]">
           <caption className="sr-only">Analysed pages</caption>
-          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-muted)]">
+          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-secondary)]">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">Page</th>
               <th scope="col" className="px-3 py-2 font-medium">HTTP</th>
@@ -57,14 +57,14 @@ function PageRows({ items, pageHref }: { items: AuditPageItem[]; pageHref: (id: 
               <tr key={page.id}>
                 <td className="max-w-[300px] px-3 py-2.5">
                   <div className="truncate font-mono text-[12px] text-[var(--text-primary)]" title={page.url}>{page.url}</div>
-                  <div className="truncate text-[12px] text-[var(--text-muted)]">{page.title ?? 'No title found'}</div>
+                  <div className="truncate text-[12px] text-[var(--text-secondary)]">{page.title ?? 'No title found'}</div>
                 </td>
                 <td className="px-3 py-2.5 tabular-nums">{status(page)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{page.word_count}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{page.internal_link_count}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{page.external_link_count}</td>
                 <td className="px-3 py-2.5 text-right"><FindingCount page={page} /></td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-muted)]">{formatDateTime(page.fetched_at)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(page.fetched_at)}</td>
                 <td className="px-3 py-2.5 text-right">
                   <Button asChild size="sm" variant="outline"><Link to={pageHref(page.id)}>Inspect<span className="sr-only">: {page.url}</span></Link></Button>
                 </td>
@@ -79,15 +79,15 @@ function PageRows({ items, pageHref }: { items: AuditPageItem[]; pageHref: (id: 
             <Link to={pageHref(page.id)} className="block space-y-2 rounded-[8px] border border-[var(--border)] p-3 hover:bg-[var(--surface-subtle)]">
               <div className="min-w-0">
                 <div className="break-all font-mono text-[12px] text-[var(--text-primary)]">{page.url}</div>
-                <div className="text-[12px] text-[var(--text-muted)]">{page.title ?? 'No title found'}</div>
+                <div className="text-[12px] text-[var(--text-secondary)]">{page.title ?? 'No title found'}</div>
               </div>
               <dl className="grid grid-cols-3 gap-2 text-[12px]">
-                <div><dt className="text-[var(--text-muted)]">HTTP</dt><dd className="tabular-nums text-[var(--text-primary)]">{status(page)}</dd></div>
-                <div><dt className="text-[var(--text-muted)]">Words</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.word_count}</dd></div>
-                <div><dt className="text-[var(--text-muted)]">Findings</dt><dd className="text-[var(--text-primary)]"><FindingCount page={page} /></dd></div>
-                <div><dt className="text-[var(--text-muted)]">Internal links</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.internal_link_count}</dd></div>
-                <div><dt className="text-[var(--text-muted)]">External links</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.external_link_count}</dd></div>
-                <div><dt className="text-[var(--text-muted)]">Fetched</dt><dd className="text-[var(--text-primary)]">{formatDateTime(page.fetched_at)}</dd></div>
+                <div><dt className="text-[var(--text-secondary)]">HTTP</dt><dd className="tabular-nums text-[var(--text-primary)]">{status(page)}</dd></div>
+                <div><dt className="text-[var(--text-secondary)]">Words</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.word_count}</dd></div>
+                <div><dt className="text-[var(--text-secondary)]">Findings</dt><dd className="text-[var(--text-primary)]"><FindingCount page={page} /></dd></div>
+                <div><dt className="text-[var(--text-secondary)]">Internal links</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.internal_link_count}</dd></div>
+                <div><dt className="text-[var(--text-secondary)]">External links</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.external_link_count}</dd></div>
+                <div><dt className="text-[var(--text-secondary)]">Fetched</dt><dd className="text-[var(--text-primary)]">{formatDateTime(page.fetched_at)}</dd></div>
               </dl>
             </Link>
           </li>
@@ -113,7 +113,7 @@ export function PagesTab({ projectId, runId, pageHref }: Props) {
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" aria-hidden="true" />
           <Input value={controls.query} maxLength={200} onChange={(event) => setControls({ ...controls, query: event.target.value })}
             placeholder="Search URL or page title" aria-label="Search pages" className="h-8 pl-8 text-[13px]" />
         </div>
@@ -142,7 +142,7 @@ export function PagesTab({ projectId, runId, pageHref }: Props) {
           : <p className="text-[13px] text-[var(--text-secondary)]">No pages were stored for this analysis.</p>
       ) : (
         <>
-          <p className="text-[12px] text-[var(--text-muted)]" aria-live="polite">{result.data.total} pages</p>
+          <p className="text-[12px] text-[var(--text-secondary)]" aria-live="polite">{result.data.total} pages</p>
           <PageRows items={result.data.items} pageHref={pageHref} />
           <Pager label="Analysed pages" pageNumber={pages.pageNumber} pageSize={PAGES_PAGE_SIZE} total={result.data.total}
             hasMore={result.data.hasMore} snapshot={result.data.snapshot} onPrevious={pages.previous}

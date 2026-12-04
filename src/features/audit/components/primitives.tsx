@@ -30,10 +30,10 @@ export function CategoryText({ category }: { category: FindingCategory }) {
   return <span className="text-[var(--text-secondary)]">{CATEGORY_LABELS[category]}</span>;
 }
 
-/** A display URL with a part replaced by *** is not the real address: opening it would lead somewhere else. */
-export const isMaskedUrl = (url: string) => url.includes('***');
+/** A display URL with a part replaced by *** (or cut at its display limit, …) is not the real address: opening it would lead somewhere else. */
+export const isMaskedUrl = (url: string) => url.includes('***') || url.endsWith('…');
 
-const MASKED_NOTE = 'Parts of this address are masked (***), so it is shown as text, not as a link.';
+const MASKED_NOTE = 'Parts of this address are masked (***) or shortened, so it is shown as text, not as a link.';
 
 /**
  * Links to a stored page URL. Only http(s) URLs without a masked part become links (M4.7 decision 4);
@@ -61,7 +61,7 @@ export function PageUrl({ url, className }: { url: string; className?: string })
 export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2" aria-label={title}>
-      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}</h3>
+      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{title}</h3>
       {children}
     </section>
   );
@@ -70,7 +70,7 @@ export function DetailSection({ title, children }: { title: string; children: Re
 /** Marks a finding that is not about the website (rendering service, crawler policy, unknown cause). */
 export function AttributionNote({ attribution }: { attribution: FindingAttribution }) {
   if (attribution === 'website') return null;
-  return <span className="text-[11px] text-[var(--text-muted)]">{ATTRIBUTION_LABELS[attribution]}</span>;
+  return <span className="text-[12px] text-[var(--text-secondary)]">{ATTRIBUTION_LABELS[attribution]}</span>;
 }
 
 type PagerProps = {
@@ -94,7 +94,7 @@ export function Pager({ label, pageNumber, pageSize, total, hasMore, snapshot, o
   return (
     <nav className="flex items-center justify-between text-[12px]" aria-label={label}>
       <Button size="sm" variant="outline" disabled={pageNumber <= 1} onClick={onPrevious}>Previous</Button>
-      <span className="text-[var(--text-muted)]">{pages === null ? `Page ${pageNumber}` : `Page ${pageNumber} of ${pages}`}</span>
+      <span className="text-[var(--text-secondary)]">{pages === null ? `Page ${pageNumber}` : `Page ${pageNumber} of ${pages}`}</span>
       <Button size="sm" variant="outline" disabled={!hasMore} onClick={onNext}>Next</Button>
     </nav>
   );
@@ -103,7 +103,7 @@ export function Pager({ label, pageNumber, pageSize, total, hasMore, snapshot, o
 export function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-0.5 py-1.5 text-[13px] sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-3">
-      <dt className="text-[var(--text-muted)]">{label}</dt>
+      <dt className="text-[var(--text-secondary)]">{label}</dt>
       <dd className="min-w-0 break-words text-[var(--text-primary)]">{children}</dd>
     </div>
   );

@@ -8,7 +8,7 @@ const ROBOTS: Record<string, string> = { found: 'Found and applied', not_found: 
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 gap-1.5">
-      <dt className="shrink-0 text-[var(--text-muted)]">{label}</dt>
+      <dt className="shrink-0 text-[var(--text-secondary)]">{label}</dt>
       <dd className="min-w-0 truncate text-[var(--text-primary)]">{children}</dd>
     </div>
   );
@@ -19,7 +19,7 @@ export function RunStrip({ run }: { run: AuditOverview['run'] }) {
   const duration = run.started_at && run.finished_at ? Date.parse(run.finished_at) - Date.parse(run.started_at) : null;
   const notChecked = run.scope === 'homepage' ? 'Not checked (homepage analysis)' : 'Not checked';
   return (
-    <dl aria-label="Analysis run" className="flex flex-wrap gap-x-5 gap-y-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-[12px]">
+    <dl aria-label="Analysis run" className="flex flex-wrap gap-x-5 gap-y-1">
       <Item label="Run"><span className="font-mono">{runReference(run.id)}</span></Item>
       <Item label="Scope">{SCOPE_LABELS[run.scope]}</Item>
       <Item label="Finished">{run.finished_at ? formatDateTime(run.finished_at) : 'Not finished'}</Item>

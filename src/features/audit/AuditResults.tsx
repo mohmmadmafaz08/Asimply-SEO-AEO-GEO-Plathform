@@ -1,7 +1,7 @@
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import type { AnalysisRun } from '@/src/lib/api/analysisApi';
 import type { AuditSearch, AuditSearchChange, AuditTabId } from './auditParams';
-import { EMPTY_FILTERS } from './model';
+import { EMPTY_FILTERS, type FindingFilters } from './model';
 import { errorMessage, useAuditOverview } from './useAudit';
 import { OverviewTab } from './components/OverviewTab';
 import { IssuesTab } from './components/IssuesTab';
@@ -40,12 +40,13 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
   const keep = { runId: search.runId, filters: search.filters };
   const findingHref = (findingId: string) => href(tab, { ...keep, findingId });
   const pageHref = (pageId: string) => href(tab, { ...keep, pageId });
+  const issuesHref = (filters: Partial<FindingFilters> = {}) => href('issues', { runId: search.runId, filters: { ...EMPTY_FILTERS, ...filters } });
 
   return (
     <>
       {tab === 'overview' && (
         <OverviewTab projectId={projectId} overview={overview.data} findingHref={findingHref} pagesHref={href('pages', { runId: search.runId })}
-          issuesHref={(filters = {}) => href('issues', { runId: search.runId, filters: { ...EMPTY_FILTERS, ...filters } })} />
+          issuesHref={issuesHref} brokenLinksHref={issuesHref({ source: 'website', categories: ['links'] })} />
       )}
       {tab === 'issues' && (
         <IssuesTab projectId={projectId} runId={run.id} scope={run.scope} runTotal={overview.data.counts.findings_total}

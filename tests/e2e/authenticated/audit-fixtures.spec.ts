@@ -118,7 +118,10 @@ test('Audit Overview: at most four audit reads after the runs summary; tiles ope
   });
   await page.goto(`/app/p/${projectId()}/audit`);
   const fixFirst = page.getByRole('list', { name: 'Most severe website findings' });
-  await expect(fixFirst.getByRole('listitem')).toHaveCount(6);
+  await expect(fixFirst.locator('li')).toHaveCount(6);
+  const narrow = (page.viewportSize()?.width ?? 1280) < 640;
+  await expect(fixFirst.getByRole('listitem')).toHaveCount(narrow ? 3 : 6);
+  await expect(page.getByRole('link', { name: 'View all 6 website issues' })).toBeVisible({ visible: narrow });
   await expect(page.getByText('Confirmed broken links')).toBeVisible();
   await expect(page.getByText('Not available').first()).toBeVisible();
   await page.waitForLoadState('networkidle');
@@ -130,6 +133,25 @@ test('Audit Overview: at most four audit reads after the runs summary; tiles ope
   await expect(limitations).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/audit/issues\\?source=limitations$`));
+});
+
+test('Audit Overview: a Fix first row opens its finding with the keyboard; category counts open filtered issues', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit`);
+  const first = page.getByRole('list', { name: 'Most severe website findings' }).getByRole('link').first();
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Page returned HTTP 503' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const categories = page.locator('details', { has: page.getByRole('heading', { name: 'Website issues by category' }) });
+  if ((page.viewportSize()?.width ?? 1280) < 768) {
+    await expect(categories).not.toHaveAttribute('open', '');
+    await categories.locator('summary').click();
+  }
+  await categories.getByRole('link', { name: /Metadata 2/ }).click();
+  await expect(page).toHaveURL(/source=website/);
+  await expect(page).toHaveURL(/category=metadata/);
 });
 
 test('Overview summarises severities and links to the audit', async ({ page }) => {

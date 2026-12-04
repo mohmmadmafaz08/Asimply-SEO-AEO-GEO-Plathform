@@ -17,7 +17,7 @@ export function CoveragePanel({ overview }: { overview: AuditOverview }) {
         <DistributionBar label="Internal link checks" unit={['link target', 'link targets']} distribution={links.value}
           emptyText="No internal link targets were eligible for checking in this analysis." />
       )}
-      <p className="text-[11px] text-[var(--text-muted)]">
+      <p className="text-[12px] text-[var(--text-secondary)]">
         A link is called broken only after two 404 or 410 answers at least 30 seconds apart. Restricted access, rate limits, server
         errors and timeouts are never counted as broken.
       </p>

@@ -22,7 +22,7 @@ export function DistributionBar({ label, distribution, unit, emptyText }: Props)
     <section aria-label={label} className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-[13px] font-medium text-[var(--text-primary)]">{label}</h3>
-        <span className="text-[12px] tabular-nums text-[var(--text-muted)]">{total.toLocaleString('en')} {total === 1 ? unit[0] : unit[1]}</span>
+        <span className="text-[12px] tabular-nums text-[var(--text-secondary)]">{total.toLocaleString('en')} {total === 1 ? unit[0] : unit[1]}</span>
       </div>
       {total === 0 ? (
         <p className="text-[12px] text-[var(--text-secondary)]">{emptyText}</p>
@@ -58,7 +58,7 @@ export function Unavailable({ label, reason }: { label: string; reason: string }
     <section aria-label={label} className="space-y-1">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-[13px] font-medium text-[var(--text-primary)]">{label}</h3>
-        <span className="text-[12px] text-[var(--text-muted)]">Not available</span>
+        <span className="text-[12px] text-[var(--text-secondary)]">Not available</span>
       </div>
       <p className="text-[12px] text-[var(--text-secondary)]">{reason}</p>
     </section>

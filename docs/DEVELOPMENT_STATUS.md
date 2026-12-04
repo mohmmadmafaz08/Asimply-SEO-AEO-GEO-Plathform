@@ -7,8 +7,27 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 **M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
 (`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer, `da92ddc`) and M4.7b (Overview) are
-built and await review together (decision 8).** M4.7c–f, M4.8 and M4.9 are not started. Public site-run creation
-stays disabled.
+reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) committed separately; M4.7c–f approved
+to proceed in sequence.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+
+## M4.7 Overview refinement (Part B, after review of `241146c`)
+
+- **Analysis coverage summary** (`CoverageSummary.tsx`): one section replaces the repeated notices. Partial-analysis
+  and not-fetched warnings stay visible at the top (`role="note"`), followed by the run facts and what was stored
+  (pages fetched / not fetched / skipped, page and site-wide findings, limitations listed apart).
+- **Contrast**: secondary text in the audit feature uses `--text-secondary` (about 6.3:1 light, 8.4:1 dark) instead
+  of `--text-muted` (about 3.3:1); small footnotes raised to 12 px.
+- **Fix first**: one link per row (one tab stop, Enter opens the finding dialog), compact two-line rows with a
+  fixed-width severity column. Below `sm` only 3 rows show, with a full-width "View all N website issues" action.
+- **Navigation**: severity counts and category counts link to the issue list filtered to them (rows with zero are
+  not links). The broken-links tile reads "View broken links"; until the Links tab exists (M4.7e) it opens website
+  issues in the Links category.
+- **Mobile**: KPI tiles in two columns; "Website issues by category" and "What this analysis could not assess" are
+  native `<details>` sections (`ResponsiveSection.tsx`, `useMediaQuery.ts`), open at ≥ 768 px and collapsed below;
+  the person's own toggle wins. Chevron animation respects reduced motion.
+- **Tests**: unit 497 pass; layout harness 6/6 (no horizontal overflow, desktop/tablet/mobile, light and dark);
+  E2E 101/101 including keyboard opening of a Fix first row and category → filtered issues. Typecheck, build and
+  secret scan pass. No database change.
 
 ## M4.7 corrections (review of `da92ddc` / `241146c`, before M4.7c)
 

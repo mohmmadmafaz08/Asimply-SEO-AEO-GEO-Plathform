@@ -27,7 +27,7 @@ function RunStatus({ run }: { run: AuditHistoryItem }) {
 
 function RunAction({ run, viewed, href }: { run: AuditHistoryItem; viewed: boolean; href: string }) {
   if (run.status !== 'succeeded') {
-    return <span className="text-[12px] text-[var(--text-muted)]">{run.status === 'failed' ? 'No results' : 'In progress'}</span>;
+    return <span className="text-[12px] text-[var(--text-secondary)]">{run.status === 'failed' ? 'No results' : 'In progress'}</span>;
   }
   if (viewed) return <span className="text-[12px] font-medium text-[var(--accent)]">Viewing</span>;
   return <Button asChild size="sm" variant="outline"><Link to={href}>View results<span className="sr-only"> of {runReference(run.id)}</span></Link></Button>;
@@ -39,7 +39,7 @@ function Findings({ run }: { run: AuditHistoryItem }) {
   return (
     <span className="tabular-nums">
       {run.findings_count}
-      {run.summary && run.summary.limitations_total > 0 && <span className="block text-[11px] text-[var(--text-muted)]">{run.summary.limitations_total} limitations</span>}
+      {run.summary && run.summary.limitations_total > 0 && <span className="block text-[11px] text-[var(--text-secondary)]">{run.summary.limitations_total} limitations</span>}
     </span>
   );
 }
@@ -64,7 +64,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
       <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] xl:block">
         <table className="w-full min-w-[860px] text-left text-[13px]">
           <caption className="sr-only">Analysis runs, newest first</caption>
-          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-muted)]">
+          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-secondary)]">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">Run</th>
               <th scope="col" className="px-3 py-2 font-medium">Scope</th>
@@ -89,7 +89,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
                 <td className="whitespace-nowrap px-3 py-2.5 text-[var(--text-secondary)]">{SCOPE_LABELS[run.scope]}</td>
                 <td className="px-3 py-2.5">
                   <RunStatus run={run} />
-                  {run.status === 'failed' && run.error_code && <div className="font-mono text-[10px] text-[var(--text-muted)]">{run.error_code}</div>}
+                  {run.status === 'failed' && run.error_code && <div className="font-mono text-[10px] text-[var(--text-secondary)]">{run.error_code}</div>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.created_at)}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(run.started_at)}</td>
@@ -115,14 +115,14 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
               </div>
               <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
             </div>
-            {run.status === 'failed' && run.error_code && <div className="font-mono text-[10px] text-[var(--text-muted)]">{run.error_code}</div>}
+            {run.status === 'failed' && run.error_code && <div className="font-mono text-[10px] text-[var(--text-secondary)]">{run.error_code}</div>}
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">
-              <div><dt className="text-[var(--text-muted)]">Requested</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.created_at)}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Completed</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.finished_at)}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Duration</dt><dd className="tabular-nums text-[var(--text-primary)]">{duration(run)}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[run.scope]}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Pages</dt><dd className="tabular-nums text-[var(--text-primary)]">{pagesText(run)}</dd></div>
-              <div><dt className="text-[var(--text-muted)]">Findings</dt><dd className="text-[var(--text-primary)]"><Findings run={run} /></dd></div>
+              <div><dt className="text-[var(--text-secondary)]">Requested</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.created_at)}</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">Completed</dt><dd className="text-[var(--text-primary)]">{formatDateTime(run.finished_at)}</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">Duration</dt><dd className="tabular-nums text-[var(--text-primary)]">{duration(run)}</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[run.scope]}</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">Pages</dt><dd className="tabular-nums text-[var(--text-primary)]">{pagesText(run)}</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">Findings</dt><dd className="text-[var(--text-primary)]"><Findings run={run} /></dd></div>
             </dl>
           </li>
         ))}

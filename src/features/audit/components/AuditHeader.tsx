@@ -40,10 +40,10 @@ export function AuditHeader(props: Props) {
             Technical and on-page checks of your verified website, from persisted analysis results.
           </p>
           <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
-            <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Domain</dt><dd className="font-mono text-[var(--text-primary)]">{props.domain}</dd></div>
-            <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[viewedRun?.scope ?? 'homepage']}{(viewedRun?.scope ?? 'homepage') === 'homepage' && ' (other pages are not crawled yet)'}</dd></div>
-            <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Latest successful analysis</dt><dd className="text-[var(--text-primary)]">{latest ? formatDateTime(latest.finishedAt) : 'None'}</dd></div>
-            <div className="flex gap-1.5"><dt className="text-[var(--text-muted)]">Status</dt><dd className="text-[var(--text-primary)]" role="status">{statusText(summary)}</dd></div>
+            <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Domain</dt><dd className="font-mono text-[var(--text-primary)]">{props.domain}</dd></div>
+            <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Scope</dt><dd className="text-[var(--text-primary)]">{SCOPE_LABELS[viewedRun?.scope ?? 'homepage']}{(viewedRun?.scope ?? 'homepage') === 'homepage' && ' (other pages are not crawled yet)'}</dd></div>
+            <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Latest successful analysis</dt><dd className="text-[var(--text-primary)]">{latest ? formatDateTime(latest.finishedAt) : 'None'}</dd></div>
+            <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Status</dt><dd className="text-[var(--text-primary)]" role="status">{statusText(summary)}</dd></div>
           </dl>
         </div>
         {props.canStart && (
@@ -74,7 +74,7 @@ export function AuditHeader(props: Props) {
             <div>
               <p className="font-medium text-[var(--text-primary)]">The latest analysis failed</p>
               <p className="text-[var(--text-secondary)]">{summary.latestFailed.errorMessage ?? 'The analysis did not finish.'}</p>
-              <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">{summary.latestFailed.errorCode} · {formatDateTime(summary.latestFailed.finishedAt)}</p>
+              <p className="mt-0.5 font-mono text-[11px] text-[var(--text-secondary)]">{summary.latestFailed.errorCode} · {formatDateTime(summary.latestFailed.finishedAt)}</p>
               {latest && <p className="mt-1 text-[var(--text-secondary)]">Previous successful results are still shown below.</p>}
             </div>
           </div>

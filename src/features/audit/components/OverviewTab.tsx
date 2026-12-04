@@ -1,121 +1,119 @@
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/card';
-import { Button } from '@/src/components/ui/button';
 import type { AuditOverview } from '@/src/lib/api/auditSchemas';
 import { CATEGORIES, CATEGORY_LABELS, type FindingFilters, HOMEPAGE_CATEGORIES, severityCountsFrom } from '../model';
-import { confirmedBrokenLinks, skippedPages } from '../overviewModel';
+import { confirmedBrokenLinks, limitationLines, rulesNotEvaluated, skippedPages } from '../overviewModel';
 import { CoveragePanel } from './CoveragePanel';
+import { CoverageSummary } from './CoverageSummary';
 import { FixFirst } from './FixFirst';
 import { KpiTile } from './KpiTile';
 import { LimitationsPanel } from './LimitationsPanel';
-import { RunStrip } from './RunStrip';
+import { ResponsiveSection } from './ResponsiveSection';
 import { SeverityDistribution } from './SeverityDistribution';
-import { Notice, ZeroFindings } from './states';
+import { ZeroFindings } from './states';
 
 type Props = {
   projectId: string;
   overview: AuditOverview;
   issuesHref: (filters?: Partial<FindingFilters>) => string;
   pagesHref: string;
+  /** Where the confirmed broken links tile leads (the confirmed-broken link targets once the Links tab exists). */
+  brokenLinksHref: string;
   findingHref: (findingId: string) => string;
 };
 
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
-/** Partial and failed coverage stated above the figures, so no number reads as covering the whole site. */
-function CoverageNotices({ overview }: { overview: AuditOverview }) {
-  const { run, counts, pages } = overview;
-  return (
-    <div className="space-y-1.5">
-      {run.partial && (
-        <Notice>Partial analysis: not every page of the website was crawled (page, time or budget limits). Results cover the crawled pages only.</Notice>
-      )}
-      {pages.failed > 0 && <Notice>{plural(pages.failed, 'page', 'pages')} could not be fetched; their content was not checked.</Notice>}
-      {counts.limitations > 0 && (
-        <Notice>
-          {counts.limitations} analysis {counts.limitations === 1 ? 'limitation is' : 'limitations are'} listed separately in Issues: they
-          describe what the analysis could not observe, not problems of the website.
-        </Notice>
-      )}
-      {run.scope === 'site' && (
-        <Notice>{counts.page_findings} page findings and {counts.site_findings} site-wide findings are stored for this analysis.</Notice>
-      )}
-    </div>
-  );
-}
-
-function Tiles({ overview, issuesHref, pagesHref }: Pick<Props, 'overview' | 'issuesHref' | 'pagesHref'>) {
+function Tiles({ overview, issuesHref, pagesHref, brokenLinksHref }: Pick<Props, 'overview' | 'issuesHref' | 'pagesHref' | 'brokenLinksHref'>) {
   const skipped = skippedPages(overview);
   const broken = confirmedBrokenLinks(overview);
   const sources = overview.summary?.broken_link_source_pages;
   return (
-    <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4" aria-label="Audit metrics">
+    <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Audit metrics">
       <KpiTile label="Pages analysed" value={{ kind: 'measured', value: overview.pages.fetched }} href={pagesHref} linkLabel="View pages"
         detail={`${plural(overview.pages.failed, 'page', 'pages')} not fetched · ${skipped.kind === 'measured' ? `${skipped.value.toLocaleString('en')} skipped` : 'homepage only'}`} />
       <KpiTile label="Website issues" value={{ kind: 'measured', value: overview.counts.website_findings }}
         detail="Findings about the website itself" href={issuesHref({ source: 'website' })} linkLabel="View issues" />
       <KpiTile label="Analysis limitations" value={{ kind: 'measured', value: overview.counts.limitations }}
         detail="What could not be assessed; not website problems" href={issuesHref({ source: 'limitations' })} linkLabel="View limitations" />
-      <KpiTile label="Confirmed broken links" value={broken} href={issuesHref({ categories: ['links'] })} linkLabel="View link issues"
+      <KpiTile label="Confirmed broken links" value={broken} href={brokenLinksHref} linkLabel="View broken links"
         detail={typeof sources === 'number' ? `Linked from ${plural(sources, 'page', 'pages')}; two 404/410 answers each` : 'Two 404/410 answers each'} />
     </dl>
   );
 }
 
-function Categories({ overview }: { overview: AuditOverview }) {
+function Categories({ overview, issuesHref }: Pick<Props, 'overview' | 'issuesHref'>) {
   const byCategory = overview.counts.by_category;
   return (
-    <ul className="space-y-1.5 text-[13px]" aria-label="Website findings by category">
-      {(overview.run.scope === 'homepage' ? HOMEPAGE_CATEGORIES : CATEGORIES).map((category) => (
-        <li key={category} className="flex items-center justify-between gap-3">
-          <span className="text-[var(--text-secondary)]">{CATEGORY_LABELS[category]}</span>
-          <span className="tabular-nums font-medium text-[var(--text-primary)]">{byCategory[category] ?? 0}</span>
-        </li>
-      ))}
+    <ul className="-mx-2 text-[13px]" aria-label="Website issues by category">
+      {(overview.run.scope === 'homepage' ? HOMEPAGE_CATEGORIES : CATEGORIES).map((category) => {
+        const count = byCategory[category] ?? 0;
+        const row = (
+          <>
+            <span className="text-[var(--text-secondary)]">{CATEGORY_LABELS[category]}</span>
+            <span className="tabular-nums font-medium text-[var(--text-primary)]">{count}</span>
+          </>
+        );
+        return (
+          <li key={category}>
+            {count > 0 ? (
+              <Link to={issuesHref({ source: 'website', categories: [category] })}
+                className="flex items-center justify-between gap-3 rounded-[6px] px-2 py-1 hover:bg-[var(--surface-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]">
+                {row}
+              </Link>
+            ) : <span className="flex items-center justify-between gap-3 px-2 py-1">{row}</span>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-export function OverviewTab({ projectId, overview, issuesHref, pagesHref, findingHref }: Props) {
+export function OverviewTab({ projectId, overview, issuesHref, pagesHref, brokenLinksHref, findingHref }: Props) {
   const severities = severityCountsFrom(overview.counts.by_severity);
-  const hasFindings = overview.counts.website_findings > 0;
+  const websiteIssues = overview.counts.website_findings;
+  const limitationCount = overview.run.scope === 'site' && overview.summary
+    ? limitationLines(overview).length + rulesNotEvaluated(overview).length : null;
   return (
-    <div className="space-y-6">
-      <RunStrip run={overview.run} />
-      <CoverageNotices overview={overview} />
-      <Tiles overview={overview} issuesHref={issuesHref} pagesHref={pagesHref} />
+    <div className="space-y-5">
+      <CoverageSummary overview={overview} />
+      <Tiles overview={overview} issuesHref={issuesHref} pagesHref={pagesHref} brokenLinksHref={brokenLinksHref} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardHeader className="pb-1">
             <CardTitle>Fix first</CardTitle>
-            {hasFindings && <Button asChild size="sm" variant="ghost"><Link to={issuesHref({ source: 'website' })}>View all issues</Link></Button>}
+            <p className="text-[12px] text-[var(--text-secondary)]">The most severe website issues, most severe first.</p>
           </CardHeader>
-          <CardContent>
-            {hasFindings ? <FixFirst projectId={projectId} runId={overview.run.id} findingHref={findingHref} /> : <ZeroFindings scope={overview.run.scope} />}
+          <CardContent className="pt-1">
+            {websiteIssues > 0
+              ? <FixFirst projectId={projectId} runId={overview.run.id} total={websiteIssues} findingHref={findingHref} viewAllHref={issuesHref({ source: 'website' })} />
+              : <ZeroFindings scope={overview.run.scope} />}
           </CardContent>
         </Card>
-        <div className="space-y-6">
+        <div className="space-y-5">
           <Card>
-            <CardHeader><CardTitle>Website issues by severity</CardTitle></CardHeader>
-            <CardContent>{hasFindings ? <SeverityDistribution counts={severities} /> : <p className="text-[13px] text-[var(--text-secondary)]">None detected.</p>}</CardContent>
+            <CardHeader className="pb-1"><CardTitle>Website issues by severity</CardTitle></CardHeader>
+            <CardContent className="pt-2">
+              {websiteIssues > 0
+                ? <SeverityDistribution counts={severities} hrefFor={(severity) => issuesHref({ source: 'website', severities: [severity] })} />
+                : <p className="text-[13px] text-[var(--text-secondary)]">None detected.</p>}
+            </CardContent>
           </Card>
-          <Card>
-            <CardHeader><CardTitle>Website issues by category</CardTitle></CardHeader>
-            <CardContent><Categories overview={overview} /></CardContent>
-          </Card>
+          <ResponsiveSection title="Website issues by category" meta={websiteIssues > 0 ? plural(websiteIssues, 'issue', 'issues') : undefined}>
+            <Categories overview={overview} issuesHref={issuesHref} />
+          </ResponsiveSection>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle>Crawl coverage</CardTitle></CardHeader>
-          <CardContent><CoveragePanel overview={overview} /></CardContent>
+          <CardHeader className="pb-1"><CardTitle>Crawl coverage</CardTitle></CardHeader>
+          <CardContent className="pt-2"><CoveragePanel overview={overview} /></CardContent>
         </Card>
-        <Card>
-          <CardHeader><CardTitle>What this analysis could not assess</CardTitle></CardHeader>
-          <CardContent><LimitationsPanel overview={overview} /></CardContent>
-        </Card>
+        <ResponsiveSection title="What this analysis could not assess" meta={limitationCount ? `${limitationCount} recorded` : undefined}>
+          <LimitationsPanel overview={overview} />
+        </ResponsiveSection>
       </div>
     </div>
   );

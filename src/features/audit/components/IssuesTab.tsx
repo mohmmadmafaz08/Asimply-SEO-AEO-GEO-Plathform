@@ -35,7 +35,7 @@ function FindingRows({ items, findingHref }: { items: AuditFinding[]; findingHre
       <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] xl:block">
         <table className="w-full text-left text-[13px]">
           <caption className="sr-only">Findings</caption>
-          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-muted)]">
+          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-secondary)]">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">Issue</th>
               <th scope="col" className="px-3 py-2 font-medium">Severity</th>
@@ -56,8 +56,8 @@ function FindingRows({ items, findingHref }: { items: AuditFinding[]; findingHre
                 <td className="px-3 py-2.5"><SeverityPill severity={finding.severity} /></td>
                 <td className="px-3 py-2.5 text-[var(--text-secondary)]">{CATEGORY_LABELS[finding.category]}</td>
                 <td className="max-w-[260px] truncate px-3 py-2.5 font-mono text-[12px] text-[var(--text-secondary)]" title={location(finding)}>{location(finding)}</td>
-                <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--text-muted)]">{finding.rule_id}</td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-muted)]">{formatDateTime(finding.detected_at)}</td>
+                <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--text-secondary)]">{finding.rule_id}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-[var(--text-secondary)]">{formatDateTime(finding.detected_at)}</td>
                 <td className="px-3 py-2.5 text-right">
                   <Button asChild size="sm" variant="outline"><Link to={findingHref(finding.id)}>Details<span className="sr-only">: {finding.title}</span></Link></Button>
                 </td>
@@ -75,7 +75,7 @@ function FindingRows({ items, findingHref }: { items: AuditFinding[]; findingHre
                 <span className="text-[13px] font-medium text-[var(--text-primary)]">{finding.title}</span>
               </div>
               <p className="text-[12px] text-[var(--text-secondary)]">{CATEGORY_LABELS[finding.category]} <AttributionNote attribution={finding.attribution} /></p>
-              <p className="break-all font-mono text-[11px] text-[var(--text-muted)]">{location(finding)}</p>
+              <p className="break-all font-mono text-[11px] text-[var(--text-secondary)]">{location(finding)}</p>
             </Link>
           </li>
         ))}
@@ -106,7 +106,7 @@ export function IssuesTab({ projectId, runId, scope, runTotal, filters, onFilter
         <ErrorState message={errorMessage(findings.error, 'Could not load findings.')} onRetry={() => void findings.refetch()} />
       ) : (
         <>
-          <p className="text-[12px] text-[var(--text-muted)]" aria-live="polite">{data.total} of {runTotal} findings</p>
+          <p className="text-[12px] text-[var(--text-secondary)]" aria-live="polite">{data.total} of {runTotal} findings</p>
           {data.snapshot === 'live' && <Notice>This analysis is still running, so findings and counts can change while you browse.</Notice>}
           {data.total === 0 ? (
             <NoFilterResults onReset={() => onFiltersChange(resetFilters)} />

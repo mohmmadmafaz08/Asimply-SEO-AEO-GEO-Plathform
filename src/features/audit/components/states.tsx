@@ -57,7 +57,7 @@ export function AuditSkeleton() {
   return (
     <div className="space-y-4" role="status" aria-label="Loading audit results">
       <Skeleton className="h-10 w-full" />
-      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-[104px] w-full" />)}
       </div>
       <Skeleton className="h-48 w-full" />

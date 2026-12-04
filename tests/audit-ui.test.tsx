@@ -30,7 +30,7 @@ async function renderOverview(overview: AuditOverview) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const html = await renderResolved(client, () => renderToStaticMarkup(
     <QueryClientProvider client={client}><MemoryRouter>
-      <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref={() => '/i'} pagesHref="/p" findingHref={(id) => `/f/${id}`} />
+      <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref={() => '/i'} pagesHref="/p" brokenLinksHref="/l" findingHref={(id) => `/f/${id}`} />
     </MemoryRouter></QueryClientProvider>,
   ));
   client.clear();
@@ -73,8 +73,8 @@ test('the overview separates website issues from limitations, page from site fin
   const text = await renderOverview(site);
   assert.match(text, /Partial analysis: not every page of the website was crawled/);
   assert.match(text, /1 page could not be fetched/);
-  assert.match(text, /2 analysis limitations are listed separately in Issues: they describe what the analysis could not observe, not problems of the website/);
-  assert.match(text, /5 page findings and 1 site-wide findings are stored/);
+  assert.match(text, /Analysis limitations 2 \(listed apart from website issues\)/);
+  assert.match(text, /Page findings 5 Site-wide findings 1/);
   assert.match(text, /Site-wide findings detected but not stored \(4 detected, at most 1,000 kept\) 3/);
   assert.match(text, /Canonical links/, 'site runs list every category');
 });

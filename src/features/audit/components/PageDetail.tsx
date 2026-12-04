@@ -20,18 +20,18 @@ function collected(page: AuditPageDetail, family: string): boolean {
 }
 
 function TextWithCount({ value, observed }: { value: string | null; observed: boolean }) {
-  if (!observed) return <span className="text-[var(--text-muted)]">Not collected</span>;
-  if (value === null) return <span className="text-[var(--text-muted)]">Not found</span>;
+  if (!observed) return <span className="text-[var(--text-secondary)]">Not collected</span>;
+  if (value === null) return <span className="text-[var(--text-secondary)]">Not found</span>;
   return (
     <span>
       <span className="break-words">{value}</span>
-      <span className="ml-2 whitespace-nowrap text-[12px] text-[var(--text-muted)]">{characterCount(value)} characters</span>
+      <span className="ml-2 whitespace-nowrap text-[12px] text-[var(--text-secondary)]">{characterCount(value)} characters</span>
     </span>
   );
 }
 
 function Measured({ value, observed }: { value: number; observed: boolean }) {
-  return observed ? <>{value}</> : <span className="text-[var(--text-muted)]">Not measured</span>;
+  return observed ? <>{value}</> : <span className="text-[var(--text-secondary)]">Not measured</span>;
 }
 
 function Headings({ page, flagged }: { page: AuditPageDetail; flagged: Set<number> }) {
@@ -43,7 +43,7 @@ function Headings({ page, flagged }: { page: AuditPageDetail; flagged: Set<numbe
       {outline.map((node) => (
         <li key={node.index} style={{ paddingLeft: `${node.depth * 16}px` }}
           className={cn('flex items-start gap-2 text-[13px]', flagged.has(node.index) && 'rounded-[4px] bg-[var(--medium-soft)]')}>
-          <span className="mt-0.5 w-7 shrink-0 font-mono text-[11px] text-[var(--text-muted)]">H{node.level}</span>
+          <span className="mt-0.5 w-7 shrink-0 font-mono text-[11px] text-[var(--text-secondary)]">H{node.level}</span>
           <span className="min-w-0 break-words text-[var(--text-primary)]">{node.text}</span>
           {flagged.has(node.index) && (
             <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-[var(--text-primary)]">
@@ -84,7 +84,7 @@ export function PageInspection({ page, flagged, findings, siteFindings }: {
           <DetailRow label="Internal links"><Measured value={page.internal_link_count} observed={collected(page, 'links')} /></DetailRow>
           <DetailRow label="External links"><Measured value={page.external_link_count} observed={collected(page, 'links')} /></DetailRow>
         </dl>
-        <p className="text-[11px] text-[var(--text-muted)]">
+        <p className="text-[11px] text-[var(--text-secondary)]">
           Internal link targets are stored for link checks; individual link URLs are not shown here, only their counts.
         </p>
       </DetailSection>

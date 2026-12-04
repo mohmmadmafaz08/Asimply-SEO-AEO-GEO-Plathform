@@ -52,7 +52,7 @@ async function auditMarkup(url: string, summary = summaries.failed): Promise<str
 async function siteOverviewMarkup(): Promise<string> {
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   const html = await renderResolved(client, () => renderToStaticMarkup(h(QueryClientProvider, { client }, h(MemoryRouter, null,
-    h(OverviewTab, { projectId: PROJECT_ID, overview: siteOverview(), issuesHref: () => '#', pagesHref: '#', findingHref: () => '#' })))));
+    h(OverviewTab, { projectId: PROJECT_ID, overview: siteOverview(), issuesHref: () => '#', pagesHref: '#', brokenLinksHref: '#', findingHref: () => '#' })))));
   client.clear();
   return html;
 }
@@ -87,9 +87,13 @@ test.describe('Website Audit layout', () => {
             `<!doctype html><html class="${dark ? 'dark' : ''}"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style></head>` +
             `<body class="bg-[var(--bg)] text-[var(--text-primary)]"><main class="px-4 py-6 sm:px-6 lg:px-8"><div class="mx-auto w-full max-w-[1280px]">${await screen(name)}</div></main></body></html>`,
           );
+          // As useMediaQuery does in the app: secondary sections start collapsed below 768 px.
+          await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { if (window.innerWidth < 768) d.open = false; }));
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-          expect(overflow, `${name} overflows by ${overflow}px`).toBeLessThanOrEqual(1);
           if (SHOTS) await page.screenshot({ path: join(SHOTS, `${viewport.name}-${dark ? 'dark' : 'light'}-${name}.png`), fullPage: true });
+          const widest = overflow > 1 ? await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+            .slice(-3).map((e) => `${e.tagName}.${e.className}`.slice(0, 120)).join(' | ')) : '';
+          expect(overflow, `${name} overflows by ${overflow}px: ${widest}`).toBeLessThanOrEqual(1);
         }
       });
     }

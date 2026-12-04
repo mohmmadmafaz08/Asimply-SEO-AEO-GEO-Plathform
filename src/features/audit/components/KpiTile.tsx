@@ -18,7 +18,7 @@ export function KpiTile({ label, value, detail, href, linkLabel }: Props) {
   const measured = value.kind === 'measured';
   return (
     <div className="flex flex-col rounded-[8px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
-      <dt className="text-[12px] text-[var(--text-muted)]">{label}</dt>
+      <dt className="text-[12px] text-[var(--text-secondary)]">{label}</dt>
       <dd className="mt-1 text-[22px] font-semibold tabular-nums leading-7 text-[var(--text-primary)]">
         {measured ? value.value.toLocaleString('en') : <span className="text-[15px] font-medium text-[var(--text-secondary)]">Not available</span>}
       </dd>

@@ -97,9 +97,9 @@ export function FindingInspection({ finding, pageHref, affected }: { finding: Au
             ))}
           </dl>
         ) : (
-          <p className="text-[12px] text-[var(--text-muted)]">This check records no additional observed values.</p>
+          <p className="text-[12px] text-[var(--text-secondary)]">This check records no additional observed values.</p>
         )}
-        <p className="text-[11px] text-[var(--text-muted)]">In URLs, every query value, fragments and token-like path segments are shown as ***.</p>
+        <p className="text-[11px] text-[var(--text-secondary)]">In URLs, every query value, fragments and token-like path segments are shown as ***.</p>
       </DetailSection>
 
       {affected && <DetailSection title={`Affected pages (${finding.affected_pages})`}>{affected}</DetailSection>}
@@ -114,7 +114,7 @@ export function FindingInspection({ finding, pageHref, affected }: { finding: Au
         <p className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[13px] text-[var(--text-primary)]">
           {finding.recommendation}
         </p>
-        <p className="text-[11px] text-[var(--text-muted)]">From the deterministic rule. Not AI-generated.</p>
+        <p className="text-[11px] text-[var(--text-secondary)]">From the deterministic rule. Not AI-generated.</p>
       </DetailSection>
     </>
   );
