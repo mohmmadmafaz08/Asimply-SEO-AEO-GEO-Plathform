@@ -31,7 +31,7 @@ test('severity counts come from the server count map; missing severities are zer
 
 test('UI filters become one canonical server query (sorted lists, source as attribution)', () => {
   assert.deepEqual(findingQuery({ ...EMPTY_FILTERS, query: '  missing ', severities: ['low', 'high'], categories: ['links', 'content'] }), {
-    q: 'missing', severity: ['high', 'low'], category: ['content', 'links'], attribution: undefined,
+    q: 'missing', severity: ['high', 'low'], category: ['content', 'links'], attribution: undefined, origin: undefined, rule: [], evidence: [],
   });
   assert.deepEqual(findingQuery({ ...EMPTY_FILTERS, source: 'website' }).attribution, ['website']);
   assert.deepEqual(findingQuery({ ...EMPTY_FILTERS, source: 'limitations' }).attribution, ['provider', 'crawler_policy', 'unknown']);
@@ -99,14 +99,19 @@ test('run selection defaults to the latest success and marks other runs as histo
 test('audit URL state round-trips and rejects malformed values; list positions are not in the URL', () => {
   const state = {
     runId: RUN_ID, findingId: null, pageId: PAGE_ID,
-    filters: { query: 'title', severities: ['high' as const, 'low' as const], categories: ['metadata' as const, 'canonical' as const], source: 'website' as const, sort: 'title' as const },
+    filters: {
+      query: 'title', severities: ['high' as const, 'low' as const], categories: ['metadata' as const, 'canonical' as const], source: 'website' as const,
+      origin: 'site_rule' as const, rules: ['links.internal.broken', 'metadata.title.missing'], evidence: ['confirmed' as const, 'advisory' as const], sort: 'title' as const,
+    },
   };
   assert.deepEqual(parseAuditSearch(auditSearchParams(state)), state);
-  const junk = parseAuditSearch(new URLSearchParams('run=1;drop&severity=urgent,high&category=evil&sort=x&p=3&source=all&finding=../x'));
+  const junk = parseAuditSearch(new URLSearchParams('run=1;drop&severity=urgent,high&category=evil&sort=x&p=3&source=all&finding=../x&origin=page&rule=Bad%20Rule,links.internal.broken&evidence=certain,observed'));
   assert.deepEqual(junk, {
     runId: null, findingId: null, pageId: null,
-    filters: { query: '', severities: ['high'], categories: [], source: null, sort: 'severity' },
+    filters: { ...EMPTY_FILTERS, severities: ['high'], rules: ['links.internal.broken'], evidence: ['observed'] },
   });
+  const many = Array.from({ length: 60 }, (_, index) => `rule.n${index}`).join(',');
+  assert.equal(parseAuditSearch(new URLSearchParams(`rule=${many}`)).filters.rules.length, 50, 'capped at the server list limit');
   assert.equal(auditSearchParams(junk).has('p'), false, 'a page number from an old URL is dropped (cursors cannot be bookmarked)');
   assert.equal(auditPath('p1'), '/app/p/p1/audit');
   assert.equal(auditPath('p1', 'issues', { runId: RUN_ID }), `/app/p/p1/audit/issues?run=${RUN_ID}`);

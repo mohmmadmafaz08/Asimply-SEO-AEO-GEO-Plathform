@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ApiResult } from '../../src/lib/types.ts';
-import { getAuditOverview, getFinding, getFindingPages, getFindings, getHistory, getPage, getPages } from '../../src/lib/api/auditApi.ts';
+import { getAuditOverview, getFinding, getFindingFacets, getFindingPages, getFindings, getHistory, getPage, getPages } from '../../src/lib/api/auditApi.ts';
 import { fixtureRpc } from '../fixtures/audit-rpc.ts';
 
 // Static rendering never runs queries. This helper renders, answers every audit query the render created
@@ -27,6 +27,7 @@ async function answer(key: readonly unknown[]): Promise<unknown> {
   switch (kind) {
     case 'overview': return data(await getAuditOverview(projectId, runId, options));
     case 'findings': return data(await getFindings(projectId, runId, input, options));
+    case 'facets': return data(await getFindingFacets(projectId, runId, input, options));
     case 'finding': return data(await getFinding(projectId, runId, input, options));
     case 'finding-pages': return data(await getFindingPages(projectId, runId, input, { cursor: extra }, options));
     case 'pages': return data(await getPages(projectId, runId, input, options));

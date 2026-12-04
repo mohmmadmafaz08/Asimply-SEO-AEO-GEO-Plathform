@@ -7,8 +7,38 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 **M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
 (`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer, `da92ddc`) and M4.7b (Overview) are
-reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) committed separately; M4.7c–f approved
-to proceed in sequence.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+reviewed and approved; corrections `f8e83b3`; Overview refinement (Part B) `a78ce79`; M4.7c (Issues explorer) built;
+M4.7d–f follow in sequence.** M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+
+## M4.7c as built: Issues explorer (plan §3.2)
+
+- **Filters in the URL** (`auditParams.ts`): `q`, `severity`, `category`, `source` (website / limitations; absent =
+  All), new `origin` (page_rule / site_rule), `rule` (server id pattern, at most 50 = the server list limit) and
+  `evidence` (server levels). Malformed values are dropped. Every filter is applied by the server to the whole result
+  set (`findingQuery`), never to a loaded page; cursors stay out of the URL.
+- **Exact counts** (`useFindingFacets`, key `['audit', project, 'facets', run, filters]`): `audit_finding_facets`,
+  disjunctive (each dimension counted under the other filters). The client schema now reads the facets' `snapshot`
+  so live runs re-read counts. One filter change = 2 audit reads (findings + facets), asserted in E2E.
+- **Layout**: filter rail at ≥ 1280 px (`FacetRail`: severity, evidence level with "What the levels mean", category,
+  where (site runs: any / one page / site-wide), rule (top 8, "Show all n rules")); below 1280 px the same rail in a
+  left sheet (`FilterSheet`, "Filters (n)", footer "Show n findings"). Native checkboxes and radios with legends.
+  `SourceSwitch`: Website issues / Analysis limitations / All with counts (native radios, arrow keys). Removable
+  active-filter chips; "Reset filters" keeps the source and sort.
+- **List** (`FindingTable`): table from 768 px (issue + rule name, severity, category from 1024 px, evidence level,
+  masked location as text), cards below. "Showing a–b of n matching findings" (`aria-live`). Stored vs omitted:
+  "n website issues · m analysis limitations stored", plus a notice when site-wide findings were detected but not
+  stored (from the overview summary).
+- **Detail panel**: evidence level and its meaning, "Pages linking to it" for link rules (the pages containing the
+  link), otherwise "Affected pages"; recommendation from the deterministic rule.
+- **Overview tile**: "Confirmed broken links" now opens Issues with `rule=links.internal.broken,
+  links.internal.redirects_to_broken&evidence=confirmed` (moves to Links `outcome=confirmed_broken` in M4.7e).
+- **No database change.** Benchmarks (`audit-bench.mjs`, 20 iterations, local stack; noisy ±40 %): at 300 pages /
+  15,250 findings, facets p50 48 ms, facets with evidence + origin + rule 43 ms, findings with an evidence filter
+  28 ms (next page 38 ms), first findings page 50 ms; at 100 pages all ≤ 22 ms. Tenant isolation: not_found.
+- **Tests**: unit 505 (new `tests/audit-issues.test.ts`: query mapping, facet request, source counts, rule
+  options, stored counts, reset, link-rule titles; URL round-trip with the new params and the 50-rule cap;
+  integration: disjunctive counts, evidence / rule / origin filters); layout 6/6; E2E 104/104 (rail or sheet by
+  viewport, exact option counts, chips, keyboard source switch, read count). Typecheck, build, secret scan pass.
 
 ## M4.7 Overview refinement (Part B, after review of `241146c`)
 
@@ -728,5 +758,5 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Exact next actionable step
 
-Wait for the review of M4.7a and M4.7b. Then M4.7c (Issues explorer). Do not start M4.7c–f, M4.8 or M4.9 before
-approval.
+M4.7d (Pages and page intelligence), then M4.7e (Links) and M4.7f (Indexability, History, final validation), each in
+its own commit (approved without intermediate review). Do not start M4.8 or M4.9.

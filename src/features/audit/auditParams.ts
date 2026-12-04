@@ -1,4 +1,6 @@
-import { categorySchema, type FindingCategory, type FindingSeverity, severitySchema } from '@/src/lib/api/auditSchemas';
+import {
+  categorySchema, type EvidenceLevel, evidenceLevelSchema, type FindingCategory, type FindingSeverity, severitySchema,
+} from '@/src/lib/api/auditSchemas';
 import { projectPath } from '@/src/features/workspace/sections';
 import { EMPTY_FILTERS, type FindingFilters } from './model';
 
@@ -45,10 +47,14 @@ function listParam<T extends string>(value: string | null, allowed: (candidate: 
 
 const isSeverity = (value: string): value is FindingSeverity => severitySchema.safeParse(value).success;
 const isCategory = (value: string): value is FindingCategory => categorySchema.safeParse(value).success;
+const isEvidence = (value: string): value is EvidenceLevel => evidenceLevelSchema.safeParse(value).success;
+/** The server's rule id pattern (audit_internal.finding_query); lists are capped at its limit of 50 values. */
+const isRuleId = (value: string): value is string => /^[a-z0-9_.-]{1,80}$/.test(value);
 
 /** Reads audit state from the URL. Unknown or malformed values fall back to defaults. */
 export function parseAuditSearch(params: URLSearchParams): AuditSearch {
   const source = params.get('source');
+  const origin = params.get('origin');
   return {
     runId: idParam(params.get('run')),
     findingId: idParam(params.get('finding')),
@@ -58,6 +64,9 @@ export function parseAuditSearch(params: URLSearchParams): AuditSearch {
       severities: listParam(params.get('severity'), isSeverity),
       categories: listParam(params.get('category'), isCategory),
       source: source === 'website' || source === 'limitations' ? source : null,
+      origin: origin === 'page_rule' || origin === 'site_rule' ? origin : null,
+      rules: listParam(params.get('rule'), isRuleId).slice(0, 50),
+      evidence: listParam(params.get('evidence'), isEvidence),
       sort: params.get('sort') === 'title' ? 'title' : EMPTY_FILTERS.sort,
     },
   };
@@ -76,6 +85,9 @@ export function auditSearchParams(state: Partial<AuditSearch>): URLSearchParams 
   if (filters?.severities.length) params.set('severity', filters.severities.join(','));
   if (filters?.categories.length) params.set('category', filters.categories.join(','));
   if (filters?.source) params.set('source', filters.source);
+  if (filters?.origin) params.set('origin', filters.origin);
+  if (filters?.rules.length) params.set('rule', filters.rules.join(','));
+  if (filters?.evidence.length) params.set('evidence', filters.evidence.join(','));
   if (filters && filters.sort !== EMPTY_FILTERS.sort) params.set('sort', filters.sort);
   return params;
 }

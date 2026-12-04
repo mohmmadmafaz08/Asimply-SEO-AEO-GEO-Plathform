@@ -291,6 +291,9 @@ migration `20261213090000`), replacing the client derivation in decision 2, beca
 result set; `audit_finding_facets` counts are disjunctive; structured-data types use a maintained allowlist; hreflang
 projections are bounded per entry and in the page detail. Details in `docs/DEVELOPMENT_STATUS.md`.
 
+**M4.7c built**: Issues explorer as in §3.2, with two refinements: the evidence-level filter is a server filter
+(`evidence`, not a rule mapping), and the default source is All (absent `source`), so existing links keep their meaning.
+
 ## 12. Decisions requiring approval
 
 1. RPC extensions: (a) indexability and canonical distributions in `audit_run_overview` and reasons in

@@ -69,7 +69,7 @@ export const affectedPageSchema = z.object({
 export const affectedPageListSchema = listSchema(affectedPageSchema);
 
 export const facetsSchema = z.object({
-  status: z.literal('ok'), total: count, by_severity: counts, by_category: counts, by_attribution: counts, by_origin: counts, by_rule: counts,
+  status: z.literal('ok'), snapshot: snapshotSchema.default('final'), total: count, by_severity: counts, by_category: counts, by_attribution: counts, by_origin: counts, by_rule: counts,
   by_evidence_level: counts,
 });
 

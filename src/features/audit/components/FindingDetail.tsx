@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
 import type { AuditFindingDetail } from '@/src/lib/api/auditSchemas';
 import { formatDateTime } from '@/src/lib/utils';
+import { EVIDENCE_LABELS as LEVELS } from '../evidenceLevels';
 import { ATTRIBUTION_LABELS, CATEGORY_LABELS } from '../model';
 import { ruleName, whyItMatters } from '../ruleCatalog';
 import { useCursorPages } from '../cursorPages';
 import { errorMessage, useFinding, useFindingPages } from '../useAudit';
+import { EvidenceLevelBadge } from './EvidenceLevelBadge';
 import { DetailRow, DetailSection, PageUrl, Pager, SeverityPill } from './primitives';
 import { InlineError, InlineLoading } from './states';
 
@@ -41,6 +43,14 @@ function evidenceEntries(evidence: unknown): [string, unknown][] {
   return typeof evidence === 'object' && evidence !== null && !Array.isArray(evidence) ? Object.entries(evidence) : [];
 }
 
+/** Link rules list the pages that contain the link (site-rules/links.ts: the target's source pages). */
+const LINK_RULES = new Set([
+  'links.internal.broken', 'links.internal.redirects_to_broken', 'links.internal.redirected', 'links.internal.to_unavailable_page',
+  'indexability.blocked_by_robots_but_linked',
+]);
+export const affectedPagesTitle = (ruleId: string, count: number) =>
+  `${LINK_RULES.has(ruleId) ? 'Pages linking to it' : 'Affected pages'} (${count})`;
+
 /** The pages a site-wide finding lists, one bounded page at a time. */
 function AffectedPages({ projectId, runId, findingId, total, pageHref }: {
   projectId: string; runId: string; findingId: string; total: number; pageHref: (pageId: string) => string;
@@ -52,7 +62,7 @@ function AffectedPages({ projectId, runId, findingId, total, pageHref }: {
   const data = result.data;
   return (
     <div className="space-y-2">
-      <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Affected pages">
+      <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Pages of this finding">
         {data.items.map((page) => (
           <li key={page.id}>
             <Link to={pageHref(page.id)} className="block px-3 py-2 font-mono text-[12px] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]">
@@ -83,6 +93,10 @@ export function FindingInspection({ finding, pageHref, affected }: { finding: Au
             {ruleName(finding.rule_id) && <span className="text-[var(--text-secondary)]"> · {ruleName(finding.rule_id)}</span>}
           </DetailRow>
           <DetailRow label="About">{ATTRIBUTION_LABELS[finding.attribution]}</DetailRow>
+          <DetailRow label="Evidence level">
+            <span className="font-medium">{LEVELS[finding.evidence_level].label}</span>
+            <span className="block text-[12px] text-[var(--text-secondary)]">{LEVELS[finding.evidence_level].meaning}</span>
+          </DetailRow>
           <DetailRow label="Detected">{formatDateTime(finding.detected_at)}</DetailRow>
         </dl>
         {pageHref && <Link to={pageHref} className="text-[12px] text-[var(--accent)] hover:underline">Inspect this page</Link>}
@@ -102,7 +116,7 @@ export function FindingInspection({ finding, pageHref, affected }: { finding: Au
         <p className="text-[11px] text-[var(--text-secondary)]">In URLs, every query value, fragments and token-like path segments are shown as ***.</p>
       </DetailSection>
 
-      {affected && <DetailSection title={`Affected pages (${finding.affected_pages})`}>{affected}</DetailSection>}
+      {affected && <DetailSection title={affectedPagesTitle(finding.rule_id, finding.affected_pages)}>{affected}</DetailSection>}
 
       {why && (
         <DetailSection title="Why it matters">
@@ -133,6 +147,7 @@ export function FindingDetail({ projectId, runId, findingId, pageHref, onClose }
           {finding && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
               <SeverityPill severity={finding.severity} />
+              <EvidenceLevelBadge level={finding.evidence_level} describe={false} />
               <span className="text-[var(--text-secondary)]">{CATEGORY_LABELS[finding.category]}</span>
             </div>
           )}

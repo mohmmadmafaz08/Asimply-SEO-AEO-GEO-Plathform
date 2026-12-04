@@ -25,14 +25,19 @@ function listItem({ evidence: _evidence, ...item }: AuditFindingDetail) {
   return item;
 }
 
-function matchingFindings(findings: AuditFindingDetail[], filters: Filters): AuditFindingDetail[] {
+type Dimension = 'severity' | 'category' | 'attribution' | 'rule' | 'origin' | 'evidence';
+const FIELD: Record<Dimension, (finding: AuditFindingDetail) => string> = {
+  severity: (f) => f.severity, category: (f) => f.category, attribution: (f) => f.attribution, rule: (f) => f.rule_id,
+  origin: (f) => f.origin, evidence: (f) => f.evidence_level,
+};
+const DIMENSIONS = Object.keys(FIELD) as Dimension[];
+
+/** Every filter, except one dimension when counting that dimension's facet (disjunctive, as on the server). */
+function matchingFindings(findings: AuditFindingDetail[], filters: Filters, except?: Dimension): AuditFindingDetail[] {
   const q = text(filters.q as string | undefined).trim();
+  const selected = (dimension: Dimension) => (dimension === 'origin' && typeof filters.origin === 'string' ? [filters.origin] : list(filters[dimension]));
   return findings.filter((finding) =>
-    (!list(filters.severity) || list(filters.severity)?.includes(finding.severity))
-    && (!list(filters.category) || list(filters.category)?.includes(finding.category))
-    && (!list(filters.attribution) || list(filters.attribution)?.includes(finding.attribution))
-    && (!list(filters.rule) || list(filters.rule)?.includes(finding.rule_id))
-    && (!list(filters.evidence) || list(filters.evidence)?.includes(finding.evidence_level))
+    DIMENSIONS.every((dimension) => dimension === except || !selected(dimension) || selected(dimension)?.includes(FIELD[dimension](finding)))
     && (!filters.page_id || finding.page?.id === filters.page_id)
     && (!filters.affects_page_id || false)
     && (!q || text(finding.title).includes(q) || text(finding.rule_id).includes(q) || text(finding.page?.url).includes(q)));
@@ -98,6 +103,14 @@ export function fixtureRpc(fn: string, args: Args, projectId: string = PROJECT_I
   switch (fn) {
     case 'audit_run_overview':
       return overview(String(args.p_run_id), data.findings, data.pages);
+    case 'audit_finding_facets': {
+      const tally = (dimension: Dimension) => matchingFindings(data.findings, filters, dimension)
+        .reduce<Record<string, number>>((acc, finding) => ({ ...acc, [FIELD[dimension](finding)]: (acc[FIELD[dimension](finding)] ?? 0) + 1 }), {});
+      return {
+        status: 'ok', snapshot: 'final', total: matchingFindings(data.findings, filters).length, by_severity: tally('severity'), by_category: tally('category'),
+        by_attribution: tally('attribution'), by_origin: tally('origin'), by_rule: tally('rule'), by_evidence_level: tally('evidence'),
+      };
+    }
     case 'audit_findings':
       return page(sortFindings(matchingFindings(data.findings, filters), args.p_sort).map(listItem), args);
     case 'audit_finding': {

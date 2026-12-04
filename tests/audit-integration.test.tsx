@@ -54,26 +54,46 @@ test('Audit Overview shows the server counts of the positive-findings fixture', 
   assert.doesNotMatch(text, /Canonical links|Structured data/, 'a homepage run lists only the categories it checks');
 });
 
+/** The list part of the Issues tab (the filter rail repeats titles as rule names before it). */
+const listText = (text: string) => text.slice(text.indexOf('Showing') >= 0 ? text.indexOf('Showing') : text.indexOf('No matching findings'));
+
 test('Issues tab sends the URL filters to the server and shows its exact counts', async () => {
-  assert.match((await renderAudit(`${base}/issues`)).text, /6 of 6 findings/);
-  const searched = (await renderAudit(`${base}/issues?q=missing`)).text;
-  assert.match(searched, /2 of 6 findings/);
+  const all = (await renderAudit(`${base}/issues`)).text;
+  assert.match(all, /Showing 1–6 of 6 matching findings/);
+  assert.match(all, /6 website issues · 0 analysis limitations stored for this analysis/);
+  assert.match(all, /Website issues 6 Analysis limitations 0 All 6/, 'source switch with exact counts');
+  assert.match((await renderAudit(`${base}/issues?q=missing`)).text, /of 2 matching findings/);
   const filtered = (await renderAudit(`${base}/issues?severity=medium&category=links`)).text;
-  assert.match(filtered, /1 of 6 findings/);
-  assert.match(filtered, /No internal links found/);
-  assert.doesNotMatch(filtered, /Meta description is missing/);
+  assert.match(filtered, /Showing 1–1 of 1 matching finding\b/);
+  assert.match(listText(filtered), /No internal links found/);
+  assert.doesNotMatch(listText(filtered), /Meta description is missing/);
+  assert.match(filtered, /Severity Critical 0 High 0 Medium 1 Low 0/, 'severity counted under the category filter only (disjunctive)');
+  assert.match(filtered, /Internal linking 1/);
+  assert.match(filtered, /Metadata 1/, 'category counted under the severity filter only');
   const none = (await renderAudit(`${base}/issues?severity=critical&category=headings`)).text;
   assert.match(none, /No findings match the selected filters/);
-  assert.match((await renderAudit(`${base}/issues?source=limitations`)).text, /0 of 6 findings/, 'source filter: analysis limitations');
+  assert.match((await renderAudit(`${base}/issues?source=limitations`)).text, /No matching findings/, 'source filter: analysis limitations');
+});
+
+test('Issues tab filters by evidence level, rule and origin on the server', async () => {
+  const advisory = (await renderAudit(`${base}/issues?evidence=advisory`)).text;
+  assert.match(advisory, /of 1 matching finding\b/);
+  assert.match(listText(advisory), /Little text content/);
+  assert.doesNotMatch(listText(advisory), /Page returned HTTP 503/);
+  assert.match(advisory, /Evidence level Confirmed 0 Observed 5 Advisory 1/, 'level counts ignore the level filter');
+  assert.match((await renderAudit(`${base}/issues?evidence=confirmed`)).text, /No findings match the selected filters/);
+  const rule = (await renderAudit(`${base}/issues?rule=metadata.title.missing`)).text;
+  assert.match(rule, /of 1 matching finding\b/);
+  assert.match(listText(rule), /Page title is missing/);
+  assert.match((await renderAudit(`${base}/issues?origin=site_rule`)).text, /No findings match the selected filters/);
 });
 
 test('Issues tab sorts by severity by default and by title on request', async () => {
-  const bySeverity = (await renderAudit(`${base}/issues`)).text;
+  const bySeverity = listText((await renderAudit(`${base}/issues`)).text);
   assert.ok(bySeverity.indexOf('Page returned HTTP 503') < bySeverity.indexOf('Little text content'));
-  const byTitle = (await renderAudit(`${base}/issues?sort=title`)).text;
+  const byTitle = listText((await renderAudit(`${base}/issues?sort=title`)).text);
   assert.ok(byTitle.indexOf('Heading levels are skipped') < byTitle.indexOf('Page returned HTTP 503'));
 });
-
 test('Pages tab lists the analysed page with its finding count and stored values', async () => {
   const { text } = await renderAudit(`${base}/pages`);
   assert.match(text, /1 pages/);

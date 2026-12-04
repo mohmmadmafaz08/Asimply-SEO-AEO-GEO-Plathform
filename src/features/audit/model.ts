@@ -1,6 +1,6 @@
 import type { AnalysisRun } from '@/src/lib/api/analysisApi';
 import type { FindingFilters as QueryFilters } from '@/src/lib/api/auditApi';
-import type { AuditPageDetail, FindingAttribution, FindingCategory, FindingSeverity } from '@/src/lib/api/auditSchemas';
+import type { AuditPageDetail, EvidenceLevel, FindingAttribution, FindingCategory, FindingSeverity } from '@/src/lib/api/auditSchemas';
 
 // Display helpers for the Website Audit. Filtering, sorting, counting and pagination happen on the
 // server (audit_* RPCs); nothing here derives a number from a partial list.
@@ -59,29 +59,48 @@ export type FindingSort = 'severity' | 'title';
 /** Website issues, analysis limitations, or both (null). */
 export type FindingSource = 'website' | 'limitations' | null;
 
+/** Page findings (one page each) or site-wide findings (across pages); null for both. */
+export type FindingOrigin = 'page_rule' | 'site_rule' | null;
+
 export type FindingFilters = {
   query: string;
   severities: FindingSeverity[];
   categories: FindingCategory[];
   source: FindingSource;
+  origin: FindingOrigin;
+  rules: string[];
+  evidence: EvidenceLevel[];
   sort: FindingSort;
 };
 
-export const EMPTY_FILTERS: FindingFilters = { query: '', severities: [], categories: [], source: null, sort: 'severity' };
+export const EMPTY_FILTERS: FindingFilters = {
+  query: '', severities: [], categories: [], source: null, origin: null, rules: [], evidence: [], sort: 'severity',
+};
 
-export function hasActiveFilters(filters: FindingFilters): boolean {
-  return filters.query.trim() !== '' || filters.severities.length > 0 || filters.categories.length > 0 || filters.source !== null;
+/** Filters narrowing the list besides the search box and the source switch (the "Filters (n)" count). */
+export function refinementCount(filters: FindingFilters): number {
+  return filters.severities.length + filters.categories.length + filters.rules.length + filters.evidence.length + (filters.origin ? 1 : 0);
 }
 
-const LIMITATIONS: FindingAttribution[] = ['provider', 'crawler_policy', 'unknown'];
+export function hasActiveFilters(filters: FindingFilters): boolean {
+  return filters.query.trim() !== '' || filters.source !== null || refinementCount(filters) > 0;
+}
 
-/** The server query for the UI filters. Lists are sorted so equal filters share one cache entry. */
+export const LIMITATION_ATTRIBUTIONS: FindingAttribution[] = ['provider', 'crawler_policy', 'unknown'];
+
+/**
+ * The server query for the UI filters. Every filter, the evidence level included, is applied by the server to the whole
+ * result set (never to a loaded page). Lists are sorted so equal filters share one cache entry.
+ */
 export function findingQuery(filters: FindingFilters): QueryFilters {
   return {
     q: filters.query.trim() || undefined,
     severity: [...filters.severities].sort(),
     category: [...filters.categories].sort(),
-    attribution: filters.source === 'website' ? ['website'] : filters.source === 'limitations' ? LIMITATIONS : undefined,
+    attribution: filters.source === 'website' ? ['website'] : filters.source === 'limitations' ? LIMITATION_ATTRIBUTIONS : undefined,
+    origin: filters.origin ?? undefined,
+    rule: [...filters.rules].sort(),
+    evidence: [...filters.evidence].sort(),
   };
 }
 

@@ -7,37 +7,55 @@ import { projectId, useSignedInWorkspace } from './support';
 // written to the database; see fixture-routes.ts.
 useSignedInWorkspace();
 
-const counter = (page: Page) => page.getByText(/^\d+ of \d+ findings$/);
+const counter = (page: Page) => page.getByText(/^(Showing \S+ of \d+ matching findings?|No matching findings)$/);
 
-test('search, severity and category filters, sorting and reset work together and update the URL', async ({ page }) => {
+/** The filter rail on wide screens; below 1280 px the same filters in the sheet opened by "Filters". */
+async function openFilters(page: Page) {
+  if ((page.viewportSize()?.width ?? 1280) >= 1280) return page.getByRole('complementary', { name: 'Filters' });
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  return page.getByRole('dialog', { name: 'Filter findings' });
+}
+
+async function closeFilters(page: Page) {
+  if ((page.viewportSize()?.width ?? 1280) < 1280) await page.getByRole('dialog', { name: 'Filter findings' }).getByRole('button', { name: /^Show / }).click();
+}
+
+test('search, facet filters, sorting and clearing work together and update the URL', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'settled');
   await page.goto(`/app/p/${projectId()}/audit/issues`);
-  await expect(counter(page)).toHaveText('6 of 6 findings');
+  await expect(counter(page)).toHaveText('Showing 1–6 of 6 matching findings');
 
-  await page.getByRole('textbox', { name: 'Search findings' }).fill('missing');
-  await expect(counter(page)).toHaveText('2 of 6 findings');
+  await page.getByRole('searchbox', { name: 'Search findings' }).fill('missing');
+  await expect(counter(page)).toHaveText('Showing 1–2 of 2 matching findings');
   await expect(page).toHaveURL(/[?&]q=missing/);
 
   // Typed key by key, like a person: the space must survive, so multi-word searches work.
-  const searchBox = page.getByRole('textbox', { name: 'Search findings' });
+  const searchBox = page.getByRole('searchbox', { name: 'Search findings' });
   await searchBox.fill('');
   await searchBox.pressSequentially('is missing');
   await expect(searchBox).toHaveValue('is missing');
-  await expect(counter(page)).toHaveText('2 of 6 findings');
+  await expect(counter(page)).toHaveText('Showing 1–2 of 2 matching findings');
+  await searchBox.fill('');
 
-  await page.getByRole('textbox', { name: 'Search findings' }).fill('');
-  const severity = page.getByRole('group', { name: 'Filter by severity' });
-  await severity.getByRole('button', { name: 'Medium' }).click();
-  await expect(severity.getByRole('button', { name: 'Medium' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(counter(page)).toHaveText('2 of 6 findings');
-  await page.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'Internal linking' }).click();
-  await expect(counter(page)).toHaveText('1 of 6 findings');
+  let filters = await openFilters(page);
+  await filters.getByRole('group', { name: 'Severity' }).getByRole('checkbox', { name: /^Medium/ }).click();
+  await expect(counter(page)).toHaveText('Showing 1–2 of 2 matching findings');
+  await filters.getByRole('group', { name: 'Category' }).getByRole('checkbox', { name: /^Internal linking/ }).click();
+  await expect(counter(page)).toHaveText('Showing 1–1 of 1 matching finding');
   await expect(page).toHaveURL(/severity=medium/);
   await expect(page).toHaveURL(/category=links/);
+  // Exact counts per option, each dimension under the other filters.
+  await expect(filters.getByRole('group', { name: 'Severity' }).getByRole('checkbox', { name: 'Critical 0' })).toBeVisible();
+  await expect(filters.getByRole('group', { name: 'Evidence level' }).getByRole('checkbox', { name: 'Observed 1' })).toBeVisible();
 
-  await severity.getByRole('button', { name: 'Critical' }).click();
-  await page.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'Internal linking' }).click();
-  await expect(counter(page)).toHaveText('3 of 6 findings');
+  await filters.getByRole('group', { name: 'Severity' }).getByRole('checkbox', { name: /^Critical/ }).click();
+  await filters.getByRole('group', { name: 'Category' }).getByRole('checkbox', { name: /^Internal linking/ }).click();
+  await expect(counter(page)).toHaveText('Showing 1–3 of 3 matching findings');
+  await filters.getByRole('group', { name: 'Evidence level' }).getByRole('checkbox', { name: /^Advisory/ }).click();
+  await expect(counter(page)).toHaveText('No matching findings');
+  await expect(page).toHaveURL(/evidence=advisory/);
+  await filters.getByRole('group', { name: 'Evidence level' }).getByRole('checkbox', { name: /^Advisory/ }).click();
+  await closeFilters(page);
 
   await page.getByLabel('Sort by').selectOption('title');
   await expect(page).toHaveURL(/sort=title/);
@@ -46,19 +64,47 @@ test('search, severity and category filters, sorting and reset work together and
   );
   await expect(titles.first()).toContainText(/Meta description is missing|No internal links found/);
 
-  await page.getByRole('button', { name: 'Reset filters' }).click();
-  await expect(counter(page)).toHaveText('6 of 6 findings');
-  await expect(page).toHaveURL(new RegExp(`/audit/issues$`));
+  const active = page.getByRole('list', { name: 'Active filters' });
+  await expect(active.getByRole('button')).toHaveCount(2);
+  await active.getByRole('button', { name: /Critical/ }).click();
+  await expect(counter(page)).toHaveText('Showing 1–2 of 2 matching findings');
+  await active.getByRole('button', { name: /Medium/ }).click();
+  await expect(counter(page)).toHaveText('Showing 1–6 of 6 matching findings');
+  await expect(page).toHaveURL(new RegExp(`/audit/issues\\?sort=title$`));
+
+  filters = await openFilters(page);
+  await filters.getByRole('group', { name: 'Rule' }).getByRole('checkbox', { name: /^Missing page title/ }).click();
+  await expect(counter(page)).toHaveText('Showing 1–1 of 1 matching finding');
+  await expect(page).toHaveURL(/rule=metadata\.title\.missing/);
 });
 
-test('no matches shows a reset action', async ({ page }) => {
+test('the source switch is keyboard operable and every filter change costs at most two audit reads', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'settled');
-  await page.goto(`/app/p/${projectId()}/audit/issues?severity=critical&category=headings`);
+  await page.goto(`/app/p/${projectId()}/audit/issues`);
+  await expect(counter(page)).toHaveText('Showing 1–6 of 6 matching findings');
+  await page.waitForLoadState('networkidle');
+  const reads: string[] = [];
+  page.on('request', (request) => { if (/\/rpc\/audit_/.test(request.url())) reads.push(new URL(request.url()).pathname.split('/').pop() ?? ''); });
+
+  const source = page.getByRole('radiogroup', { name: 'Show findings from' });
+  await expect(source).toContainText(/Website issues\s*6/);
+  await source.getByRole('radio', { name: /^All/ }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(source.getByRole('radio', { name: /^Analysis limitations/ })).toBeChecked();
+  await expect(page).toHaveURL(/source=limitations/);
   await expect(page.getByText('No findings match the selected filters.')).toBeVisible();
-  await page.getByRole('button', { name: 'Reset filters' }).last().click();
-  await expect(counter(page)).toHaveText('6 of 6 findings');
+  await page.waitForLoadState('networkidle');
+  expect(reads.sort(), `reads: ${reads.join(', ')}`).toEqual(['audit_finding_facets', 'audit_findings']);
 });
 
+test('no matches shows a reset action that keeps the source', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(`/app/p/${projectId()}/audit/issues?source=website&severity=critical&category=headings`);
+  await expect(page.getByText('No findings match the selected filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(counter(page)).toHaveText('Showing 1–6 of 6 matching findings');
+  await expect(page).toHaveURL(/\/audit\/issues\?source=website$/);
+});
 test('finding details show evidence and recommendation, and close with Escape and back', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'settled');
   await page.goto(`/app/p/${projectId()}/audit/issues`);

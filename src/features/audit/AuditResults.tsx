@@ -10,6 +10,9 @@ import { FindingDetail } from './components/FindingDetail';
 import { PageDetail } from './components/PageDetail';
 import { AuditSkeleton } from './components/states';
 
+/** Until the Links tab exists (M4.7e): the confirmed broken-link findings (two 404/410 answers each). */
+const BROKEN_LINK_RULES = ['links.internal.broken', 'links.internal.redirects_to_broken'];
+
 type Props = {
   tab: AuditTabId;
   projectId: string;
@@ -46,10 +49,10 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
     <>
       {tab === 'overview' && (
         <OverviewTab projectId={projectId} overview={overview.data} findingHref={findingHref} pagesHref={href('pages', { runId: search.runId })}
-          issuesHref={issuesHref} brokenLinksHref={issuesHref({ source: 'website', categories: ['links'] })} />
+          issuesHref={issuesHref} brokenLinksHref={issuesHref({ source: 'website', rules: BROKEN_LINK_RULES, evidence: ['confirmed'] })} />
       )}
       {tab === 'issues' && (
-        <IssuesTab projectId={projectId} runId={run.id} scope={run.scope} runTotal={overview.data.counts.findings_total}
+        <IssuesTab projectId={projectId} runId={run.id} scope={run.scope} overview={overview.data}
           filters={search.filters} findingHref={findingHref}
           onFiltersChange={(change) => update((latest) => ({ filters: change(latest.filters), findingId: null }))} />
       )}

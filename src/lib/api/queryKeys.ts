@@ -9,6 +9,7 @@ export const queryKeys = {
   auditRun: (projectId: string, runId: string) => ['audit', projectId, 'run', runId] as const,
   auditOverview: (projectId: string, runId: string) => ['audit', projectId, 'overview', runId] as const,
   auditFindings: (projectId: string, runId: string, input: object) => ['audit', projectId, 'findings', runId, input] as const,
+  auditFacets: (projectId: string, runId: string, filters: object) => ['audit', projectId, 'facets', runId, filters] as const,
   auditFinding: (projectId: string, runId: string, findingId: string) => ['audit', projectId, 'finding', runId, findingId] as const,
   auditFindingPages: (projectId: string, runId: string, findingId: string, cursor: string | null) =>
     ['audit', projectId, 'finding-pages', runId, findingId, cursor] as const,

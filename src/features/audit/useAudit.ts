@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import type { ApiResult } from '@/src/lib/types';
 import type { AnalysisRunsSummary } from '@/src/lib/api/analysisApi';
 import {
-  type FindingFilters, type FindingSort, getAuditOverview, getFinding, getFindingPages, getFindings, getHistory, getPage, getPages,
+  type FindingFilters, type FindingSort, getAuditOverview, getFinding, getFindingFacets, getFindingPages, getFindings, getHistory, getPage, getPages,
   getRun, type PageFilters, type PageSort,
 } from '@/src/lib/api/auditApi';
 import { getLinkReferrers, getPageInlinks } from '@/src/lib/api/auditComparisonApi';
@@ -56,6 +56,21 @@ export function useFindings(projectId: string, runId: string | null, input: Find
     queryKey: queryKeys.auditFindings(projectId, runId ?? 'none', input),
     enabled: Boolean(runId),
     queryFn: async ({ signal }) => unwrap(await getFindings(projectId, runId ?? '', input, { signal }), 'Could not load findings.'),
+    staleTime: snapshotStale,
+    gcTime: RESULTS_GC_MS,
+  });
+}
+
+/** Exact counts for the filter rail: each dimension counted under the other filters (disjunctive), total under all. */
+export function useFindingFacets(projectId: string, runId: string | null, filters: FindingFilters) {
+  return useQuery({
+    queryKey: queryKeys.auditFacets(projectId, runId ?? 'none', filters),
+    enabled: Boolean(runId),
+    queryFn: async ({ signal }) => {
+      const facets = unwrap(await getFindingFacets(projectId, runId ?? '', filters, { signal }), 'Could not load the filter counts.');
+      if (!facets) throw new AuditQueryError('RUN_NOT_FOUND', 'This analysis run is not available.');
+      return facets;
+    },
     staleTime: snapshotStale,
     gcTime: RESULTS_GC_MS,
   });
