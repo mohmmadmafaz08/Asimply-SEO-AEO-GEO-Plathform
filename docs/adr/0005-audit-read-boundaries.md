@@ -40,10 +40,14 @@ The RPC-level redaction of M4.6 therefore minimized display only.
 3. **Strict masking.** Every query value becomes `***`, whatever the parameter name (numeric values, "harmless"
    names, repeated and encoded names, nested URLs). Valueless, unnamed and malformed parameters become `***` entirely.
    Credentials and fragments are removed. Path segments that look like secrets become `***` (e-mail addresses,
-   JWT-shaped values, hex of 32+ characters, UUIDs, digit runs of 12+, token-like runs of 20+ characters, matrix
-   parameters such as `;jsessionid=`). Every URL inside free text and JSON (values and object keys) is masked the same
-   way; JSON deeper than 8 levels becomes `"[omitted]"`; display strings are capped at 2,048 characters. Search and URL
-   sorting use the masked form only.
+   including encoded, double-encoded and full-width `@`; JWT-shaped values, hex of 32+ characters, UUIDs, digit runs
+   of 12+, token-like runs of 20+ characters, random-case tokens of 20+ characters, grouped keys such as
+   `AB12-CD34-EF56`, matrix parameters such as `;jsessionid=`). Segments are never percent-decoded, so a malformed
+   encoding cannot fail. Every URL and relative reference (`/…`, `./…`, `../…`, `name?query`) inside free text and
+   JSON (values and object keys, at any depth) is masked the same way, in one pass; JSON deeper than 8 levels becomes
+   `"[omitted]"`; display strings are capped at 2,048 characters. Search and URL sorting use the masked form only.
+   (Encoded `@`, grouped keys, random-case tokens and relative references were added by the final M4.6.1 safeguards,
+   migration `20261211090000`.)
 4. **Derived keys for comparisons.** `url_key_hash`, `canonical_hash`, `hreflang_hashes` and `own_http_status`
    (pages) let the comparison run as an invoker without reading any original URL.
 5. **Explicit grants from now on.** Supabase's defaults grant `ALL` on new `public` tables and sequences and
@@ -84,9 +88,11 @@ The RPC-level redaction of M4.6 therefore minimized display only.
   queries need them. They are sha256 of the URL (or of rule, URL and subject), **not anonymization or encryption**:
   a low-entropy URL can be guessed and checked against a stored hash. The RPC responses return none of them except
   the finding fingerprint (hex), which serves as the comparison's row key and cursor.
-- **Heuristic path masking.** A secret in an ordinary-looking path segment, or in page text (titles, headings, meta
-  descriptions are shown as published), is not detected. Arbitrary website content and URL paths are not claimed
-  to be secret-free.
+- **Heuristic path masking.** A secret in an ordinary-looking path segment (a short token under 20 characters, a
+  lowercase word-like token), or in page text (titles, headings, meta descriptions are shown as published), is not
+  detected. Text masking covers URLs and relative references only: a bare token, e-mail address or JWT in free text
+  is shown as stored. Arbitrary website content and URL paths are not claimed to be secret-free. Over-masking is
+  accepted in the other direction (a CamelCase path with very short words, `mp3-h264-x265`, `what?yes` in prose).
 - **Statistics.** `pg_stats` is filtered by column privileges (tested); the owner still sees statistics.
 - **`supabase_admin` defaults** still grant browser roles access to objects that role creates in `public`. Only
   platform tooling creates objects as `supabase_admin`, and the inventory test fails if such an object appears.
@@ -98,4 +104,7 @@ The RPC-level redaction of M4.6 therefore minimized display only.
   59.6 s instead of 40.6 s). Findings storage grows by 11% (upgrade, rewritten table) to 22% (fresh inserts) on the
   benchmark seed; the database as a whole by 2–5%.
 - Upgrading an existing database rewrites the three tables once (19 s for 64,860 findings locally).
+- Changing a masking function never updates stored values by itself: the migration that changes it must recompute
+  the display columns (`ALTER COLUMN … SET EXPRESSION` with the same expression; one rewrite per table, as in
+  `20261211090000`, 25 s for 64,860 findings).
 - Reads are unchanged within noise (architecture §15.9).

@@ -1121,6 +1121,27 @@ calls). The sitemap lookup moved into `sitemap_listed` and the signal check beca
 **Indexes.** None added: no read regressed, and the new keys are used inside run-scoped scans that existing
 indexes already serve.
 
+**Final safeguards** (targeted review of `ba66e7c`; migration `20261211090000_audit_final_safeguards`, forward-only).
+Each defect was reproduced first by a failing pgTAP case (`audit_privileges_test.sql` and `audit_compare_test.sql`,
+sections "M4.6.1 final safeguards"; 25 assertions failed on `ba66e7c`, every control passed):
+
+| Area | Defect on `ba66e7c` | Now |
+|---|---|---|
+| `mask_segment` | `john%40example.com`, `%2540`, full-width `＠` and its encoding, grouped keys (`AB12-CD34-EF56-GH78`) and letters-only random-case tokens came back unmasked | Encoded (and double-encoded) `@` and full-width `@` are matched without decoding, so malformed encodings (`%E0%A4%A`, a bare `%`) can neither fail nor hide one; 3+ groups of 3–12 letters and digits with at least three mixed groups are masked; a 20+ character token whose case changes at one character in three or more is masked. Ordinary slugs (`top-10-tips-for-2024`, `iphone-15-pro-max`) and CamelCase words stay readable |
+| `mask_text` | Only absolute and protocol-relative URLs were masked: `/reset?token=…`, `./…`, `../…`, `reset?token=…` and `href=/a?session=…` in descriptions, recommendations and evidence (values and keys, at any depth) were shown as stored. The search-and-replace pass could also leave a longer URL unmasked after masking a shorter one inside it | One pass over runs of URL characters: each run keeps its leading text and has the reference from its first `scheme://`, `//`, `/` or `?` masked by `mask_url`. Ordinary slashes and question marks pass through unchanged; a closing parenthesis directly after a query value is masked with it |
+| Availability (`status_evidence`, `fetch_evidence`) | Any status below 400 restored a 404 or a failed fetch: an unresolved 301 seen by both sources, our own request stopping at a 302, an informational 103, a provider 304 | Only 2xx restores. A 1xx or 3xx from either source is `status_inconclusive` (`not_reassessed`), neither restored nor a different failure. Link checks were already 2xx-only (`redirected` means 2xx after redirects) |
+| `link_coverage_complete` | Counted only fetched 2xx pages: a page answering 503 or 401, a failed page (when `partial` is unset) and in-scope URLs left at the depth limit (not counted in `partial`) did not stop "links removed" | Complete only when `partial` is false, no URL was skipped at the depth limit, and every page of the run is fetched and either 2xx with links collected or gone (404/410). The M4.6 test expectation "resolved by `links_removed`" in a run with a failed page and a 500 page was the defect itself and now reads `link_coverage_incomplete` |
+
+The stored display columns are recomputed with `ALTER COLUMN … SET EXPRESSION` (one rewrite per table, no trigger,
+no original value changed). On the benchmark seed (same machine, same day): migration 34.1 s end to end, findings
+rewrite 25.2 s (the same rewrite with the `ba66e7c` functions: 21.6 s, so text masking costs ~0.06 ms more per
+finding; a fast path skips text without `/` or `?`), pages 0.16 s, link checks 0.09 s; findings 82.1 → 73.6 MB (the
+rewrite also drops the seed's dead tuples). No unmasked query value remains in any findings display column. Reads
+unchanged (geometric mean of 57 p50 ratios 0.98); comparison 300 × 300 2,059 → 2,158 ms p50, p95 2,468 → 2,287 ms
+(the machine was ~35% slower than for the measurements above; within run-to-run noise). The test JWT fixture is now
+generated at test time from random claims (`alg: none`, never signed), so the repository holds no token-shaped literal
+and no published sample token; the secret scanner is unchanged.
+
 ## 16. Acceptance criteria
 
 - A site run of the validation site discovers URLs from robots.txt, sitemaps and links within scope; respects

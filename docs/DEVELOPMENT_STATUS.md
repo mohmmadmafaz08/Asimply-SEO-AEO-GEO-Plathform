@@ -5,8 +5,30 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.6.1 committed ("M4.6.1: Secure audit read boundaries and comparison evidence"); awaiting review.** M4.6
-(`aff82f1`) was approved with the M4.6.1 refinements. M4.7 is not started. Public site-run creation stays disabled.
+**M4.6.1 accepted for continued local development (`ba66e7c`); final safeguards committed separately ("M4.6.1:
+Final masking and reassessment safeguards"). M4.7 (Website Audit dashboard) is planned, not started: the plan
+awaits approval (`docs/architecture/m4-7-audit-dashboard-plan.md`).** No M4.7 screen has changed. Public site-run
+creation stays disabled. M4.8 and M4.9 are not started.
+
+## M4.6.1 final safeguards (review of `ba66e7c`; architecture §15.9 "Final safeguards", ADR 0005)
+
+Migration `20261211090000_audit_final_safeguards.sql` (forward-only). Every defect below was reproduced first: 25
+new pgTAP assertions failed on `ba66e7c` while every control case passed.
+
+| # | Defect on `ba66e7c` | Fix |
+|---|---|---|
+| 1 | `mask_segment` left percent-encoded (`%40`, `%2540`) and full-width `@` e-mail addresses, grouped keys (`AB12-CD34-EF56-GH78`) and letters-only random-case tokens unmasked | Matched without decoding (malformed encodings cannot fail); grouped-key and random-case rules |
+| 2 | `mask_text` masked only absolute URLs: relative references (`/reset?token=…`, `./…`, `../…`, `reset?token=…`, `href=/a?…`) in descriptions, recommendations and nested evidence were shown as stored; the replace pass could leave a longer URL unmasked | One-pass masking of every URL and relative reference |
+| 3 | Availability restored by any status below 400: unresolved 301, own request stopped at 302, 103, provider 304 | Only 2xx restores; 1xx/3xx is `not_reassessed: status_inconclusive` |
+| 4 | Link removal accepted while a page of the newer run answered 503 or 401, failed (with `partial` unset), or in-scope URLs were left at the depth limit (not counted in `partial`) | Coverage complete only if every page is fetched and 2xx with links collected or 404/410, and nothing was skipped at the depth limit |
+| 5 | The JWT masking fixture was the split public sample token | Generated at test time from random claims (`alg: none`); the secret scanner is unchanged |
+
+Display columns recomputed with `ALTER COLUMN … SET EXPRESSION` (benchmark seed: migration 34.1 s, findings rewrite
+25.2 s vs 21.6 s with the old functions). Reads unchanged. Behaviour change: comparisons now report
+`link_coverage_incomplete` instead of `links_removed` whenever any page of the newer run yielded no links, and
+`status_inconclusive` instead of a restoration for 1xx/3xx observations. Heuristic-masking limits are unchanged and
+documented (ADR 0005): text masking covers URLs and references only; bare tokens and e-mail addresses in page text
+are shown as stored.
 
 ## M4.6.1 as built (architecture §15.9, ADR 0005)
 
@@ -261,7 +283,7 @@ Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows
 
 ## Uncommitted changes
 
-None after the M4.6 commit (verify with `git status`).
+None after the final-safeguards commit and the M4.7 plan commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -326,6 +348,22 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-04, M4.6.1 final safeguards)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 477 / 477 pass |
+| Typecheck (`npm run lint`), build | pass |
+| Database: reset (31 migrations from empty), `supabase test db` | 738 / 738 pass (700 + 38: 25 masking and fixture assertions in `audit_privileges_test.sql`, 13 in `audit_compare_test.sql`; 3 earlier expectations corrected, see defect 4) |
+| Upgrade of a populated M4.6.1 database (benchmark seed) | pass: 34.1 s; `supabase test db` 738 / 738 on the upgraded database; no unmasked query value in any findings display column |
+| HTTP security probes (`npm run test:security`) | 8 / 8 pass |
+| Deno check, five Edge Functions | pass (exit 0 each) |
+| Secret scan, tracked files | pass. History scan: only the known `944cd29` / `73d565a` / `0f060f5` entries (see "Existing issues addressed") |
+| E2E (local stack, 3 workers) | 95 / 95 pass |
+| Controlled integration (`_integration/link-replay.ts`, real worker, store, Inngest) | 8 / 8 scenarios pass |
+| Recorded integration, 3 pages, real Edge Function, fake Firecrawl | identical to the earlier recording on every compared field; display columns populated (3 pages, 5 findings); **0 Firecrawl credits** |
+| Benchmarks | reads unchanged (geometric mean p50 ratio 0.98 over 57 cases); comparison 300 × 300 2,059 → 2,158 ms p50, p95 2,468 → 2,287 ms (same machine, same day) |
 
 ## Test results (2026-12-04, M4.6.1)
 
@@ -559,11 +597,10 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Pending approvals
 
-1. Review of the M4.5a follow-up (`caaa7f6`, migration `20261204090000_failure_attribution_sitemap_membership.sql`).
-2. Review of M4.6 ("M4.6: Server-side audit queries and indexing", migrations `20261209090000`–`20261209090400`).
-3. Decision on the proposed protected-projection design for in-organization URL privacy ("Security decisions to
-   review"); not implemented.
+1. Review of the M4.6.1 final safeguards (migration `20261211090000_audit_final_safeguards.sql`).
+2. Approval of the M4.7 plan (`docs/architecture/m4-7-audit-dashboard-plan.md`), including its listed decisions.
 
 ## Exact next actionable step
 
-Wait for the M4.6 review. Do not start M4.7 before approval.
+Wait for the review of the final safeguards and for M4.7 implementation approval. Do not change M4.7 screens before
+approval; do not start M4.8 or M4.9.

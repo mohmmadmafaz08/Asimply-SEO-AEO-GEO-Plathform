@@ -25,7 +25,8 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 - Read boundaries (M4.6.1, `docs/adr/0005-audit-read-boundaries.md`): browser roles read explicit column allowlists
   only. Original URLs, evidence, link targets, tokens and provider data are readable by `service_role` alone;
   members see masked `*_display` columns. Masking is heuristic for paths and page text: never call it a guarantee
-  that content is secret-free. URL hashes readable by members are not anonymization.
+  that content is secret-free. URL hashes readable by members are not anonymization. Display columns are stored:
+  a migration that changes a masking function must also recompute them (`ALTER COLUMN … SET EXPRESSION`).
 - Local development only. No production deployment, hosted migrations, Edge Function deploys or pushes without explicit approval.
 - Until a feature has a real backend, its screen shows an honest empty or "not configured" state.
 

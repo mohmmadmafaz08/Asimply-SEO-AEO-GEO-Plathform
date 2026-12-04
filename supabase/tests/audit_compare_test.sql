@@ -255,8 +255,9 @@ SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('tes
   'restricted destination, still linked: not resolved');
 SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.gone3')), 'resolved:destination_available',
   'the same destination is now reachable');
-SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.gone4')), 'resolved:links_removed',
-  'every referring page reassessed with complete links, none links to it');
+SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.gone4')), 'not_reassessed:link_coverage_incomplete',
+  'every referring page reassessed without the link, but /f failed and /dead answered 500 in run B: their links are unknown '
+  '(M4.6.1 final safeguards; was resolved. The resolved case is in the "final safeguards" section)');
 SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.redir')), 'not_reassessed:finding_limit',
   'the compared run left findings of this rule out at the finding limit');
 
@@ -298,12 +299,12 @@ SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('tes
 
 -- Counts, coverage, filters, pagination
 SELECT is(current_setting('test.result')::jsonb -> 'counts' -> 'by_class',
-  '{"new": 2, "not_comparable_new": 2, "persistent": 1, "rule_changed": 1, "resolved": 7, "superseded": 1, "not_reassessed": 14}'::jsonb, 'counts per class');
+  '{"new": 2, "not_comparable_new": 2, "persistent": 1, "rule_changed": 1, "resolved": 6, "superseded": 1, "not_reassessed": 15}'::jsonb, 'counts per class');
 SELECT is((current_setting('test.result')::jsonb -> 'counts' ->> 'total')::integer,
   (current_setting('test.result')::jsonb ->> 'total')::integer, 'unfiltered total equals the count');
 SELECT is(current_setting('test.result')::jsonb -> 'coverage' -> 'limitations', '[]'::jsonb, 'no limitations between compatible runs');
 SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.b')::uuid,
-  '{"class":["resolved"]}') ->> 'total', '7', 'class filter');
+  '{"class":["resolved"]}') ->> 'total', '6', 'class filter');
 SELECT is(pg_temp.walk(format($$SELECT public.audit_compare(%L::uuid, %L::uuid, %L::uuid, '{}', %%s, %%s)$$,
   current_setting('test.project'), current_setting('test.a'), current_setting('test.b')), 4),
   (SELECT string_agg(item ->> 'fingerprint', ',' ORDER BY n) FROM jsonb_array_elements(current_setting('test.result')::jsonb -> 'items')
@@ -519,6 +520,89 @@ SELECT is(pg_temp.of(public.audit_compare(current_setting('test.project')::uuid,
   'a truncated sitemap read in the newer run supports no sitemap-based resolution');
 RESET ROLE;
 UPDATE public.analysis_runs SET sitemap_truncated = false WHERE id = current_setting('test.y')::uuid;
+
+-- M4.6.1 final safeguards (each reproduced on ba66e7c first): only 2xx establishes availability, and link removal
+-- needs every page of the newer run to have yielded its links.
+SET LOCAL ROLE service_role;
+SELECT set_config('test.p', pg_temp.run(current_setting('test.project')::uuid, 'site', '8 days', pg_temp.manifest('html-v3'))::text, true);
+SELECT set_config('test.q', pg_temp.run(current_setting('test.project')::uuid, 'site', '7 days', pg_temp.manifest('html-v3'))::text, true);
+SELECT pg_temp.coverage(current_setting('test.p')::uuid);
+SELECT pg_temp.coverage(current_setting('test.q')::uuid);
+SELECT pg_temp.page(current_setting('test.p')::uuid, path, patch) FROM (VALUES
+  ('/', '{"own":200}'::jsonb), ('/a1', '{"http_status":404,"own":404}'), ('/a2', '{"http_status":404,"own":404}'),
+  ('/a3', '{"http_status":404,"own":404}'), ('/a4', '{"http_status":404,"own":404}'), ('/a5', '{"http_status":404}'),
+  ('/f3', '{"fetch_status":"failed","http_status":null}'), ('/f4', '{"fetch_status":"failed","http_status":null}')) AS v(path, patch);
+SELECT set_config('test.p_' || ltrim(path, '/'), pg_temp.finding_as(current_setting('test.p')::uuid, path, 'availability.not_found', NULL, attribution)::text, true)
+FROM (VALUES ('/a1', 'website'), ('/a2', 'website'), ('/a3', 'website'), ('/a4', 'website'), ('/a5', 'provider')) AS v(path, attribution);
+SELECT set_config('test.p_' || ltrim(path, '/'), pg_temp.finding_as(current_setting('test.p')::uuid, path, 'availability.fetch_failed', NULL, attribution)::text, true)
+FROM (VALUES ('/f3', 'website'), ('/f4', 'provider')) AS v(path, attribution);
+SELECT set_config('test.p_gone', pg_temp.finding(current_setting('test.p')::uuid, NULL, 'links.internal.broken',
+  pg_temp.subject('url', 'https://c.example/gone'))::text, true);
+SELECT pg_temp.affect(current_setting('test.p_gone')::uuid, '{/}');
+SELECT pg_temp.page(current_setting('test.q')::uuid, path, patch) FROM (VALUES
+  ('/', '{"own":200}'::jsonb),
+  ('/a1', '{"http_status":301,"own":301}'),     -- an unresolved redirect, seen by both
+  ('/a2', '{"http_status":200,"own":302}'),     -- provider 200, our own request stopped at a redirect
+  ('/a3', '{"http_status":103,"own":103}'),     -- an informational status
+  ('/a4', '{"http_status":200,"own":200}'),     -- control: both 2xx
+  ('/a5', '{"http_status":304}'),               -- provider-attributed, provider now 304
+  ('/f3', '{"http_status":200,"own":302}'), ('/f4', '{"http_status":302}'),
+  ('/down', '{"http_status":503,"own":503,"signals":{"links":"unavailable"}}')) AS v(path, patch);
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.pq', public.audit_compare(current_setting('test.project')::uuid, current_setting('test.p')::uuid,
+  current_setting('test.q')::uuid, '{}', NULL, 100)::text, true);
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_a1')), 'not_reassessed:status_inconclusive',
+  'an unresolved 301 does not restore a website-confirmed 404 (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_a2')), 'not_reassessed:status_inconclusive',
+  'our own request stopped at a redirect: not confirmed (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_a3')), 'not_reassessed:status_inconclusive',
+  'an informational 1xx status restores nothing (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_a4')), 'resolved:availability_restored_confirmed',
+  'both 2xx: restored');
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_a5')), 'not_reassessed:status_inconclusive',
+  'a provider 304 does not restore a provider-attributed 404 (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_f3')), 'not_reassessed:status_inconclusive',
+  'a website fetch failure needs our own request to answer 2xx (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_f4')), 'not_reassessed:status_inconclusive',
+  'a provider 302 is not a fetched page (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.pq')::jsonb, current_setting('test.p_gone')), 'not_reassessed:link_coverage_incomplete',
+  'a page of the newer run answered 503 and yielded no links: removal is not established (reproduced: was resolved)');
+RESET ROLE;
+-- Without the 503 page (and the 1xx / 3xx pages above, whose links are equally unknown) the newer run's link coverage
+-- is complete; a failed page or a 401 page breaks it again.
+DELETE FROM public.analysis_pages WHERE run_id = current_setting('test.q')::uuid AND http_status IS NOT NULL
+  AND http_status NOT BETWEEN 200 AND 299;
+SET LOCAL ROLE authenticated;
+SELECT is(pg_temp.of(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.p')::uuid,
+  current_setting('test.q')::uuid, '{}', NULL, 100), current_setting('test.p_gone')), 'resolved:links_removed',
+  'every page of the newer run yielded its links and none links to the target: removed');
+SET LOCAL ROLE service_role;
+SELECT pg_temp.page(current_setting('test.q')::uuid, '/lost', '{"fetch_status":"failed","http_status":null,"signals":{"links":"unavailable"}}');
+SET LOCAL ROLE authenticated;
+SELECT is(pg_temp.of(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.p')::uuid,
+  current_setting('test.q')::uuid, '{}', NULL, 100), current_setting('test.p_gone')), 'not_reassessed:link_coverage_incomplete',
+  'a failed page in the newer run (even with partial unset) leaves link coverage incomplete');
+RESET ROLE;
+UPDATE public.analysis_pages SET http_status = 401, fetch_status = 'fetched'
+WHERE id = pg_temp.page_id(current_setting('test.q')::uuid, '/lost');
+SET LOCAL ROLE authenticated;
+SELECT is(pg_temp.of(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.p')::uuid,
+  current_setting('test.q')::uuid, '{}', NULL, 100), current_setting('test.p_gone')), 'not_reassessed:link_coverage_incomplete',
+  'an access-restricted page yields no links: coverage incomplete');
+RESET ROLE;
+UPDATE public.analysis_pages SET http_status = 410, signal_status = signal_status || '{"links":"collected"}'
+WHERE id = pg_temp.page_id(current_setting('test.q')::uuid, '/lost');
+SET LOCAL ROLE authenticated;
+SELECT is(pg_temp.of(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.p')::uuid,
+  current_setting('test.q')::uuid, '{}', NULL, 100), current_setting('test.p_gone')), 'resolved:links_removed',
+  'a page that is gone (410) has no links to miss');
+SET LOCAL ROLE service_role;
+SELECT pg_temp.crawl(current_setting('test.q')::uuid, '/deep', 'skipped', 'depth', 'link');
+SET LOCAL ROLE authenticated;
+SELECT is(pg_temp.of(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.p')::uuid,
+  current_setting('test.q')::uuid, '{}', NULL, 100), current_setting('test.p_gone')), 'not_reassessed:link_coverage_incomplete',
+  'an in-scope page left unvisited at the depth limit (not counted in "partial") may hold the link (reproduced: was resolved)');
+RESET ROLE;
 
 -- Performance guard: the per-finding helpers are inlined (a subquery in their body stops inlining; M4.6.1 measured
 -- 12,900 + 19,380 non-inlined calls doubling a 300 x 300 comparison).

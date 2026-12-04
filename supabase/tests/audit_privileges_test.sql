@@ -15,8 +15,6 @@ SELECT is(audit_internal.mask_url(input), expected, label) FROM (VALUES
   ('https://q.example/a?flag&=x&a b=1&x=', 'https://q.example/a?***&***=***&***=***&x=***', 'valueless, unnamed and malformed parameters masked'),
   ('https://q.example/invite/3f2a9c8e7d6b5a4f3e2d1c0b9a8f7e6d/accept', 'https://q.example/invite/***/accept', 'hex token in the path'),
   ('https://q.example/u/john.doe@example.com/x', 'https://q.example/u/***/x', 'e-mail address in the path'),
-  -- A synthetic JWT shape, assembled from parts so the file holds no token-shaped literal (the secret scanner).
-  ('https://q.example/j/' || 'eyJhbGciOiJub25lIn0' || '.' || 'eyJzdWIiOiJ0ZXN0In0' || '.' || 'c3ludGhldGljX3NpZw', 'https://q.example/j/***', 'JWT in the path'),
   ('https://q.example/o/550e8400-e29b-41d4-a716-446655440000', 'https://q.example/o/***', 'UUID in the path'),
   ('https://q.example/r/Ab12Cd34Ef56Gh78Ij90Kl', 'https://q.example/r/***', 'token-like identifier in the path'),
   ('https://q.example/n/4111111111111111', 'https://q.example/n/***', 'long digit run in the path'),
@@ -27,6 +25,50 @@ SELECT is(audit_internal.mask_url(input), expected, label) FROM (VALUES
   ('not a url', 'not a url', 'plain text unchanged'),
   ('%zz?%%=1&a=%', '%zz?***=***&a=***', 'malformed percent-encoding does not fail')
 ) AS cases(input, expected, label);
+-- A JWT-shaped value generated here from random claims and bytes (alg "none", never signed): the file holds no
+-- token-shaped literal for the secret scanner to flag, and no real or published sample token.
+CREATE FUNCTION pg_temp.b64url(p_value bytea) RETURNS text LANGUAGE sql AS $$
+  SELECT translate(rtrim(replace(encode(p_value, 'base64'), E'\n', ''), '='), '+/', '-_') $$;
+SELECT set_config('test.jwt', pg_temp.b64url(convert_to(json_build_object('alg', 'none', 'typ', 'JWT')::text, 'UTF8'))
+  || '.' || pg_temp.b64url(convert_to(json_build_object('sub', gen_random_uuid(), 'iat', 0)::text, 'UTF8'))
+  || '.' || pg_temp.b64url(sha256(convert_to(gen_random_uuid()::text, 'UTF8'))), true);
+SELECT ok(current_setting('test.jwt') ~ '^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$', 'the generated value is JWT-shaped');
+SELECT is(audit_internal.mask_url('https://q.example/j/' || current_setting('test.jwt') || '/x'), 'https://q.example/j/***/x', 'JWT in the path');
+SELECT is(audit_internal.mask_text('Token ' || current_setting('test.jwt')), 'Token ' || current_setting('test.jwt'),
+  'a bare JWT in page text is not detected (documented limit: text masking covers URLs only)');
+
+-- M4.6.1 final safeguards (each reproduced on ba66e7c first: the input came back unmasked).
+SELECT is(audit_internal.mask_url(input), expected, label) FROM (VALUES
+  ('https://q.example/u/john%40example.com/x', 'https://q.example/u/***/x', 'percent-encoded e-mail address'),
+  ('https://q.example/u/JOHN%40EXAMPLE.COM', 'https://q.example/u/***', 'percent-encoded, upper case'),
+  ('https://q.example/u/a%2540b.example', 'https://q.example/u/***', 'double-encoded @'),
+  ('https://q.example/u/john＠example.com', 'https://q.example/u/***', 'full-width @'),
+  ('https://q.example/u/john%EF%BC%A0example.com', 'https://q.example/u/***', 'percent-encoded full-width @'),
+  ('https://q.example/k/AB12-CD34-EF56-GH78', 'https://q.example/k/***', 'grouped key (letters and digits in every group)'),
+  ('https://q.example/k/k7Fq-9xPz-Lm2W-8vRt-Qa4N', 'https://q.example/k/***', 'grouped key, mixed case'),
+  ('https://q.example/t/aBcDeFgHiJkLmNoPqRsTuVwXyZ', 'https://q.example/t/***', 'letters-only token with random case'),
+  ('https://q.example/t/%zz%40x', 'https://q.example/t/***', 'malformed encoding around an encoded @ still masked'),
+  ('https://q.example/t/%E0%A4%A/%/x', 'https://q.example/t/%E0%A4%A/%/x', 'truncated or bare % stays readable and does not fail'),
+  ('https://q.example/menu/caf%C3%A9-menu', 'https://q.example/menu/caf%C3%A9-menu', 'ordinary encoded text stays readable'),
+  ('https://q.example/blog/top-10-tips-for-2024', 'https://q.example/blog/top-10-tips-for-2024', 'a slug with numbers stays readable'),
+  ('https://q.example/docs/ProductCategoryOverview', 'https://q.example/docs/ProductCategoryOverview', 'CamelCase words stay readable'),
+  ('https://q.example/p/iphone-15-pro-max', 'https://q.example/p/iphone-15-pro-max', 'a product slug stays readable')
+) AS cases(input, expected, label);
+SELECT is(audit_internal.mask_text(input), expected, label) FROM (VALUES
+  ('Link /reset?token=abc123 returned 404', 'Link /reset?token=*** returned 404', 'root-relative URL in text'),
+  ('See ./account/john@example.com/settings', 'See ./account/***/settings', 'dot-relative URL in text'),
+  ('Redirects to ../confirm/3f2a9c8e7d6b5a4f3e2d1c0b9a8f7e6d', 'Redirects to ../confirm/***', 'parent-relative URL in text'),
+  ('Use reset?token=abc123 instead', 'Use reset?token=*** instead', 'path-relative reference with a query'),
+  ('href=/a?session=xyz', 'href=/a?session=***', 'reference after an attribute name'),
+  ('(/b?key=1)', '(/b?key=***', 'reference in parentheses (the closing parenthesis is part of the masked value)'),
+  ('Both /x/john@q.example and https://h.example/x/john@q.example?k=v', 'Both /x/*** and https://h.example/x/***?k=***',
+   'relative and absolute forms of one path in one text'),
+  ('Ratio 1/2 and/or TCP/IP, 2024/12/04. Why?', 'Ratio 1/2 and/or TCP/IP, 2024/12/04. Why?', 'ordinary slashes and question marks unchanged')
+) AS cases(input, expected, label);
+SELECT is(audit_internal.mask_jsonb('{"note": "target /reset?token=abc", "nested": {"/p?x=1 extra": ["see /q?t=2", {"deep": "?sid=9"}]}}'),
+  '{"note": "target /reset?token=***", "nested": {"/p?x=*** extra": ["see /q?t=***", {"deep": "?sid=***"}]}}'::jsonb,
+  'relative URLs in nested evidence strings and keys');
+
 SELECT is(length(audit_internal.mask_url('https://q.example/' || repeat('z/', 2500))), 2048, 'display URLs are capped');
 SELECT is(audit_internal.mask_text('Canonical https://q.example/a?session=1 and //cdn.q.example/x?k=v. Done'),
   'Canonical https://q.example/a?session=*** and //cdn.q.example/x?k=*** Done', 'every URL in free text is masked');
