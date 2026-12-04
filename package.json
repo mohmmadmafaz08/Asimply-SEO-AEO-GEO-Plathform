@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:e2e": "playwright test",
+    "test:security": "tsx --test tests/security/audit-boundary.test.ts",
     "test:db": "supabase test db",
     "test:e2e:preflight": "node scripts/e2e-preflight.mjs",
     "test:e2e:user": "node scripts/e2e-test-user.mjs",

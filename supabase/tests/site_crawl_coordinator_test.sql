@@ -178,9 +178,10 @@ SELECT is((SELECT error_code FROM public.analysis_runs WHERE id = current_settin
 -- Tenancy and browser access --------------------------------------------------------------------------
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_coord_b","role":"authenticated"}', true);
-SELECT is((SELECT count(*)::integer FROM public.analysis_crawl_robots), 0, 'organization B cannot read A robots policies');
+SELECT throws_ok($$ SELECT count(*) FROM public.analysis_crawl_robots $$, '42501', NULL, 'organization B cannot read robots policies at all');
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_coord_a","role":"authenticated"}', true);
-SELECT is((SELECT count(*)::integer FROM public.analysis_crawl_robots), 1, 'a member reads their own robots policies');
+SELECT throws_ok($$ SELECT count(*) FROM public.analysis_crawl_robots $$, '42501', NULL,
+  'nor can a member read their own (M4.6.1: robots files stay server-side)');
 SELECT throws_ok($$ SELECT public.cancel_analysis_run(current_setting('test.run_a')::uuid, 'clerk_coord_a') $$, '42501', NULL,
   'browser roles cannot call cancel directly');
 SELECT throws_ok($$ SELECT public.begin_provider_request(current_setting('test.run_a')::uuid, 'k', 'k') $$, '42501', NULL,

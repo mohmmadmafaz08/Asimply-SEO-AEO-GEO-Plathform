@@ -143,7 +143,8 @@ SELECT set_config('request.jwt.claims', '{"sub":"clerk_analysis_a","role":"authe
 SELECT is((SELECT count(*)::integer FROM public.analysis_runs), 1, 'a member reads only their organization runs');
 SELECT is((SELECT count(*)::integer FROM public.analysis_pages), 1, 'a member reads only their organization pages');
 SELECT is((SELECT count(*)::integer FROM public.analysis_findings), 1, 'a member reads only their organization findings');
-SELECT is((SELECT count(*)::integer FROM public.provider_usage), 1, 'a member reads only their organization usage');
+SELECT throws_ok($$ SELECT count(*) FROM public.provider_usage $$, '42501', NULL,
+  'browser roles cannot read provider usage rows (M4.6.1: provider identifiers stay server-side)');
 SELECT throws_ok(
   $$ SELECT count(*) FROM public.analysis_dispatch_outbox $$,
   '42501', NULL, 'browser roles cannot read the dispatch outbox'

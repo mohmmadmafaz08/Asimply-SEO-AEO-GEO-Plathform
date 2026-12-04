@@ -87,6 +87,15 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON FUNCTION pg_temp.ids(jsonb), pg_temp.errcode(text), pg_temp.walk(text, integer) TO authenticated, anon;
+-- Helpers created by the migration role are not executable by other roles unless granted (M4.6.1 default privileges).
+DO $$
+DECLARE fn regprocedure;
+BEGIN
+  FOR fn IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = pg_my_temp_schema() LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role, authenticated, anon', fn);
+  END LOOP;
+END $$;
+
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_q_a","role":"authenticated"}', true);
@@ -238,24 +247,29 @@ SELECT is(pg_temp.errcode(format($$SELECT public.audit_findings(%L::uuid, %L::uu
 SELECT ok(public.audit_findings(current_setting('test.project')::uuid, current_setting('test.run')::uuid)::text !~ 'topsecret1|abc123',
   'list responses redact page URLs and descriptions');
 SELECT is((public.audit_finding(current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.f_secret')::uuid)
-  -> 'finding' -> 'evidence' -> 'chain' -> 0 ->> 'url'), 'https://q.example/a?api_key=REDACTED', 'nested evidence is redacted');
+  -> 'finding' -> 'evidence' -> 'chain' -> 0 ->> 'url'), 'https://q.example/a?api_key=***', 'nested evidence is masked');
 SELECT ok(public.audit_page(current_setting('test.project')::uuid, current_setting('test.run')::uuid, current_setting('test.p_secret')::uuid)::text
-  !~ 'topsecret1', 'page detail is redacted');
-SELECT is(audit_internal.redact_text('https://u:p@q.example/a?Session_ID=1&page=2&token=x#t'), 'https://q.example/a?Session_ID=REDACTED&page=2&token=REDACTED#t',
-  'credentials and sensitive values, case-insensitive; other parameters kept');
+  !~ 'topsecret1|lang=en', 'page detail is masked (every query value)');
 SELECT is((SELECT string_agg(i ->> 'id', ',' ORDER BY n) FROM jsonb_array_elements(public.audit_pages(current_setting('test.project')::uuid,
   current_setting('test.run')::uuid, '{"q":"/k?"}', 'url') -> 'items') WITH ORDINALITY AS x(i, n)),
   (SELECT string_agg(id::text, ',' ORDER BY id) FROM unnest(array[current_setting('test.p_k1')::uuid, current_setting('test.p_k2')::uuid]) AS id),
   'URL sort uses the redacted form: pages differing only in a secret are ordered by id, not by the secret');
 SELECT is((public.audit_pages(current_setting('test.project')::uuid, current_setting('test.run')::uuid, '{"q":"token=aaa"}') ->> 'total'), '0',
   'page search cannot probe a redacted value');
-SELECT is(audit_internal.redact_jsonb('{"https://q.example/a?token=x": {"sig": "https://q.example/b?sig=y"}}'),
-  '{"https://q.example/a?token=REDACTED": {"sig": "https://q.example/b?sig=REDACTED"}}'::jsonb, 'evidence keys are redacted too');
-SELECT is(audit_internal.redact_jsonb('[[[[[[[[[["https://q.example/a?token=x"]]]]]]]]]]') #>> '{0,0,0,0,0,0,0,0,0}', '[omitted]',
-  'evidence deeper than 8 levels is omitted, never returned unredacted');
--- Baseline: members can read their own crawl tables directly, raw. Redaction is display minimization.
-SELECT is((SELECT url FROM public.analysis_pages WHERE id = current_setting('test.p_secret')::uuid),
-  'https://q.example/reset?token=topsecret1&lang=en', 'a member reads the stored URL directly (documented: not an access boundary)');
+-- M4.6.1: the stored originals are not readable by members either (before: readable directly, documented baseline).
+SELECT is(pg_temp.errcode(format('SELECT url FROM public.analysis_pages WHERE id = %L', current_setting('test.p_secret'))),
+  '42501:permission denied for table analysis_pages', 'a member cannot read the stored URL');
+SELECT is(pg_temp.errcode('SELECT * FROM public.analysis_pages'), '42501:permission denied for table analysis_pages', 'nor select every column');
+SELECT is(pg_temp.errcode('SELECT id FROM public.analysis_pages WHERE url LIKE ''%topsecret%'''), '42501:permission denied for table analysis_pages',
+  'nor filter on the original (no inference by filtering)');
+SELECT is(pg_temp.errcode('SELECT id FROM public.analysis_pages ORDER BY final_url'), '42501:permission denied for table analysis_pages',
+  'nor sort by it (no inference by ordering)');
+SELECT is(pg_temp.errcode('SELECT evidence FROM public.analysis_findings'), '42501:permission denied for table analysis_findings',
+  'nor the original evidence');
+SELECT is(pg_temp.errcode('SELECT r.id FROM public.analysis_runs r WHERE EXISTS (SELECT 1 FROM public.analysis_pages p WHERE p.run_id = r.id AND p.url ~ ''token'')'),
+  '42501:permission denied for table analysis_pages', 'nor reach it through a related table');
+SELECT is((SELECT url_display FROM public.analysis_pages WHERE id = current_setting('test.p_secret')::uuid),
+  'https://q.example/reset?token=***&lang=***', 'the masked column is what a member can read');
 
 -- Pages, link targets, history, overview -------------------------------------------------------------------
 SELECT is((public.audit_pages(current_setting('test.project')::uuid, current_setting('test.run')::uuid) ->> 'total'), '6', 'pages total');
@@ -327,7 +341,7 @@ SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
 SELECT is(pg_temp.errcode(format($$SELECT public.audit_findings(%L::uuid, %L::uuid)$$, current_setting('test.project'), current_setting('test.run'))),
   '42501:permission denied for function audit_findings', 'anonymous callers cannot execute audit functions');
-SELECT is(pg_temp.errcode('SELECT audit_internal.redact_text(''x'')'), '42501:permission denied for schema audit_internal',
+SELECT is(pg_temp.errcode('SELECT audit_internal.page_limit(25)'), '42501:permission denied for schema audit_internal',
   'nor the internal helpers');
 RESET ROLE;
 SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

@@ -24,7 +24,7 @@ RETURNS uuid LANGUAGE sql AS $$
 $$;
 CREATE FUNCTION pg_temp.page(p_run uuid, p_path text, p_patch jsonb DEFAULT '{}') RETURNS uuid LANGUAGE sql AS $$
   INSERT INTO public.analysis_pages (run_id, project_id, organization_id, url, normalized_url, url_hash, fetch_status, http_status, title,
-    word_count, depth, source, signal_status, content_stats, canonical_url, canonical_kind, hreflang)
+    word_count, depth, source, signal_status, content_stats, canonical_url, canonical_kind, hreflang, head_source)
   SELECT r.id, r.project_id, r.organization_id, 'https://c.example' || p_path, 'https://c.example' || p_path,
     pg_temp.h('https://c.example' || p_path), coalesce(p_patch ->> 'fetch_status', 'fetched'),
     CASE WHEN p_patch ? 'http_status' THEN (p_patch ->> 'http_status')::integer ELSE 200 END, 'Title', 300, 1, 'link',
@@ -32,7 +32,10 @@ CREATE FUNCTION pg_temp.page(p_run uuid, p_path text, p_patch jsonb DEFAULT '{}'
       "links":"collected","images":"collected","structured_data":"collected","questions":"collected","entities":"collected","content":"collected"}'::jsonb
       || coalesce(p_patch -> 'signals', '{}'),
     jsonb_build_object('extractor_version', 'html-v3', 'word_count_source', 'html', 'truncated_fields', '[]'::jsonb),
-    p_patch ->> 'canonical_url', coalesce(p_patch ->> 'canonical_kind', 'self'), p_patch -> 'hreflang'
+    p_patch ->> 'canonical_url', coalesce(p_patch ->> 'canonical_kind', 'self'), p_patch -> 'hreflang',
+    -- Our own request's status (head_source); "own": null or absent = not checked.
+    CASE WHEN jsonb_typeof(p_patch -> 'own') = 'number' THEN jsonb_build_object('status', 'collected', 'http_status', (p_patch ->> 'own')::integer)
+      ELSE '{"status":"unavailable"}'::jsonb END
   FROM public.analysis_runs r WHERE r.id = p_run RETURNING id;
 $$;
 CREATE FUNCTION pg_temp.page_id(p_run uuid, p_path text) RETURNS uuid LANGUAGE sql AS $$
@@ -101,6 +104,15 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON FUNCTION pg_temp.of(jsonb, text), pg_temp.errcode(text), pg_temp.walk(text, integer) TO authenticated;
+-- Helpers created by the migration role are not executable by other roles unless granted (M4.6.1 default privileges).
+DO $$
+DECLARE fn regprocedure;
+BEGIN
+  FOR fn IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = pg_my_temp_schema() LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role, authenticated, anon', fn);
+  END LOOP;
+END $$;
+
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_a","role":"authenticated"}', true);
@@ -118,8 +130,8 @@ SELECT set_config('test.b', pg_temp.run(current_setting('test.project')::uuid, '
 
 -- Base run A -------------------------------------------------------------------------------------------
 SELECT pg_temp.page(current_setting('test.a')::uuid, path, patch) FROM (VALUES
-  ('/', '{}'::jsonb), ('/p', '{}'), ('/q', '{}'), ('/f', '{}'), ('/s', '{}'), ('/dead', '{"http_status":404}'),
-  ('/dead2', '{"http_status":404}'), ('/a', '{}'), ('/b', '{}'), ('/x', '{}'), ('/y', '{}'), ('/o', '{}'),
+  ('/', '{}'::jsonb), ('/p', '{}'), ('/q', '{}'), ('/f', '{}'), ('/s', '{}'), ('/dead', '{"http_status":404,"own":404}'),
+  ('/dead2', '{"http_status":404,"own":404}'), ('/a', '{}'), ('/b', '{}'), ('/x', '{}'), ('/y', '{}'), ('/o', '{}'),
   ('/c', '{"canonical_kind":"other","canonical_url":"https://c.example/t"}'),
   ('/c2', '{"canonical_kind":"other","canonical_url":"https://c.example/t2"}'),
   ('/c3', '{"canonical_kind":"other","canonical_url":"https://c.example/t3"}')) AS v(path, patch);
@@ -178,8 +190,8 @@ SELECT pg_temp.affect(current_setting('test.near')::uuid, '{/a,/b2}');
 -- Compared run B ---------------------------------------------------------------------------------------
 SELECT pg_temp.page(current_setting('test.b')::uuid, path, patch) FROM (VALUES
   ('/', '{}'::jsonb), ('/p', '{}'), ('/f', '{"fetch_status":"failed","http_status":null}'),
-  ('/s', '{"signals":{"rendered_head":"unavailable"}}'), ('/dead', '{"http_status":500}'),
-  ('/dead2', '{"http_status":null}'), ('/a', '{}'), ('/b', '{}'), ('/x', '{}'), ('/y', '{}'), ('/z', '{}'), ('/o', '{}'),
+  ('/s', '{"signals":{"rendered_head":"unavailable"}}'), ('/dead', '{"http_status":500,"own":500}'),
+  ('/dead2', '{"http_status":null,"own":200}'), ('/a', '{}'), ('/b', '{}'), ('/x', '{}'), ('/y', '{}'), ('/z', '{}'), ('/o', '{}'),
   ('/new', '{}'), ('/c', '{"canonical_kind":"self","canonical_url":"https://c.example/c"}'),
   ('/c2', '{"canonical_kind":"other","canonical_url":"https://c.example/t2"}'),
   ('/c3', '{"canonical_kind":"other","canonical_url":"https://C.EXAMPLE:443/t3"}')) AS v(path, patch);
@@ -229,10 +241,10 @@ SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('tes
   'head not collected: missing evidence is not a resolution');
 
 -- Availability: an observed status, not a universal 2xx condition
-SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.dead')), 'resolved:status_observed',
-  'the 404 is gone (the page now answers 500: a different finding)');
-SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.server_b')), 'new:status_observed',
-  'the 500 is new: the base run observed a status for the same page');
+SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.dead')), 'superseded:different_failure',
+  'a 404 that is now a 500 is superseded by a different failure, not resolved');
+SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.server_b')), 'new:different_failure',
+  'the 500 is new: the base run observed a different failure of the same page');
 SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('test.dead2')), 'not_reassessed:status_unknown',
   'no status observed');
 
@@ -286,12 +298,12 @@ SELECT is(pg_temp.of(current_setting('test.result')::jsonb, current_setting('tes
 
 -- Counts, coverage, filters, pagination
 SELECT is(current_setting('test.result')::jsonb -> 'counts' -> 'by_class',
-  '{"new": 2, "not_comparable_new": 2, "persistent": 1, "rule_changed": 1, "resolved": 8, "not_reassessed": 14}'::jsonb, 'counts per class');
+  '{"new": 2, "not_comparable_new": 2, "persistent": 1, "rule_changed": 1, "resolved": 7, "superseded": 1, "not_reassessed": 14}'::jsonb, 'counts per class');
 SELECT is((current_setting('test.result')::jsonb -> 'counts' ->> 'total')::integer,
   (current_setting('test.result')::jsonb ->> 'total')::integer, 'unfiltered total equals the count');
 SELECT is(current_setting('test.result')::jsonb -> 'coverage' -> 'limitations', '[]'::jsonb, 'no limitations between compatible runs');
 SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.b')::uuid,
-  '{"class":["resolved"]}') ->> 'total', '8', 'class filter');
+  '{"class":["resolved"]}') ->> 'total', '7', 'class filter');
 SELECT is(pg_temp.walk(format($$SELECT public.audit_compare(%L::uuid, %L::uuid, %L::uuid, '{}', %%s, %%s)$$,
   current_setting('test.project'), current_setting('test.a'), current_setting('test.b')), 4),
   (SELECT string_agg(item ->> 'fingerprint', ',' ORDER BY n) FROM jsonb_array_elements(current_setting('test.result')::jsonb -> 'items')
@@ -365,6 +377,166 @@ SELECT is((SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys(audit_inter
   array['availability.http_error', 'content.thin', 'headings.h1.missing', 'headings.h1.multiple', 'headings.level_skipped',
     'links.internal.none', 'metadata.description.long', 'metadata.description.missing', 'metadata.description.short',
     'metadata.title.long', 'metadata.title.missing', 'metadata.title.short'], 'the twelve M2 homepage rules');
+
+-- M4.6.1: evidence corrections (each reproduced on aff82f1 first) ---------------------------------------------------
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+CREATE FUNCTION pg_temp.finding_as(p_run uuid, p_path text, p_rule text, p_subject text, p_attribution text) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid := pg_temp.finding(p_run, p_path, p_rule, p_subject);
+BEGIN
+  UPDATE public.analysis_findings SET attribution = p_attribution WHERE id = v_id;
+  RETURN v_id;
+END $$;
+CREATE FUNCTION pg_temp.crawl(p_run uuid, p_path text, p_status text, p_skip text, p_source text DEFAULT 'link', p_in_sitemap boolean DEFAULT false)
+RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.analysis_crawl_urls (run_id, project_id, organization_id, url, normalized_url, url_hash, source, depth, status, skip_reason,
+    in_sitemap, page_id)
+  SELECT r.id, r.project_id, r.organization_id, 'https://c.example' || p_path, 'https://c.example' || p_path, pg_temp.h('https://c.example' || p_path),
+    p_source, 1, p_status, p_skip, p_in_sitemap, pg_temp.page_id(p_run, p_path) FROM public.analysis_runs r WHERE r.id = p_run $$;
+SELECT set_config('test.x', pg_temp.run(current_setting('test.project')::uuid, 'site', '10 days', pg_temp.manifest('html-v3'))::text, true);
+SELECT set_config('test.y', pg_temp.run(current_setting('test.project')::uuid, 'site', '9 days', pg_temp.manifest('html-v3'))::text, true);
+SELECT pg_temp.coverage(current_setting('test.x')::uuid);
+SELECT pg_temp.coverage(current_setting('test.y')::uuid);
+-- Base run X: availability findings of each attribution, a fetch failure, robots, broken links, a canonical, sitemap.
+SELECT pg_temp.page(current_setting('test.x')::uuid, path, patch) FROM (VALUES
+  ('/', '{"own":200}'::jsonb), ('/r1', '{"http_status":404,"own":404}'), ('/r2', '{"http_status":404,"own":404}'),
+  ('/r3', '{"http_status":404,"own":200}'), ('/r4', '{"http_status":404,"own":404}'), ('/r5', '{"http_status":404,"own":404}'),
+  ('/r6', '{"http_status":404,"own":404}'), ('/r7', '{"http_status":404}'), ('/f1', '{"fetch_status":"failed","http_status":null}'),
+  ('/f2', '{"fetch_status":"failed","http_status":null}'), ('/cn', '{"canonical_kind":"other","canonical_url":"https://c.example/tn"}'),
+  ('/s1', '{}'), ('/s2', '{}')) AS v(path, patch);
+SELECT set_config('test.x_' || ltrim(path, '/'), pg_temp.finding_as(current_setting('test.x')::uuid, path, 'availability.not_found', NULL, attribution)::text, true)
+FROM (VALUES ('/r1', 'website'), ('/r2', 'website'), ('/r3', 'provider'), ('/r4', 'website'), ('/r5', 'website'), ('/r6', 'website'),
+  ('/r7', 'unknown')) AS v(path, attribution);
+SELECT set_config('test.x_' || ltrim(path, '/'), pg_temp.finding_as(current_setting('test.x')::uuid, path, 'availability.fetch_failed', NULL, 'website')::text, true)
+FROM unnest(array['/f1', '/f2']) AS path;
+SELECT set_config('test.x_rb_' || ltrim(dest, '/'), pg_temp.finding(current_setting('test.x')::uuid, NULL, 'indexability.blocked_by_robots_but_linked',
+  pg_temp.subject('url', 'https://c.example' || dest))::text, true)
+FROM unnest(array['/oos', '/html', '/lim', '/seed', '/redir', '/chk', '/pend']) AS dest;
+SELECT set_config('test.x_bl_' || ltrim(dest, '/'), pg_temp.finding(current_setting('test.x')::uuid, NULL, 'links.internal.broken',
+  pg_temp.subject('url', 'https://c.example' || dest))::text, true)
+FROM unnest(array['/g1', '/g2', '/g3', '/g4']) AS dest;
+SELECT pg_temp.affect(current_setting(key)::uuid, '{/}') FROM unnest(array['test.x_rb_oos', 'test.x_rb_html', 'test.x_rb_lim', 'test.x_rb_seed',
+  'test.x_rb_redir', 'test.x_rb_chk', 'test.x_rb_pend', 'test.x_bl_g1', 'test.x_bl_g2', 'test.x_bl_g3', 'test.x_bl_g4']) AS key;
+SELECT set_config('test.x_cn', pg_temp.finding(current_setting('test.x')::uuid, '/cn', 'canonical.points_to_non_200',
+  pg_temp.subject('canonical', 'https://c.example/tn'))::text, true);
+SELECT set_config('test.x_' || ltrim(path, '/'), pg_temp.finding(current_setting('test.x')::uuid, path, 'indexability.noindex_in_sitemap')::text, true)
+FROM unnest(array['/s1', '/s2']) AS path;
+SELECT set_config('test.x_o' || ltrim(path, '/'), pg_temp.finding(current_setting('test.x')::uuid, path, 'links.orphan_in_sitemap', 'orphan')::text, true)
+FROM unnest(array['/s1', '/s2']) AS path;
+SELECT pg_temp.crawl(current_setting('test.x')::uuid, path, 'fetched', NULL, 'link', true) FROM unnest(array['/s1', '/s2']) AS path;
+
+-- Newer run Y.
+SELECT pg_temp.page(current_setting('test.y')::uuid, path, patch) FROM (VALUES
+  ('/', '{"own":200}'::jsonb),
+  ('/r1', '{"http_status":200}'),               -- provider 200, our own request did not check
+  ('/r2', '{"http_status":500,"own":404}'),     -- provider 500, our own request still 404
+  ('/r3', '{"http_status":200,"own":200}'),     -- provider-attributed finding, both now 200
+  ('/r4', '{"http_status":200,"own":200}'),     -- website finding, both now 200
+  ('/r5', '{"http_status":404,"own":200}'),     -- provider still 404, own 200: attribution website -> provider
+  ('/r6', '{"http_status":403,"own":403}'),     -- 404 replaced by 403
+  ('/r7', '{"http_status":200}'),               -- unconfirmed finding, provider now 200
+  ('/f1', '{"http_status":200}'), ('/f2', '{"http_status":200,"own":200}'),
+  ('/g1', '{"http_status":200}'),               -- broken target crawled: provider 200, own not checked
+  ('/g2', '{"http_status":200,"own":200}'),     -- broken target crawled: both 200
+  ('/x2', '{"own":200}'), ('/other', '{"own":200,"signals":{"links":"truncated"}}'),
+  ('/cn', '{"canonical_kind":"other","canonical_url":"https://c.example/tn"}'), ('/tn', '{"http_status":200}'),
+  ('/s1', '{}'), ('/s2', '{}')) AS v(path, patch);
+SELECT set_config('test.y_r5', pg_temp.finding_as(current_setting('test.y')::uuid, '/r5', 'availability.not_found', NULL, 'provider')::text, true);
+SELECT set_config('test.y_r6', pg_temp.finding(current_setting('test.y')::uuid, '/r6', 'availability.access_restricted')::text, true);
+SELECT pg_temp.crawl(current_setting('test.y')::uuid, dest, status, skip, source) FROM (VALUES
+  ('/oos', 'skipped', 'out_of_scope', 'link'), ('/html', 'skipped', 'non_html', 'link'), ('/lim', 'skipped', 'limit', 'link'),
+  ('/seed', 'pending', NULL, 'seed'), ('/redir', 'skipped', 'duplicate_redirect', 'redirect'), ('/pend', 'pending', NULL, 'sitemap'))
+  AS v(dest, status, skip, source);
+SELECT pg_temp.crawl(current_setting('test.y')::uuid, '/s1', 'fetched', NULL, 'link', false);
+SELECT pg_temp.crawl(current_setting('test.y')::uuid, '/s2', 'fetched', NULL, 'link', true);
+SELECT pg_temp.check(current_setting('test.y')::uuid, '/chk', 'reachable');
+-- "/" still links to every robots destination and to /g1 /g2; /x2 links to /g4; nothing links to /g3.
+SELECT pg_temp.link(current_setting('test.y')::uuid, '/', dest) FROM unnest(array['/oos', '/html', '/lim', '/seed', '/redir', '/chk', '/pend', '/g1', '/g2']) AS dest;
+SELECT pg_temp.link(current_setting('test.y')::uuid, '/x2', '/g4');
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_a","role":"authenticated"}', true);
+SELECT set_config('test.xy', public.audit_compare(current_setting('test.project')::uuid, current_setting('test.x')::uuid,
+  current_setting('test.y')::uuid, '{}', NULL, 100)::text, true);
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_r1')), 'not_reassessed:own_status_not_checked',
+  'a provider-only 200 does not resolve a website-confirmed 404 (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_r2')), 'not_reassessed:status_still_observed',
+  'our own request still answers 404: not resolved, whatever the provider saw (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_r3')), 'resolved:availability_restored',
+  'a provider-attributed 404 is restored by a provider 200');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_r4')), 'resolved:availability_restored_confirmed',
+  'a website-confirmed 404 is restored when our own request and the provider both answer 2xx');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_r5')), 'persistent:-', 'still reported, now by the provider only');
+SELECT is((SELECT (item ->> 'base_attribution') || '->' || (item ->> 'attribution') FROM jsonb_array_elements(current_setting('test.xy')::jsonb -> 'items') item
+           WHERE item ->> 'base_finding_id' = current_setting('test.x_r5')), 'website->provider', 'the attribution change is visible on the item');
+SELECT is((current_setting('test.xy')::jsonb -> 'counts' ->> 'attribution_changed')::integer, 1, 'and counted');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_r6')), 'superseded:different_failure',
+  'a 404 that is now a 403 is superseded, not a restored page');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.y_r6')), 'new:different_failure', 'the 403 is new');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_r7')), 'resolved:availability_restored',
+  'an unconfirmed (unknown) 404 is restored by the source that reported it');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_f1')), 'not_reassessed:own_status_not_checked',
+  'a website fetch failure needs our own request to answer');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_f2')), 'resolved:page_fetched', 'fetched, both answered');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_rb_oos')), 'not_reassessed:robots_not_evaluated',
+  'out_of_scope rows are recorded before any robots check (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_rb_html')), 'not_reassessed:robots_not_evaluated',
+  'non_html rows likewise (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_rb_seed')), 'not_reassessed:robots_not_evaluated',
+  'an unclaimed seed was never robots-checked');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_rb_redir')), 'not_reassessed:robots_not_evaluated',
+  'redirect targets are recorded without a robots check');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_rb_lim')), 'resolved:robots_allows_destination',
+  'eligible at discovery, then skipped at the page limit: allowed');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_rb_pend')), 'resolved:robots_allows_destination',
+  'a pending (eligible) row: allowed');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_rb_chk')), 'resolved:robots_allows_destination',
+  'a conclusive link check: robots were evaluated before the request');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_bl_g1')), 'not_reassessed:destination_not_reassessed',
+  'a provider-only 200 does not resolve a twice-confirmed broken link (reproduced: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_bl_g2')), 'resolved:destination_available',
+  'our own request and the provider both answered 2xx');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_bl_g3')), 'not_reassessed:link_coverage_incomplete',
+  'no remaining link, but one fetched page''s links are incomplete: removal is not established');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_bl_g4')), 'not_reassessed:destination_not_reassessed',
+  'another page of the newer run still links to it');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_cn')), 'not_reassessed:destination_not_reassessed',
+  'the canonical target answered 200 to the provider only');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_s1')), 'not_reassessed:sitemap_membership_unverifiable',
+  'not marked as listed: a sitemap file may have failed, so removal from the sitemap is never inferred');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_s2')), 'resolved:listed_and_reassessed',
+  'still listed, head reassessed, no longer noindex');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_os1')), 'not_reassessed:sitemap_membership_unverifiable',
+  'an orphan candidate no longer marked as listed: the sitemap file may have failed (found in review: was resolved)');
+SELECT is(pg_temp.of(current_setting('test.xy')::jsonb, current_setting('test.x_os2')), 'resolved:orphan_rule_evaluated',
+  'still listed, orphan rule evaluated with full coverage, no candidate: resolved');
+RESET ROLE;
+UPDATE public.analysis_runs SET sitemap_truncated = true WHERE id = current_setting('test.y')::uuid;
+SET LOCAL ROLE authenticated;
+SELECT is(pg_temp.of(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.x')::uuid,
+  current_setting('test.y')::uuid, '{}', NULL, 100), current_setting('test.x_s2')), 'not_reassessed:sitemap_membership_unverifiable',
+  'a truncated sitemap read in the newer run supports no sitemap-based resolution');
+RESET ROLE;
+UPDATE public.analysis_runs SET sitemap_truncated = false WHERE id = current_setting('test.y')::uuid;
+
+-- Performance guard: the per-finding helpers are inlined (a subquery in their body stops inlining; M4.6.1 measured
+-- 12,900 + 19,380 non-inlined calls doubling a 300 x 300 comparison).
+CREATE FUNCTION pg_temp.plan(p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE line text; result text := '';
+BEGIN
+  FOR line IN EXECUTE 'EXPLAIN (VERBOSE, COSTS OFF) ' || p_sql LOOP result := result || line || E'\n'; END LOOP;
+  RETURN result;
+END $$;
+GRANT EXECUTE ON FUNCTION pg_temp.plan(text) TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT unalike(pg_temp.plan($$SELECT audit_internal.reassessment(NULL, 'r', 1, NULL, NULL, 'website', r, '{}', true, e,
+    NULL::audit_internal.page_facts, NULL, true) FROM public.analysis_runs r, audit_internal.rule_evidence e$$),
+  '%audit_internal.reassessment(%', 'reassessment is inlined into the comparison query');
+SELECT unalike(pg_temp.plan($$SELECT audit_internal.page_gap(NULL::audit_internal.page_facts, e.signals_required)
+    FROM audit_internal.rule_evidence e$$), '%page_gap(%', 'page_gap is inlined');
+SELECT unalike(pg_temp.plan($$SELECT audit_internal.status_evidence(NULL::audit_internal.page_facts, e.status_class, 'website')
+    FROM audit_internal.rule_evidence e$$), '%status_evidence(%', 'status_evidence is inlined');
 
 -- Tenant isolation ----------------------------------------------------------------------------------------------
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_b","role":"authenticated"}', true);

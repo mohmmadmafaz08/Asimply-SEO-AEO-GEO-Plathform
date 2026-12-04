@@ -1,12 +1,76 @@
 # Development status
 
-Last updated: 2026-12-03. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-04. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
 ## Current milestone
 
-**M4.6 committed ("M4.6: Server-side audit queries and indexing"); awaiting review.** M4.5c and its follow-up
-(`7f08f56`, `f36845f`) are accepted at the implementation-report level. M4.7 is not started.
+**M4.6.1 committed ("M4.6.1: Secure audit read boundaries and comparison evidence"); awaiting review.** M4.6
+(`aff82f1`) was approved with the M4.6.1 refinements. M4.7 is not started. Public site-run creation stays disabled.
+
+## M4.6.1 as built (architecture §15.9, ADR 0005)
+
+- **Read boundaries**: table-level `SELECT` revoked from browser roles on every analysis table and `projects`;
+  explicit column allowlists granted; internal crawl tables (robots, configs, images, entities, questions, headings,
+  structured data, provider usage, budget reservations) unreadable. Read RPCs stay `security invoker` under RLS; no
+  `security definer` function and no new role. Masked `*_display` columns are generated at write time; originals stay
+  for `service_role` (worker, matching, fingerprints).
+- **Strict masking**: every query value `***` (no exceptions), credentials and fragments removed, token-like path
+  segments `***`, every URL in descriptions, recommendations, evidence (values and keys) and comparison items masked.
+- **Default privileges**: objects created later by the migration role are private (tables, sequences, functions in
+  `public`; function `EXECUTE` for `PUBLIC` everywhere). The required permission pattern is in CLAUDE.md and ADR 0005.
+- **Comparison evidence**: website-attributed availability needs our own request; different failures are
+  `superseded`; provider-only 2xx no longer resolves broken links or declared targets; link removal needs complete
+  run-wide link coverage; robots needs an affirmative post-check state; sitemap-based rules (noindex in sitemap,
+  orphans) need the page still listed in a complete read; attribution changes are reported and counted.
+- **Tests**: `audit_privileges_test.sql` (37: exact inventory, masking, defaults, roles, statistics), 32 new
+  comparison assertions in `audit_compare_test.sql` (51 → 83, inlining guards included), `tests/security/audit-boundary.test.ts` (HTTP probes
+  against the local PostgREST, `npm run test:security`).
+
+### Permission matrix (browser role `authenticated`; `anon` has no table, column or function privilege)
+
+| Table | Readable columns | Not readable (examples) | Writes |
+|---|---|---|---|
+| `analysis_runs` | ids, scope, limits, status, stage, counts, error code/message, timestamps, partial, engine, robots status, sitemap counts, rule manifest | — | none |
+| `analysis_run_summaries` | all aggregate columns | — | none |
+| `analysis_pages` | ids, status, title, meta description, headings, counts, depth, source, fetch status/error, canonical kind, indexability, lang, signal status, content stats, failure attribution, `*_display`, `url_hash`, `url_key_hash`, `canonical_hash`, `hreflang_hashes`, `own_http_status` | `url`, `normalized_url`, `final_url`, `canonical_url`, `redirect_chain`, `hreflang`, `social`, `head_source`, `meta_robots`, `x_robots_tag`, `content_hash`, `simhash` | none |
+| `analysis_findings` | ids, rule, version, category, severity, title, scope, subject (hash), fingerprint, attribution, origin, `*_display` | `description`, `recommendation`, `evidence` | none |
+| `analysis_finding_pages` | all (ids) | — | none |
+| `analysis_url_checks` | ids, `url_hash`, status, method, attempts, error code, state, outcome, requests, `url_display`, `final_url_display`, `observation_count` | `url`, `final_url`, `observations`, `lease_key` | none |
+| `analysis_page_links` | ids, `page_id`, `to_url_hash`, `is_internal`, `occurrences` | `to_url`, `anchor_text`, `rel` | none |
+| `analysis_crawl_urls` | ids, `url_hash`, source, status, skip reason, `in_sitemap` | `url`, `normalized_url`, `lease_key` | none |
+| robots, configs, images, entities, questions, headings, structured data, `provider_usage`, `crawl_budget_reservations` | none | everything | none |
+| `projects` | id, organization, name, domain, `normalized_url`, verification status/method/date, last crawl, pages analysed, archived, created | `verification_token`, `business_context` | insert, update (RLS, column grants) |
+| `site_verifications` / `verification_audit_log` | unchanged since 2026-11-24 (no token; audit details hold method or a server-generated failure message) | `token` | none |
+| `organizations`, `organization_members`, `organization_usage_limits`, `business_contexts` | unchanged | — | organization creation, projects' business contexts |
+
+Executable by `authenticated`: the eleven `audit_*` read RPCs, `create_organization`, `app_private.is_organization_creator`
+(RLS helper). Nothing by `anon` or `PUBLIC`. No security definer function executable by `authenticated` in `public`
+or `audit_internal`.
+
+### Reproduced defects (each confirmed before the fix)
+
+| # | Defect | Reproduced | Fix |
+|---|---|---|---|
+| 1 | Members could read original URLs, evidence, link targets, observations, lease keys, robots files, provider rows | M4.6 database: `has_column_privilege` true for each; 22 tables with table-level `SELECT` | Column allowlists |
+| 2 | `projects.verification_token` readable despite the 2026-11-24 column revoke (a table-level grant overrides it) | M4.6 database: `has_column_privilege(..., 'verification_token', 'SELECT')` = true | Table-level revoke, allowlist without it |
+| 3 | New migration objects exposed by default (`ALL` on tables to `anon`/`authenticated`, `EXECUTE` to `PUBLIC`) | `pg_default_acl` for `postgres` | Defaults revoked; probe objects in pgTAP |
+| 4 | Provider-only 200 resolved a website-confirmed 404; own 404 + provider 500 resolved it | pgTAP case failed on `aff82f1` (`resolved`) | `own_status_not_checked`, `status_still_observed` |
+| 5 | 404 → 500 / 403 counted as resolved | pgTAP | `superseded: different_failure` |
+| 6 | Attribution change invisible | pgTAP | `base_attribution`, `attribution`, `attribution_changed` |
+| 7 | Robots resolved by `out_of_scope` / `non_html` frontier rows (recorded before any robots check) | pgTAP | `robots_allowed` (post-check states only) |
+| 8 | Provider-only 200 resolved a twice-confirmed broken link / canonical target | pgTAP | Crawled destination must also answer our own request |
+| 9 | Link removal accepted with incomplete run coverage or a link on another page | pgTAP | Run-wide check + `link_coverage_incomplete` |
+| 10 | Orphan candidate resolved when the page merely dropped out of a possibly failed sitemap (found in this review) | pgTAP | `sitemap_membership_unverifiable` |
+| 11 | First draft doubled comparison latency (helpers no longer inlined) | Benchmark 1.68 → 3.55 s, `pg_stat_xact_user_functions` | Subquery-free helpers; pgTAP inlining guard |
+
+### Not changed / residual (ADR 0005)
+
+- Deterministic URL hashes stay readable (needed by invoker queries); they are not anonymization, and low-entropy URLs
+  can be guessed. Responses return only the finding fingerprint (comparison key and cursor).
+- Path masking is heuristic; page titles, headings and descriptions are shown as published.
+- `supabase_admin`'s defaults still expose objects that role creates in `public` (platform tooling only); the
+  inventory test fails on any new exposure.
 
 ## M4.6 as built (details, contracts and measurements: architecture §15.8)
 
@@ -35,6 +99,9 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 | 7 | Validation | All checks below | — |
 
 ### Security decisions to review
+
+**Resolved in M4.6.1** with column privileges over generated display columns instead of the definer design proposed
+below (ADR 0005). Kept here as the M4.6 record.
 
 - **Kept**: caller-permission RPCs under RLS (approved). RLS is the tenant boundary and is tested per function.
 - **Finding**: `authenticated` has table-level SELECT on all 15 `analysis_*` tables (row-filtered by membership). An
@@ -260,6 +327,22 @@ That cap became unreachable under the parse budget and was removed; the tests no
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
 
+## Test results (2026-12-04, M4.6.1)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 477 / 477 pass (476 + 1: rule titles and recommendations contain no URLs) |
+| Typecheck (`npm run lint`), build | pass |
+| Database: reset (30 migrations from empty), `supabase test db` | 700 / 700 pass (628 + 72: 37 in the new `audit_privileges_test.sql`, 32 in `audit_compare_test.sql`, 3 in updated files) |
+| Upgrade of a populated M4.6 database | pass: 21.5 s, every row backfilled, benchmarks run on the upgraded database (architecture §15.9) |
+| HTTP security probes (`npm run test:security`, local PostgREST) | 8 / 8 pass: originals refused directly, embedded, as filters and sort keys (42501); display columns masked; RPCs masked and search cannot probe a hidden value; forged cursor refused; cross-tenant empty / `not_found`; anon refused; tampered payload, wrong key, expired and `alg: none` tokens 401; internal schemas 406, helpers 404, worker functions refused; role switching via `set_config` 404, via headers refused; writes refused |
+| Deno check, five Edge Functions + integration harness | pass (exit 0 each) |
+| Secret scan, tracked files | pass (re-run after staging) |
+| E2E (local stack, 3 workers) | 95 / 95 pass |
+| Controlled integration (real worker, store, Inngest) | 8 / 8 scenarios pass, same site findings as M4.6; worker writes populate every display column (16 pages, 56 findings); comparison on the harness runs: 3 persistent, 1 `not_reassessed: link_coverage_incomplete` (was resolved by `links_removed` in M4.6; both runs partial) |
+| Recorded integration, 3 pages, real Edge Function, fake Firecrawl | pass: run state, frontier, the 5 page findings, usage rows and provider requests identical to the earlier recording; **0 Firecrawl credits** |
+| Benchmarks | architecture §15.9: reads unchanged within noise; comparison 300 × 300 1.51 s p50 (M4.6 on the same machine and day: 1.68 s) |
+
 ## Test results (2026-12-03, M4.6)
 
 | Check | Result |
@@ -373,11 +456,13 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 ## Known limitations
 
 - **Audit queries (M4.6)**:
-  - Redaction in RPC responses is display minimization only: organization members can read stored values through
-    direct table access (see "Security decisions to review"). Redaction is by parameter name (a secret in an unusual
-    parameter name or in a path is not detected); page titles, descriptions and headings are page content and are
-    not redacted; evidence nested deeper than 8 levels is omitted. Search matches redacted URLs only, so a search
-    for a hidden value finds nothing.
+  - Since M4.6.1 members read masked display columns only (ADR 0005). Path masking is heuristic (a secret in an
+    ordinary-looking path segment is not detected); page titles, descriptions and headings are page content and are
+    shown as published; evidence nested deeper than 8 levels is omitted. Search matches masked URLs only, so a
+    search for a hidden value finds nothing. URL hashes readable by members can be matched against guessed URLs.
+  - Masking costs about 0.29 ms per finding row at write time (PL/pgSQL).
+  - Comparisons need complete run coverage to accept link removal, so comparisons between partial runs (page limit
+    reached) report removed links as `link_coverage_incomplete`.
   - A comparison is computed on demand for every page request: 1.4–1.5 s p50 at the maximum size (two 300-page
     runs, 18,300 rows, 20% changed), mostly site-rule reassessment (about 1–2 ms each, three small queries). The
     M4.8 screen may need a stored comparison; it stays well inside the 8 s statement timeout today.
@@ -426,8 +511,9 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   pending, no failed page); default 10-page runs of larger sites never evaluate the rule (coverage says why).
 - Findings are capped at 1,000 per run (lowest-ranked dropped, counted as `finding_limit`) and affected pages at
   300 per finding (the page ceiling, so all pages of a run fit).
-- Sensitive query values are redacted in evidence by parameter name; a secret in an unusually named parameter or in
-  a URL path is not detected. Page URLs in page-level findings and `analysis_url_checks.url` keep the published URL.
+- Stored evidence redacts sensitive query values by parameter name (worker side); a secret in an unusually named
+  parameter or in a URL path is not detected there. Stored page URLs, `to_url` and `analysis_url_checks.url` keep the
+  published URL for the worker; since M4.6.1 browser roles cannot read them and see the masked display columns.
 - The send window adds up to 1 s per link request; a worker that cannot write within 1 s three times fails the step
   (Inngest retries it). The crawl delay is enforced on dispatch (when our worker writes a request), not on network
   arrival at the website.
@@ -466,7 +552,7 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## API credit consumption
 
-- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b, M4.5c and M4.6: zero). Integration runs use a local fake
+- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b, M4.5c, M4.6 and M4.6.1: zero). Integration runs use a local fake
   provider replaying the recorded responses, kept outside the repository in the local agent scratchpad of session
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.

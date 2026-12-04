@@ -18,10 +18,14 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.6 are built; M4 is delivered phase by phase, each reviewed and approved before the next.
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.6.1 are built; M4 is delivered phase by phase, each reviewed and approved before the next.
 - Website Audit data is read only through the server-side `public.audit_*` RPCs (M4.6: security invoker under RLS,
   bounded cursor pages, exact counts). Do not add browser-side bulk reads of findings or pages, and do not add
-  `security definer` read functions. Redaction in those responses is display minimization, not an access boundary.
+  `security definer` read functions.
+- Read boundaries (M4.6.1, `docs/adr/0005-audit-read-boundaries.md`): browser roles read explicit column allowlists
+  only. Original URLs, evidence, link targets, tokens and provider data are readable by `service_role` alone;
+  members see masked `*_display` columns. Masking is heuristic for paths and page text: never call it a guarantee
+  that content is secret-free. URL hashes readable by members are not anonymization.
 - Local development only. No production deployment, hosted migrations, Edge Function deploys or pushes without explicit approval.
 - Until a feature has a real backend, its screen shows an honest empty or "not configured" state.
 
@@ -53,6 +57,11 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 - Authorization, plan limits and approvals are enforced on the server. The UI may hide controls, but it is never the only check.
 - Every table has Row Level Security and a test proving one organization cannot read or write another's data.
+- Grants are explicit (ADR 0005). New tables, sequences and functions created by migrations are private by default.
+  Grant browser roles only `select (<listed columns>)`, never table-level `select` or `all` (a table-level grant
+  overrides any column revoke). For functions: `revoke all ... from public, anon, authenticated`, then
+  `grant execute` to the exact roles. Add every new browser-visible column or function to the inventory in
+  `supabase/tests/audit_privileges_test.sql` in the same change.
 - The Supabase service role key is server-only. It must never reach client code or logs.
 - Secrets live only in environment variables (`.env.local`, git-ignored; hosting secret store in production). Never commit or paste secrets.
 - Validate all external input and all AI output with zod before using it.
@@ -110,7 +119,8 @@ supabase/functions/         Edge Functions (Deno): create-verification, verify-s
                             firecrawl-test, inngest; shared server code in _shared/ (analysis/, crawl/, crawl/html/)
 src/app-routes/             routes
 src/components/, src/features/, src/lib/
-tests/                      unit tests (*.test.ts[x]), fixtures/, helpers/, e2e/ (Playwright)
+tests/                      unit tests (*.test.ts[x]), fixtures/, helpers/, e2e/ (Playwright),
+                            security/ (HTTP probes against the local PostgREST)
 scripts/                    E2E stack, secret scan, tooling, bench/ (audit query benchmarks, local only)
 ```
 
@@ -123,6 +133,7 @@ Backend-only code lives in `supabase/functions/_shared` (the "server" rules abov
 - Unit tests: `npm test` (new test files must be added to the script's file list)
 - Build: `npm run build`
 - Database tests: `npm run test:db` (local stack; `supabase db reset --local` proves migrations from a clean database)
+- HTTP security probes: `npm run test:security` (local PostgREST only; refuses any non-local endpoint)
 - End to end: `npm run test:e2e` (isolated local Supabase; reload data with `npm run test:e2e:db -- load`; 3 workers locally)
 - Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
 - Secret scan: `npm run check:secrets` (tracked files) and `npm run check:secrets:history`

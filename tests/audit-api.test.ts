@@ -28,7 +28,7 @@ function rpcClient(response: { data?: unknown; error?: { message: string } | nul
 const LIST = { status: 'ok', snapshot: 'final', total: 1, returned: 1, has_more: false, next_cursor: null, limit: 25 };
 const FINDING_ITEM = {
   id: FINDING, rule_id: 'canonical.points_to_non_200', rule_version: 2, category: 'canonical', severity: 'high', title: 'Canonical target is missing',
-  description: 'https://example.test/a?token=REDACTED', recommendation: 'Point it elsewhere.', attribution: 'website', origin: 'site_rule',
+  description: 'https://example.test/a?token=***', recommendation: 'Point it elsewhere.', attribution: 'website', origin: 'site_rule',
   scope: 'page', page: { id: PAGE, url: 'https://example.test/', http_status: 200, fetch_status: 'fetched' }, affected_pages: 0,
   detected_at: '2026-12-03T10:00:00Z',
 };
@@ -70,7 +70,7 @@ test('findings are one bounded server page: filters compacted, defaults applied,
   assert.equal(calls[0].signal, controller.signal, 'a superseded request can be cancelled');
   assert.ok(result.ok && result.data);
   assert.deepEqual([result.data.total, result.data.hasMore, result.data.nextCursor, result.data.snapshot], [1, false, null, 'final']);
-  assert.equal(result.data.items[0].description, 'https://example.test/a?token=REDACTED', 'redacted text is shown as the server sent it');
+  assert.equal(result.data.items[0].description, 'https://example.test/a?token=***', 'masked text is shown as the server sent it');
 });
 
 test('site findings without a page and every stored category are accepted (both were dropped or rejected before M4.6)', async () => {
@@ -105,10 +105,10 @@ test('rejected input keeps the server code (a stale cursor resets pagination); o
 });
 
 test('finding detail carries the bounded, redacted evidence', async () => {
-  const { client, calls } = rpcClient({ data: { status: 'ok', snapshot: 'final', finding: { ...FINDING_ITEM, evidence: { chain: [{ url: 'https://example.test/?sig=REDACTED' }] } } } });
+  const { client, calls } = rpcClient({ data: { status: 'ok', snapshot: 'final', finding: { ...FINDING_ITEM, evidence: { chain: [{ url: 'https://example.test/?sig=***' }] } } } });
   const result = await getFinding(PROJECT, RUN, FINDING, { client });
   assert.deepEqual(calls[0].args, { p_project_id: PROJECT, p_run_id: RUN, p_finding_id: FINDING });
-  assert.deepEqual(result.data?.evidence, { chain: [{ url: 'https://example.test/?sig=REDACTED' }] });
+  assert.deepEqual(result.data?.evidence, { chain: [{ url: 'https://example.test/?sig=***' }] });
 });
 
 test('history pages with the server cursor', async () => {
@@ -137,10 +137,10 @@ test('link targets and comparisons use their own bounded contracts', async () =>
     status: 'ok', limit: 25, total: 1, returned: 1, has_more: false, next_cursor: null,
     runs: { base: { id: RUN, partial: false, manifest: 'recorded' }, compared: { id: PAGE, partial: true, manifest: 'recorded' } },
     coverage: { base_pages: 10, compared_pages: 9, base_pages_reassessed: 9, extractor_compatible: true, limitations: ['compared_run_partial'] },
-    counts: { total: 1, by_class: { not_reassessed: 1 }, reasons: { page_not_crawled: 1 } },
+    counts: { total: 1, by_class: { not_reassessed: 1 }, reasons: { page_not_crawled: 1 }, attribution_changed: 0 },
     items: [{ fingerprint: 'a'.repeat(64), class: 'not_reassessed', basis: null, reason: 'page_not_crawled', rule_id: 'content.thin',
       base_rule_version: 1, rule_version: null, severity: 'low', category: 'content', title: 'Little text content', scope: 'page',
-      page_url: 'https://example.test/x', base_finding_id: FINDING, finding_id: null }],
+      page_url: 'https://example.test/x', base_attribution: 'website', attribution: null, base_finding_id: FINDING, finding_id: null }],
   } });
   const comparison = await getComparison(PROJECT, RUN, PAGE, { filters: { class: ['not_reassessed'] } }, { client: compared.client });
   assert.ok(comparison.ok && comparison.data?.kind === 'ok');

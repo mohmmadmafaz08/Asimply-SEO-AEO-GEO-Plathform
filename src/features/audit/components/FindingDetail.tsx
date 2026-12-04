@@ -99,7 +99,7 @@ export function FindingInspection({ finding, pageHref, affected }: { finding: Au
         ) : (
           <p className="text-[12px] text-[var(--text-muted)]">This check records no additional observed values.</p>
         )}
-        <p className="text-[11px] text-[var(--text-muted)]">Sensitive URL values (tokens, keys, session ids) are shown as REDACTED.</p>
+        <p className="text-[11px] text-[var(--text-muted)]">In URLs, every query value, fragments and token-like path segments are shown as ***.</p>
       </DetailSection>
 
       {affected && <DetailSection title={`Affected pages (${finding.affected_pages})`}>{affected}</DetailSection>}

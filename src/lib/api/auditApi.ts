@@ -79,7 +79,7 @@ export async function getFindings(
   }, findingListSchema, options));
 }
 
-/** One finding with its bounded, redacted evidence. */
+/** One finding with its bounded, masked evidence (URLs: every query value, fragments, token-like path segments). */
 export async function getFinding(projectId: string, runId: string, findingId: string, options: RpcOptions = {}): Promise<ApiResult<AuditFindingDetail | null>> {
   if (!validIds(projectId, runId, findingId)) return ok(null);
   const result = await callAudit('audit_finding', { p_project_id: projectId, p_run_id: runId, p_finding_id: findingId }, findingDetailSchema, options);

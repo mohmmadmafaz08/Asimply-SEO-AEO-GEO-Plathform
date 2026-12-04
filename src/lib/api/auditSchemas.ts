@@ -53,7 +53,7 @@ export const findingItemSchema = z.object({
   detected_at: z.string(),
 });
 export const findingListSchema = listSchema(findingItemSchema);
-/** Detail: the same fields plus the stored evidence (at most 32 KB, sensitive URL values redacted). */
+/** Detail: the same fields plus the masked evidence (stored at most 32 KB; every URL inside masked at write time). */
 export const findingDetailSchema = z.object({ status: z.literal('ok'), finding: findingItemSchema.extend({ evidence: z.unknown() }) });
 
 export const affectedPageSchema = z.object({
@@ -161,7 +161,8 @@ export const linkTargetListSchema = listSchema(linkTargetSchema);
 
 export const comparisonItemSchema = z.object({
   fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
-  class: z.enum(['new', 'not_comparable_new', 'persistent', 'rule_changed', 'resolved', 'not_reassessed']),
+  // superseded (M4.6.1): only in the base run, and the newer run shows a different failure of the same page.
+  class: z.enum(['new', 'not_comparable_new', 'persistent', 'rule_changed', 'resolved', 'superseded', 'not_reassessed']),
   basis: z.string().nullable(),
   reason: z.string().nullable(),
   rule_id: z.string(),
@@ -171,7 +172,11 @@ export const comparisonItemSchema = z.object({
   category: categorySchema,
   title: z.string(),
   scope: z.enum(['page', 'site']),
+  /** Masked display URL (every query value, fragments and token-like path segments replaced by ***). */
   page_url: z.string().nullable(),
+  /** Who the finding was about in each run; they differ when, e.g., a website-confirmed failure is now seen by the provider only. */
+  base_attribution: attributionSchema.nullable(),
+  attribution: attributionSchema.nullable(),
   base_finding_id: uuidSchema.nullable(),
   finding_id: uuidSchema.nullable(),
 });
@@ -181,7 +186,7 @@ export const comparisonSchema = listSchema(comparisonItemSchema).omit({ snapshot
     base_pages: count, compared_pages: count, base_pages_reassessed: count, extractor_compatible: z.boolean(),
     limitations: z.array(z.string()),
   }),
-  counts: z.object({ total: count, by_class: counts, reasons: counts }),
+  counts: z.object({ total: count, by_class: counts, reasons: counts, attribution_changed: count }),
 });
 /** A comparison the server refused (same run, unfinished run, different scope, base not older). */
 export const incompatibleSchema = z.object({ status: z.literal('incompatible'), reason: z.string() });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildRuleManifest } from '../supabase/functions/_shared/crawl/rule-manifest.ts';
 import { PAGE_RULE_CATALOG } from '../supabase/functions/_shared/crawl/rules/engine.ts';
@@ -27,6 +27,18 @@ test('every rule a site run executes has a reassessment requirement, and the tab
   const evidenceRules = [...inserts.matchAll(/^\s+\('([a-z0-9_.-]+)', '([a-z_]+)'/gm)].map((match) => match[1]).sort();
   assert.deepEqual(evidenceRules, Object.keys(buildRuleManifest().rules).sort(),
     'a rule without an entry could never be classified resolved or new; an extra entry would be dead data');
+});
+
+test('rule titles and recommendations are fixed text without URLs (M4.6.1: they are shown to members as stored)', () => {
+  const dirs = ['../supabase/functions/_shared/crawl/rules/', '../supabase/functions/_shared/crawl/site-rules/'];
+  const files = [
+    ...dirs.flatMap((dir) => readdirSync(new URL(dir, import.meta.url)).filter((file) => file.endsWith('.ts')).map((file) => new URL(dir + file, import.meta.url))),
+    new URL('../supabase/functions/_shared/analysis/rules.ts', import.meta.url),
+  ];
+  const texts = files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/(?:title|recommendation):\s*(['`])((?:\\.|(?!\1).)*)\1/g)]
+    .map((match) => match[2]));
+  assert.ok(texts.length > 40, `found ${texts.length} rule texts`);
+  for (const text of texts) assert.doesNotMatch(text, /https?:|\/\/|www\.|\?[a-z_]+=/i, text);
 });
 
 test('the manifest is recorded in the first step, before discovery or any rule runs', async () => {

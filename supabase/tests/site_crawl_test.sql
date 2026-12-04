@@ -10,6 +10,8 @@ DECLARE n bigint;
 BEGIN
   EXECUTE format('SELECT count(*) FROM public.%I WHERE organization_id = $1', p_table) INTO n USING p_org;
   RETURN n;
+EXCEPTION WHEN insufficient_privilege THEN
+  RETURN -1;  -- the table is closed to browser roles (M4.6.1)
 END $$;
 GRANT EXECUTE ON FUNCTION pg_temp.org_rows(text, uuid) TO authenticated, anon;
 
@@ -320,9 +322,9 @@ SELECT throws_ok(format($$ INSERT INTO public.analysis_finding_pages (finding_id
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_crawl_a","role":"authenticated"}', true);
 SELECT is(pg_temp.org_rows(t, current_setting('test.org_b')::uuid), 0::bigint, 'organization A cannot read B rows in ' || t)
-FROM unnest(ARRAY['analysis_crawl_configs', 'crawl_budget_reservations', 'analysis_crawl_urls', 'analysis_pages',
-  'analysis_page_links', 'analysis_page_headings', 'analysis_page_images', 'analysis_page_questions',
-  'analysis_entity_observations', 'analysis_structured_data', 'provider_usage']) AS t;
+FROM unnest(ARRAY['analysis_crawl_urls', 'analysis_pages', 'analysis_page_links']) AS t;
+SELECT is(pg_temp.org_rows(t, current_setting('test.org_a')::uuid), -1::bigint, 'browser roles cannot read ' || t || ' at all, own rows included')
+FROM unnest(ARRAY['analysis_crawl_configs', 'crawl_budget_reservations', 'analysis_page_headings', 'analysis_page_images', 'analysis_page_questions', 'analysis_entity_observations', 'analysis_structured_data', 'provider_usage']) AS t;
 SELECT ok(pg_temp.org_rows('analysis_page_links', current_setting('test.org_a')::uuid) > 0, 'a member reads their own link graph');
 SELECT throws_ok(format($$ INSERT INTO public.analysis_crawl_urls (run_id, project_id, organization_id, url, normalized_url,
      url_hash, source, depth) VALUES (%L, %L, %L, 'https://a.example/x', 'https://a.example/x', '\x00', 'link', 1) $$,
@@ -336,9 +338,9 @@ SELECT throws_ok($$ SELECT public.enqueue_crawl_urls(current_setting('test.site_
 
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_crawl_b","role":"authenticated"}', true);
 SELECT is(pg_temp.org_rows(t, current_setting('test.org_a')::uuid), 0::bigint, 'organization B cannot read A rows in ' || t)
-FROM unnest(ARRAY['analysis_crawl_configs', 'crawl_budget_reservations', 'analysis_crawl_urls', 'analysis_pages',
-  'analysis_page_links', 'analysis_page_headings', 'analysis_page_images', 'analysis_page_questions',
-  'analysis_entity_observations', 'analysis_structured_data', 'analysis_findings', 'provider_usage']) AS t;
+FROM unnest(ARRAY['analysis_crawl_urls', 'analysis_pages', 'analysis_page_links', 'analysis_findings']) AS t;
+SELECT is(pg_temp.org_rows(t, current_setting('test.org_a')::uuid), -1::bigint, 'organization B cannot read ' || t || ' at all')
+FROM unnest(ARRAY['analysis_crawl_configs', 'crawl_budget_reservations', 'analysis_page_headings', 'analysis_page_images', 'analysis_page_questions', 'analysis_entity_observations', 'analysis_structured_data', 'provider_usage']) AS t;
 
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);

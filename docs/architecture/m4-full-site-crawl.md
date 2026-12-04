@@ -336,6 +336,11 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
   closed). Disallowed URLs are recorded as `skipped: robots`.
 - **Tenancy:** composite foreign keys, RLS on every new table, select-only grants, write RPCs for the service role only, a
   pgTAP test per table proving cross-organization read and write are refused.
+- **Read boundaries (M4.6.1, ADR 0005):** browser roles have no table-level `SELECT` on analysis tables or
+  `projects`; they read explicit column allowlists that contain masked display columns and derived keys, never
+  original URLs, evidence, link targets, lease tokens, robots files, provider rows or verification tokens. Read
+  RPCs are `security invoker` under RLS; no `security definer` reads. New objects created by the migration role
+  are private until a migration grants them; a pgTAP inventory pins every browser privilege.
 - **Validation:** zod on Firecrawl responses, parsed HTML fields, RPC inputs and client inputs. Stored strings are
   length-capped; the UI renders only http(s) URLs as links (existing `PageUrl`).
 - **Secrets:** Firecrawl key stays in Edge Function secrets; logs carry run and URL hashes, never page content.
@@ -913,7 +918,7 @@ and unknown ids look the same). Execute is revoked from `PUBLIC` and `anon` and 
 | `audit_run_overview(project, run)` | run facts (scope, status, partial, manifest source, sitemap truncation), counts (all, website, limitations, page, site; by severity and category for website findings; by attribution), pages (total, fetched, failed, by status class), link targets (checked, unchecked, by outcome), stored summary (stored / omitted / detected site findings, skipped pages, crawl limitations, usage) |
 | `audit_finding_facets(project, run, filters)` | exact counts of the matching findings by severity, category, attribution, origin, rule |
 | `audit_findings(project, run, filters, sort, cursor, limit)` | findings list without evidence; filters `severity[]`, `category[]`, `attribution[]`, `rule[]`, `origin`, `scope`, `page_id`, `affects_page_id`, `q` (title, rule id, redacted URL of the finding's page or a page it lists); sorts `severity`, `title` |
-| `audit_finding(project, run, finding)` | one finding with its evidence (stored at most 32 KB), redacted |
+| `audit_finding(project, run, finding)` | one finding with its evidence (stored at most 32 KB), redacted (masked display column since M4.6.1) |
 | `audit_finding_pages(project, run, finding, filters, cursor, limit)` | affected or referring pages of a finding |
 | `audit_pages(project, run, filters, sort, cursor, limit)` | pages with website finding counts and site findings listing them; filters `q`, `status_class[]`, `indexability[]`, `fetch_status[]`, `in_sitemap`, `has_findings`; sorts `url`, `http_status`, `findings`, `words` |
 | `audit_page(project, run, page)` | stored observations of one page (its findings are read through `audit_findings`, paginated) |
@@ -934,7 +939,8 @@ and the sort, so a cursor used with any other input is `INVALID_CURSOR`. It carr
 value: the anchor row's sort values are read again from the database, and a cursor whose row is no longer in the
 result is rejected (the UI then returns to page 1). Every list orders by one tuple ending in a unique id, used
 identically in `ORDER BY` and in the keyset comparison; every key is NOT NULL (or coalesced) and NULLS LAST is
-stated. URL sorts use the redacted URL, so the order of two pages differing only in a secret does not reveal it.
+stated. URL sorts use the redacted URL (the masked display URL since M4.6.1), so the order of two pages differing
+only in a secret does not reveal it.
 
 **Rule manifest.** `analysis_runs.rule_manifest` (`{engine, extractor_version, rules: {id: version}}`) is written by
 `record_rule_manifest` in the worker's first step, before discovery or any rule (so partial and failed runs have it),
@@ -959,6 +965,8 @@ same scope, and the base run must be older (`incompatible` with reason `same_run
 Reassessment is rule-specific (`audit_internal.rule_evidence`, one row per manifest rule; a unit test keeps the two
 in sync): the other run must have executed the same rule version (manifest; unknown manifest on either side:
 `rule_version_unknown`), and for extractor-sensitive rules the same extractor version. Then, per kind:
+
+(Status, link, robots, removed-link and sitemap requirements were tightened in M4.6.1: §15.9.)
 
 - **Status rules** (`availability.not_found` and other HTTP-status rules): the same page with an observed status
   (`status_observed`); a page now answering 500 resolves a 404 finding and the 500 is new; no status:
@@ -991,7 +999,7 @@ limitations such as `base_run_partial`, `compared_rule_versions_unknown`, `extra
 per reason. Page rules are judged set-based (one join with the other run's page of the same URL key); site rules go
 through `audit_internal.site_reassessment` (a few hundred calls at most).
 
-**URL privacy and its limits.** Responses redact sensitive query values (the parameter names of `crawl/url-redact.ts`)
+**URL privacy and its limits (superseded by M4.6.1, §15.9 and ADR 0005).** Responses redact sensitive query values (the parameter names of `crawl/url-redact.ts`)
 and URL credentials in URLs, descriptions and evidence (strings and object keys, to 8 levels; deeper content is
 omitted), and search matches the redacted form only. **This is display minimization, not a security boundary:**
 `authenticated` keeps table-level SELECT on every analysis table, so a member of the organization can read the stored
@@ -1054,6 +1062,64 @@ severity_rank, id)` 33.6 / 33.3 ms (title sort); `(run_id, attribution, severity
 17.4 ms (list, facets); `(run_id, page_id, attribution)` 2.9 / 3.0 ms and 22.0 / 19.2 ms (page findings, pages
 sort); `analysis_url_checks (run_id, outcome, id)` 6.0 / 8.2 ms. No gain beyond noise, so none justifies its write
 cost.
+
+### 15.9 Phase 4.6.1 as built (read boundaries and comparison evidence)
+
+Migrations `20261210090000_audit_display_columns`, `…090100_audit_comparison_evidence`,
+`…090200_audit_read_boundaries` (forward-only; no existing migration changed). Decision record: ADR 0005.
+
+**Read boundaries.** Browser roles lose table-level `SELECT` on every analysis table and on `projects` and read
+explicit column allowlists. They never see original URLs, nested evidence, link targets and anchor text, check
+observations, lease tokens, robots files, crawl configurations, page sub-tables, provider usage, budget reservations,
+`projects.verification_token` or `projects.business_context`. Stored generated columns hold the masked display
+values (rules in ADR 0005: every query value `***`, credentials and fragments removed, token-like path segments
+`***`, every URL inside text and JSON masked, depth and length capped). Every RPC reads only these columns (contracts
+unchanged), and search and URL sort match the masked form. The read-time redaction functions are removed. Default
+privileges of the migration role no longer expose new tables, sequences or functions. `supabase/tests/audit_privileges_test.sql`
+pins the browser roles' full read/write/execute inventory, and `tests/security/audit-boundary.test.ts`
+(`npm run test:security`) probes the local PostgREST over HTTP.
+
+**Comparison evidence** (each defect reproduced on `aff82f1` by a failing pgTAP case first; `audit_compare_test.sql`,
+section "M4.6.1"):
+
+| Rule kind | Before | Now |
+|---|---|---|
+| HTTP-status findings | Any observed status resolved them, including a provider-only 200 while our own request was never sent, and our own request still answering 404 while the provider saw 500 | A **website**-attributed finding (confirmed by our own request) needs our own request to answer (`own_status_not_checked`); either source still in the failing class keeps it (`status_still_observed`); a different failure (404 → 500 or 403) is **`superseded`** (`different_failure`), never `resolved`; restoration needs both sources non-failing (`availability_restored_confirmed`); provider/unknown-attributed findings are restored by a 2xx of the reporting source (`availability_restored`). The same requirements decide `new` |
+| `availability.fetch_failed` | Fetched = resolved | A website-attributed failure also needs our own request to answer; a failing status is `superseded` |
+| Broken links, canonical and hreflang targets | A crawled destination answering 2xx to the provider resolved a twice-confirmed broken link | The crawled destination must answer 2xx to the provider **and** to our own request, without a website availability finding; or a conclusive link check (our requests). The two-observation confirmation is unchanged |
+| Removed links | Every referring page reassessed with complete links and none still linking | Also no page anywhere in the newer run links to the destination, and the run's link coverage is complete (not partial, every fetched 2xx page's links collected; otherwise `link_coverage_incomplete`) |
+| Robots | Any frontier row whose skip reason was not `robots` | Only states that exist after a robots check (verified in `discovery.ts`, `page-step.ts`, `transition_analysis_run`, `skipPending`): non-seed `pending`/`leased`, `fetched`/`failed`, and non-seed rows skipped from pending or leased (`limit`, `budget`, `provider_unavailable`, `time_limit`, `step_limit`, `not_completed`, `lease_expired`); or a conclusive link check. Never `out_of_scope`, `non_html` (recorded at discovery before robots), `duplicate_redirect` (recorded without a check), `depth`, or an unclaimed seed |
+| noindex in sitemap, orphan candidates | Signals collected and the sitemap read not truncated; orphans resolved by any evaluation | The page must still be known listed in a complete read of the newer run (`sitemap_membership_unverifiable` otherwise): failed sitemap files are not recorded, so absence never establishes removal |
+| Attribution | Invisible | Items carry `base_attribution` and `attribution`; `counts.attribution_changed` counts persistent findings whose attribution changed |
+
+New class `superseded` (rank after `resolved`); the zod schema and API test accept it. Pages are read through the
+`audit_internal.page_facts` type (keys, statuses and signal states only) and matched by `url_key_hash`.
+
+On the integration harness's real runs, the M4.6 result "1 resolved by `links_removed`" is now `not_reassessed:
+link_coverage_incomplete`: both runs are partial (one page skipped by budget), so a link no longer seen on the
+crawled pages may still exist on the skipped one.
+
+**Migration and upgrade** (local stack, benchmark seed: 1,370 pages, 64,860 findings, 1,200 link checks):
+
+| Measure | Result |
+|---|---|
+| Rebuild from empty (`supabase db reset --local`) | 30.7 s (M4.6: 30.9 s) |
+| Upgrade of the populated M4.6 database (`supabase migration up --local`) | 21.5 s, of which table rewrites: findings 18.9 s, pages 0.25 s, link checks 0.06 s; every row backfilled (0 missing display values; `url_key_hash` = `url_hash` on all 1,370 site pages) |
+| Storage | Findings 67.3 → 74.7 MB after the upgrade (+11%), 67.0 → 82.0 MB inserting the same seed fresh (+22%); pages and checks ±0.2 MB; database +2.4% (upgrade) / +5% (fresh) |
+| Write overhead | Masking in PL/pgSQL, ~0.29 ms per finding row: the seed took 59.6 s instead of 40.6 s |
+
+**Read performance** (same machine and seed, same day, 20 calls after 2 warm-ups; M4.6 → M4.6.1, p50 ms):
+300-page overview 24.7 → 24.6; facets 22.8 → 24.3; findings first page 40.2 → 41.7, next page 42.2 → 41.8, URL search
+53.4 → 49.0, title sort 43.5 → 45.0; finding detail 5.9 → 5.3; pages URL sort 26.1 → 25.6, findings sort 27.7 → 26.5,
+status and search 27.7 → 25.9; page detail 5.9 → 6.2; link targets 12.2 → 11.5; referrers 6.6 → 7.0; history 6.2 →
+6.6; **comparison 300 × 300 1,683 → 1,509** (p95 2,024 → 1,649), resolved only 1,625 → 1,439. Concurrency (250
+requests): p50 192 → 207 ms, p95 394 → 364 ms. The first M4.6.1 draft measured the comparison at 3,550 ms: a subquery
+in `reassessment` (sitemap branch) and `page_gap` (signal families) prevented inlining (12,900 + 19,380 function
+calls). The sitemap lookup moved into `sitemap_listed` and the signal check became a jsonb containment against
+`rule_evidence.signals_required`; a pgTAP test asserts both are inlined.
+
+**Indexes.** None added: no read regressed, and the new keys are used inside run-scoped scans that existing
+indexes already serve.
 
 ## 16. Acceptance criteria
 
