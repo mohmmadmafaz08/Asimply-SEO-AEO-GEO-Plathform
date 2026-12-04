@@ -281,7 +281,10 @@ Firecrawl credits (fixtures and the recorded harness only).
 review after a / b). M4.7a built: migration `20261212090000_audit_dashboard_projections.sql` (1a, 1b, 1c), client
 contracts, catalog (`src/features/audit/catalog/`), `evidenceLevels.ts`, `linkOutcomes.ts`; results and
 measurements in `docs/DEVELOPMENT_STATUS.md`. Evidence levels combine the catalog level with attribution and, for
-rules confirmed by repeated observations (`needsObservations`), the stored evidence.
+rules confirmed by repeated observations (`needsObservations`), the stored evidence. M4.7b built: Overview as in
+§3.1 (`overviewModel.ts`, `RunStrip`, `KpiTile`, `DistributionBar`, `CoveragePanel`, `LimitationsPanel`,
+`FixFirst`, `EvidenceLevelBadge`), masked URLs as text (decision 4). The six-tab set moves to M4.7e/f with the
+Links and Indexability content, so no tab shows a placeholder.
 
 ## 12. Decisions requiring approval
 

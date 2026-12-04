@@ -43,12 +43,12 @@ const base = `/app/p/${PROJECT_ID}/audit`;
 
 test('Audit Overview shows the server counts of the positive-findings fixture', async () => {
   const { text, html } = await renderAudit(base);
-  assert.match(text, /Website findings 6/);
+  assert.match(text, /Website issues 6/);
   assert.match(text, /Critical 1/);
   assert.match(text, /High 1/);
   assert.match(text, /Medium 2/);
   assert.match(text, /Low 2/);
-  assert.match(text, /Highest-priority findings/);
+  assert.match(text, /Fix first/);
   assert.ok(text.indexOf('Page returned HTTP 503') < text.indexOf('Page title is missing'));
   assert.match(html, /aria-current="page"[^>]*>Audit Overview/);
   assert.doesNotMatch(text, /Canonical links|Structured data/, 'a homepage run lists only the categories it checks');
@@ -122,12 +122,12 @@ test('latest results stay visible while a new analysis runs, and after a failed 
   const active = await renderAudit(base, summaries.active);
   assert.match(active.text, /A new analysis is running\. The results below are from the previous successful analysis/);
   assert.match(active.html, /data-state="current"/);
-  assert.match(active.text, /Website findings 6/);
+  assert.match(active.text, /Website issues 6/);
   const failed = (await renderAudit(base, summaries.failed)).text;
   assert.match(failed, /The latest analysis failed/);
   assert.match(failed, /Previous successful results are still shown below/);
   assert.match(failed, /Retry analysis/);
-  assert.match(failed, /Website findings 6/);
+  assert.match(failed, /Website issues 6/);
 });
 
 test('a run ID that belongs to another project or tenant shows nothing', async () => {
@@ -135,18 +135,18 @@ test('a run ID that belongs to another project or tenant shows nothing', async (
   const { text } = await renderAudit(`${base}?run=${foreign}`, summaries.settled, workspace,
     (client) => client.setQueryData(queryKeys.auditRun(PROJECT_ID, foreign), null));
   assert.match(text, /Analysis not available/);
-  assert.doesNotMatch(text, /Website findings/);
+  assert.doesNotMatch(text, /Website issues/);
 });
 
 test('a project with no analysis offers to start one and shows no metrics', async () => {
   const { text } = await renderAudit(base, summaries.empty);
   assert.match(text, /No analysis yet/);
   assert.match(text, /Start analysis/);
-  assert.doesNotMatch(text, /Website findings/);
+  assert.doesNotMatch(text, /Website issues/);
 });
 
 test('a viewer can read results but cannot start an analysis', async () => {
   const { html } = await renderAudit(base, summaries.settled, { ...workspace, role: 'viewer' });
-  assert.match(html, /Website findings/);
+  assert.match(html, /Website issues/);
   assert.doesNotMatch(html, /Run again|Run analysis|Start analysis/);
 });

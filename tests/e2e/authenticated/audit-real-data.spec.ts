@@ -30,7 +30,7 @@ test('the analysed page opens with metadata, headings and link counts, and close
   await expect(dialog.getByRole('heading', { name: 'Page details' }).or(dialog.getByText('Page details'))).toBeVisible();
   await expect(dialog.getByText(/\d+ characters/).first()).toBeVisible();
   await expect(dialog.getByRole('list', { name: 'Heading outline in document order' }).getByRole('listitem').first()).toBeVisible();
-  await expect(dialog.getByText('Only link counts are stored. Individual link URLs are not kept.')).toBeVisible();
+  await expect(dialog.getByText('Internal link targets are stored for link checks; individual link URLs are not shown here, only their counts.')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goForward();

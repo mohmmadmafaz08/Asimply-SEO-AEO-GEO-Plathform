@@ -8,9 +8,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { WebsiteAudit } from '../../../src/features/audit/WebsiteAudit';
 import { FindingInspection } from '../../../src/features/audit/components/FindingDetail';
 import { PageInspection } from '../../../src/features/audit/components/PageDetail';
+import { OverviewTab } from '../../../src/features/audit/components/OverviewTab';
 import { WorkspaceContext } from '../../../src/features/workspace/ProjectWorkspace';
 import { queryKeys } from '../../../src/lib/api/queryKeys';
 import { LATEST_RUN, latestFindings, latestPages, PROJECT_ID, runs, summaries, workspace } from '../../fixtures/audit-fixtures';
+import { siteOverview } from '../../fixtures/audit-site-overview';
 import { renderResolved } from '../../helpers/audit-render';
 
 // Layout harness: the real Website Audit markup with the production CSS build and synthetic
@@ -22,7 +24,7 @@ const VIEWPORTS = [
   { name: 'tablet', width: 820, height: 1180 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const SCREENS = ['overview', 'issues', 'pages', 'history', 'page-drawer', 'finding-drawer'] as const;
+const SCREENS = ['overview', 'overview-site', 'issues', 'pages', 'history', 'page-drawer', 'finding-drawer'] as const;
 const SHOTS = process.env.AUDIT_LAYOUT_SHOTS;
 
 function css(): string {
@@ -46,6 +48,15 @@ async function auditMarkup(url: string, summary = summaries.failed): Promise<str
   return html;
 }
 
+/** The Overview of a partial site run (tiles, coverage bars, limitations), which the homepage fixture cannot show. */
+async function siteOverviewMarkup(): Promise<string> {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const html = await renderResolved(client, () => renderToStaticMarkup(h(QueryClientProvider, { client }, h(MemoryRouter, null,
+    h(OverviewTab, { projectId: PROJECT_ID, overview: siteOverview(), issuesHref: () => '#', pagesHref: '#', findingHref: () => '#' })))));
+  client.clear();
+  return html;
+}
+
 function drawer(content: ReactNode): string {
   // Same width and padding as the Sheet drawer (max-w-xl, px-6 py-5).
   return renderToStaticMarkup(h(MemoryRouter, null,
@@ -55,6 +66,7 @@ function drawer(content: ReactNode): string {
 async function screen(name: (typeof SCREENS)[number]): Promise<string> {
   const base = `/app/p/${PROJECT_ID}/audit`;
   if (name === 'overview') return auditMarkup(base);
+  if (name === 'overview-site') return siteOverviewMarkup();
   if (name === 'issues') return auditMarkup(`${base}/issues`);
   if (name === 'pages') return auditMarkup(`${base}/pages`);
   if (name === 'history') return auditMarkup(`${base}/history`);

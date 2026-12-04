@@ -30,7 +30,7 @@ async function renderOverview(overview: AuditOverview) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const html = await renderResolved(client, () => renderToStaticMarkup(
     <QueryClientProvider client={client}><MemoryRouter>
-      <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref="/i" findingHref={(id) => `/f/${id}`} />
+      <OverviewTab projectId={PROJECT_ID} overview={overview} issuesHref={() => '/i'} pagesHref="/p" findingHref={(id) => `/f/${id}`} />
     </MemoryRouter></QueryClientProvider>,
   ));
   client.clear();
@@ -41,14 +41,14 @@ test('zero findings shows the honest message and no quality claims', async () =>
   const text = await renderOverview(overviewOf(OLDER_RUN));
   assert.match(text, new RegExp(ZERO_FINDINGS_MESSAGE.replace('.', '\\.')));
   assert.match(text, /Pages analysed 1/);
-  assert.match(text, /Website findings 0/);
+  assert.match(text, /Website issues 0/);
   assert.doesNotMatch(text, /100%|perfect|fully optimi[sz]ed|guarantee/i);
-  assert.doesNotMatch(text, /Highest-priority findings/, 'no empty preview or chart');
+  assert.doesNotMatch(text, /View all issues|Critical \d/, 'no empty list or chart');
 });
 
 test('overview metrics are the server counts; the preview is the most severe website findings', async () => {
   const text = await renderOverview(overviewOf(LATEST_RUN));
-  assert.match(text, /Website findings 6/);
+  assert.match(text, /Website issues 6/);
   assert.match(text, /Critical 1/);
   assert.match(text, /High 1/);
   assert.match(text, /Medium 2/);
@@ -75,7 +75,7 @@ test('the overview separates website issues from limitations, page from site fin
   assert.match(text, /1 page could not be fetched/);
   assert.match(text, /2 analysis limitations are listed separately in Issues: they describe what the analysis could not observe, not problems of the website/);
   assert.match(text, /5 page findings and 1 site-wide findings are stored/);
-  assert.match(text, /3 further site-wide findings were detected but not stored \(4 detected, at most 1,000 are kept/);
+  assert.match(text, /Site-wide findings detected but not stored \(4 detected, at most 1,000 kept\) 3/);
   assert.match(text, /Canonical links/, 'site runs list every category');
 });
 
@@ -102,7 +102,7 @@ test('page inspection shows metadata with character counts, the heading outline 
   assert.match(html, /padding-left:32px/, 'H3 indented two levels');
   assert.match(plain, /Skipped level/);
   assert.match(plain, /Words in main content 402/);
-  assert.match(plain, /Only link counts are stored/);
+  assert.match(plain, /Internal link targets are stored for link checks; individual link URLs are not shown here/);
   assert.match(plain, /Findings on this page \(1\)/);
   assert.doesNotMatch(plain, /Site-wide findings listing this page/, 'no empty site-wide section');
 });

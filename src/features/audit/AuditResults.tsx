@@ -1,6 +1,7 @@
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import type { AnalysisRun } from '@/src/lib/api/analysisApi';
 import type { AuditSearch, AuditSearchChange, AuditTabId } from './auditParams';
+import { EMPTY_FILTERS } from './model';
 import { errorMessage, useAuditOverview } from './useAudit';
 import { OverviewTab } from './components/OverviewTab';
 import { IssuesTab } from './components/IssuesTab';
@@ -43,7 +44,8 @@ export function AuditResults({ tab, projectId, run, search, href, update }: Prop
   return (
     <>
       {tab === 'overview' && (
-        <OverviewTab projectId={projectId} overview={overview.data} issuesHref={href('issues', { runId: search.runId })} findingHref={findingHref} />
+        <OverviewTab projectId={projectId} overview={overview.data} findingHref={findingHref} pagesHref={href('pages', { runId: search.runId })}
+          issuesHref={(filters = {}) => href('issues', { runId: search.runId, filters: { ...EMPTY_FILTERS, ...filters } })} />
       )}
       {tab === 'issues' && (
         <IssuesTab projectId={projectId} runId={run.id} scope={run.scope} runTotal={overview.data.counts.findings_total}

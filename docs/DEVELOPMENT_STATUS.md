@@ -6,8 +6,33 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 ## Current milestone
 
 **M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
-(`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer) is built; M4.7b (Overview) follows, then
-review.** M4.7c–f, M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+(`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer, `da92ddc`) and M4.7b (Overview) are
+built and await review together (decision 8).** M4.7c–f, M4.8 and M4.9 are not started. Public site-run creation
+stays disabled.
+
+## M4.7b as built (plan §3.1, §7–§9)
+
+- **Overview** (`OverviewTab.tsx` and new components, each under 200 lines): run strip (run, scope, finished,
+  duration, robots.txt, sitemap URLs, partial marker; "Not checked" where a run did not collect a value); coverage
+  notices above the figures; four tiles (pages analysed with not-fetched / skipped, website issues, analysis
+  limitations, confirmed broken links), each linking to the list it counts (`/issues?source=…`,
+  `?category=links`, Pages); "Fix first": the 8 most severe website findings in server order with severity, rule
+  name, evidence level and masked location; severity and category breakdowns; crawl coverage as three labelled
+  bars (HTTP status classes, indexability, link-check outcome groups; bars `aria-hidden`, every count in a list);
+  "What this analysis could not assess" (skipped pages by reason, failed pages by attribution, unconcluded link
+  checks, truncated sitemap, omitted site findings, site rules that did not run with their reason).
+- **Not available vs zero (decision 6)**: homepage runs show "Not available" with the reason for broken links,
+  link checks and skipped pages, never 0; a site run without a stored summary does the same. Model:
+  `overviewModel.ts` (`Measured<T>`), only from exact server counts.
+- **Masked URLs (decision 4)**: `PageUrl` renders a URL containing `***` as text with a note (tooltip and screen
+  reader), never as a link. Page sheet copy corrected: internal link targets are stored for checks, not shown.
+- **Charts (decision 5)**: CSS bars, no dependency. Bar tones checked with the dataviz palette validator: the four
+  status tones used (success, low, medium, critical) pass separation in light and dark; contrast below 3:1 for
+  success and medium in light mode is covered by visible labels and counts. The existing severity tokens (critical
+  next to high, ΔE 8.2) are below the validator's normal-vision floor; the severity bar keeps them (app-wide
+  tokens, out of scope) with labels and counts beside every segment.
+- **Not in M4.7b**: tab set and labels (Links, Indexability; renaming) come with M4.7e/f; Issues, Pages and History
+  are unchanged.
 
 ## M4.7a as built (plan §6, §11; ADR 0005)
 
@@ -313,7 +338,7 @@ Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows
 
 ## Uncommitted changes
 
-None after the M4.7a commit (verify with `git status`).
+None after the M4.7b commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -378,6 +403,18 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-04, M4.7b)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 494 / 494 pass (7 new in `audit-overview.test.tsx`; overview copy updated in `audit-ui` / `audit-integration`) |
+| Typecheck, build | pass |
+| Database (`supabase test db`, no schema change) | 766 / 766 pass |
+| HTTP security probes | 8 / 8 pass |
+| Secret scan, tracked files | pass |
+| Layout (3 viewports × light / dark, new site-run Overview screen) | 6 / 6 pass, no horizontal overflow |
+| E2E (local stack, 3 workers) | 98 / 98 pass (new: at most 4 audit reads for the Overview after the runs summary; tile links by keyboard) |
 
 ## Test results (2026-12-04, M4.7a)
 
@@ -644,5 +681,5 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Exact next actionable step
 
-Implement M4.7b (Overview: run strip, at most four tiles, "Fix first", coverage bars, limitations; non-clickable
-masked URLs), then stop for review. Do not start M4.7c–f, M4.8 or M4.9 before approval.
+Wait for the review of M4.7a and M4.7b. Then M4.7c (Issues explorer). Do not start M4.7c–f, M4.8 or M4.9 before
+approval.

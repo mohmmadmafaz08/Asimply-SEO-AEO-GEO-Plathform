@@ -84,7 +84,9 @@ export function PageInspection({ page, flagged, findings, siteFindings }: {
           <DetailRow label="Internal links"><Measured value={page.internal_link_count} observed={collected(page, 'links')} /></DetailRow>
           <DetailRow label="External links"><Measured value={page.external_link_count} observed={collected(page, 'links')} /></DetailRow>
         </dl>
-        <p className="text-[11px] text-[var(--text-muted)]">Only link counts are stored. Individual link URLs are not kept.</p>
+        <p className="text-[11px] text-[var(--text-muted)]">
+          Internal link targets are stored for link checks; individual link URLs are not shown here, only their counts.
+        </p>
       </DetailSection>
       <DetailSection title={`Findings on this page (${page.findings})`}>{findings}</DetailSection>
       {page.site_findings > 0 && <DetailSection title={`Site-wide findings listing this page (${page.site_findings})`}>{siteFindings}</DetailSection>}

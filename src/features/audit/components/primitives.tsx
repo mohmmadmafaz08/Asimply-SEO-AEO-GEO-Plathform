@@ -30,19 +30,24 @@ export function CategoryText({ category }: { category: FindingCategory }) {
   return <span className="text-[var(--text-secondary)]">{CATEGORY_LABELS[category]}</span>;
 }
 
-export function MetricTile({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
-  return (
-    <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3">
-      <dt className="text-[12px] text-[var(--text-muted)]">{label}</dt>
-      <dd className="mt-1 text-[20px] font-semibold tabular-nums leading-7 text-[var(--text-primary)]">{value}</dd>
-      {hint && <dd className="text-[11px] text-[var(--text-muted)]">{hint}</dd>}
-    </div>
-  );
-}
+/** A display URL with a part replaced by *** is not the real address: opening it would lead somewhere else. */
+export const isMaskedUrl = (url: string) => url.includes('***');
 
-/** Links to a stored page URL. Only http(s) URLs become links; anything else is shown as text. */
+const MASKED_NOTE = 'Parts of this address are masked (***), so it is shown as text, not as a link.';
+
+/**
+ * Links to a stored page URL. Only http(s) URLs without a masked part become links (M4.7 decision 4);
+ * anything else is shown as text.
+ */
 export function PageUrl({ url, className }: { url: string; className?: string }) {
-  if (!/^https?:\/\//i.test(url)) return <span className={cn('break-all font-mono text-[12px]', className)}>{url}</span>;
+  if (!/^https?:\/\//i.test(url) || isMaskedUrl(url)) {
+    const masked = isMaskedUrl(url);
+    return (
+      <span className={cn('break-all font-mono text-[12px]', className)} title={masked ? MASKED_NOTE : undefined}>
+        {url}{masked && <span className="sr-only"> ({MASKED_NOTE})</span>}
+      </span>
+    );
+  }
   return (
     <a href={url} target="_blank" rel="noreferrer noopener"
       className={cn('inline-flex max-w-full items-center gap-1 break-all font-mono text-[12px] text-[var(--accent)] hover:underline', className)}>

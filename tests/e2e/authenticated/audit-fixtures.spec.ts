@@ -97,7 +97,7 @@ test('while a new analysis runs, the previous results stay and starting again is
   await expect(page.locator('li[data-state="current"]')).toHaveCount(1);
   const runAgain = page.getByRole('button', { name: 'Run again' });
   if (await runAgain.count()) await expect(runAgain).toBeDisabled();
-  await expect(page.getByText('Website findings')).toBeVisible();
+  await expect(page.getByText('Website issues', { exact: true })).toBeVisible();
 });
 
 test('after a failed analysis, the error and retry show and previous results stay', async ({ page }) => {
@@ -106,7 +106,30 @@ test('after a failed analysis, the error and retry show and previous results sta
   await expect(page.getByText('The latest analysis failed')).toBeVisible();
   await expect(page.getByText(runs.failed.errorCode ?? '')).toBeVisible();
   await expect(page.getByText('Previous successful results are still shown below.')).toBeVisible();
-  await expect(page.getByText('Website findings')).toBeVisible();
+  await expect(page.getByText('Website issues', { exact: true })).toBeVisible();
+});
+
+test('Audit Overview: at most four audit reads after the runs summary; tiles open their filtered lists by keyboard', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (/\/rest\/v1\/(rpc\/audit_|analysis_runs)/.test(url.pathname)) reads.push(`${url.pathname.split('/').pop()}${url.search.includes('id=eq.') ? ' (run)' : ''}`);
+  });
+  await page.goto(`/app/p/${projectId()}/audit`);
+  const fixFirst = page.getByRole('list', { name: 'Most severe website findings' });
+  await expect(fixFirst.getByRole('listitem')).toHaveCount(6);
+  await expect(page.getByText('Confirmed broken links')).toBeVisible();
+  await expect(page.getByText('Not available').first()).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const audit = reads.filter((read) => read !== 'analysis_runs');
+  expect(audit.length, `audit reads: ${audit.join(', ')}`).toBeLessThanOrEqual(4);
+
+  const limitations = page.getByRole('link', { name: 'View limitations' });
+  await limitations.focus();
+  await expect(limitations).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/audit/issues\\?source=limitations$`));
 });
 
 test('Overview summarises severities and links to the audit', async ({ page }) => {
