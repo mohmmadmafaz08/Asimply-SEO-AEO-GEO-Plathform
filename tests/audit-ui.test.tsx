@@ -66,7 +66,8 @@ test('the overview separates website issues from limitations, page from site fin
     pages: { ...base.pages, failed: 1 },
     summary: {
       pages_fetched: 9, pages_failed: 1, pages_skipped: 4, page_findings: 5, site_findings_stored: 1, site_findings_omitted: 3,
-      site_findings_detected: 4, limitations_total: 2, crawl_limitations: {},
+      site_findings_detected: 4, limitations_total: 2, crawl_limitations: { skipped_by_reason: {} }, pages_failed_by_attribution: {},
+      site_rule_coverage: {},
     },
   };
   const text = await renderOverview(site);

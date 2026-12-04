@@ -36,7 +36,11 @@ The RPC-level redaction of M4.6 therefore minimized display only.
    `url_display`, `final_url_display`, `canonical_url_display`, `redirect_chain_display` (pages), `url_display`,
    `final_url_display`, `observation_count` (link checks), `description_display`, `recommendation_display`,
    `evidence_display` (findings). The originals stay in place for the worker, matching and fingerprints
-   (`service_role`). The masking functions are not executable by browser roles.
+   (`service_role`). The masking functions are not executable by browser roles. M4.7a (migration
+   `20261212090000`, decision 3 of the dashboard plan) adds `hreflang_display` (at most 200 alternates; each `href`
+   masked like any URL, a language code that does not match `xx[-yyyy…]` or `x-default` becomes `***`) and
+   `structured_data_types_display` (at most 50 names; a name that is not schema.org-like, `^[A-Za-z][A-Za-z0-9_-]{0,63}$`,
+   becomes `***`). The raw `hreflang` and `structured_data_types` stay unreadable.
 3. **Strict masking.** Every query value becomes `***`, whatever the parameter name (numeric values, "harmless"
    names, repeated and encoded names, nested URLs). Valueless, unnamed and malformed parameters become `***` entirely.
    Credentials and fragments are removed. Path segments that look like secrets become `***` (e-mail addresses,
@@ -87,7 +91,9 @@ The RPC-level redaction of M4.6 therefore minimized display only.
   `hreflang_hashes`, `to_url_hash`, `fingerprint` and hash-based `subject` values. The invoker comparison and link
   queries need them. They are sha256 of the URL (or of rule, URL and subject), **not anonymization or encryption**:
   a low-entropy URL can be guessed and checked against a stored hash. The RPC responses return none of them except
-  the finding fingerprint (hex), which serves as the comparison's row key and cursor.
+  the finding fingerprint (hex), which serves as the comparison's row key and cursor. `audit_page_inlinks` (M4.7a)
+  matches on `to_url_hash` inside the invoker function and returns only masked page URLs, titles, statuses and
+  occurrence counts.
 - **Heuristic path masking.** A secret in an ordinary-looking path segment (a short token under 20 characters, a
   lowercase word-like token), or in page text (titles, headings, meta descriptions are shown as published), is not
   detected. Text masking covers URLs and relative references only: a bare token, e-mail address or JWT in free text

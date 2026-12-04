@@ -71,6 +71,12 @@ async function scenarios(run, label) {
     more = cursor !== null;
   }
   const target = (await rpc(1, 'audit_link_targets', { ...base, p_limit: 1 })).json.items[0];
+  // M4.7a: the most linked of the first 25 pages in URL order (the seed does not calculate inlink counts).
+  let linked = { total: -1 };
+  for (const candidate of (await rpc(1, 'audit_pages', base)).json.items) {
+    const { total } = (await rpc(1, 'audit_page_inlinks', { ...base, p_page_id: candidate.id, p_limit: 1 })).json;
+    if (total > linked.total) linked = { id: candidate.id, total };
+  }
   return [
     [`${label} overview`, 'audit_run_overview', base],
     [`${label} facets`, 'audit_finding_facets', base],
@@ -92,6 +98,9 @@ async function scenarios(run, label) {
     [`${label} page detail`, 'audit_page', { ...base, p_page_id: page.id }],
     [`${label} link targets`, 'audit_link_targets', base],
     [`${label} link referrers`, 'audit_link_referrers', { ...base, p_check_id: target.id }],
+    [`${label} pages, non-indexable with reasons`, 'audit_pages', { ...base, p_filters: { indexability: ['non_indexable'] } }],
+    [`${label} incoming links of the most linked page`, 'audit_page_inlinks', { ...base, p_page_id: linked.id }],
+    [`${label} incoming links, 100 per page`, 'audit_page_inlinks', { ...base, p_page_id: linked.id, p_limit: 100 }],
   ];
 }
 

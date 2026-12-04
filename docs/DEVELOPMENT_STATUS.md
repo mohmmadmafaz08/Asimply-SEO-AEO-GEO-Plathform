@@ -5,10 +5,40 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.6.1 accepted for continued local development (`ba66e7c`); final safeguards committed separately ("M4.6.1:
-Final masking and reassessment safeguards"). M4.7 (Website Audit dashboard) is planned, not started: the plan
-awaits approval (`docs/architecture/m4-7-audit-dashboard-plan.md`).** No M4.7 screen has changed. Public site-run
-creation stays disabled. M4.8 and M4.9 are not started.
+**M4.7 (Website Audit dashboard) in progress: plan `255c943` and all eight decisions approved
+(`docs/architecture/m4-7-audit-dashboard-plan.md`). M4.7a (data layer) is built; M4.7b (Overview) follows, then
+review.** M4.7c–f, M4.8 and M4.9 are not started. Public site-run creation stays disabled.
+
+## M4.7a as built (plan §6, §11; ADR 0005)
+
+Migration `20261212090000_audit_dashboard_projections.sql` (forward-only, local only). No screen changes.
+
+- **Overview distributions (decision 1a)**: `audit_run_overview.pages` gains `by_indexability` (`not_collected` for
+  pages without a value), `by_indexability_reason` (pages per reason; `noindex_meta_rendered`,
+  `noindex_meta_source`, `noindex_header`, `canonical_points_elsewhere`; every `http_status_NNN` grouped as
+  `non_2xx_status`; any other stored value counted as `other`, never passed through), `by_canonical_kind` and
+  `in_sitemap`, from one pass over the run's pages. `audit_pages` items gain `indexability_reasons`. Additive.
+- **Incoming internal links (decision 1b)**: `audit_page_inlinks(project, run, page, cursor, limit)`, security
+  invoker under RLS, the same response shape and cursor rules as `audit_link_referrers`; matches exactly what
+  `calculate_internal_inlinks` counts (internal links from other pages), so its total equals `inlinks_internal`.
+- **Hreflang and structured-data projections (decision 3)**: stored generated `hreflang_display` and
+  `structured_data_types_display` (masked / allowlisted, bounded), column grants to `authenticated` only; returned
+  by `audit_page` with `truncated_fields`. Raw columns stay unreadable.
+- **Client**: schemas for every new and existing overview / page field (`auditSchemas.ts`; link and comparison
+  contracts moved to `auditLinkSchemas.ts`), `getPageInlinks`, `getLinkReferrers`, hooks and query keys under
+  `['audit', projectId, …]`; rule catalog for all 38 executed rules plus the homepage rules with evidence levels
+  (`catalog/`), `evidenceLevels.ts` (catalog level × attribution × evidence: non-website attribution is a
+  limitation; a broken link is confirmed only when its evidence records two observations; unknown rules get no
+  level), `linkOutcomes.ts` (labels, groups, explanations; only `confirmed_broken` is called broken).
+- **Security**: privilege inventory updated (two columns, one function); pgTAP `audit_dashboard_test.sql` (28:
+  values, reason allowlist, masking, raw columns refused, cursor walk and binding, tenant isolation, anon refused);
+  HTTP probes extended (raw hreflang / types refused, masked projections, inlinks masked, other tenant
+  `not_found`, anon refused).
+- **Performance** (benchmark seed, same session A/B under RLS): overview +0.3 / +0.6 / +0.9 ms at 10 / 100 / 300
+  pages (19.6 ms server time at 300); `audit_pages` unchanged (43.2 vs 43.4 ms, status filter + search, 300
+  pages). Through PostgREST: overview 23.5 ms p50 at 300 pages (budget 50 ms); incoming links of a page with 284
+  referrers 6.9 ms p50 (100 per page 9.3 ms); non-indexable page list 44.3 ms. HTTP timings on this machine vary by
+  ±40% between runs under memory pressure (7.4 GB), so only the in-database A/B is used for before / after.
 
 ## M4.6.1 final safeguards (review of `ba66e7c`; architecture §15.9 "Final safeguards", ADR 0005)
 
@@ -55,7 +85,7 @@ are shown as stored.
 |---|---|---|---|
 | `analysis_runs` | ids, scope, limits, status, stage, counts, error code/message, timestamps, partial, engine, robots status, sitemap counts, rule manifest | — | none |
 | `analysis_run_summaries` | all aggregate columns | — | none |
-| `analysis_pages` | ids, status, title, meta description, headings, counts, depth, source, fetch status/error, canonical kind, indexability, lang, signal status, content stats, failure attribution, `*_display`, `url_hash`, `url_key_hash`, `canonical_hash`, `hreflang_hashes`, `own_http_status` | `url`, `normalized_url`, `final_url`, `canonical_url`, `redirect_chain`, `hreflang`, `social`, `head_source`, `meta_robots`, `x_robots_tag`, `content_hash`, `simhash` | none |
+| `analysis_pages` | ids, status, title, meta description, headings, counts, depth, source, fetch status/error, canonical kind, indexability, lang, signal status, content stats, failure attribution, `*_display` (M4.7a: also `hreflang_display`, `structured_data_types_display`), `url_hash`, `url_key_hash`, `canonical_hash`, `hreflang_hashes`, `own_http_status` | `url`, `normalized_url`, `final_url`, `canonical_url`, `redirect_chain`, `hreflang`, `structured_data_types`, `social`, `head_source`, `meta_robots`, `x_robots_tag`, `content_hash`, `simhash` | none |
 | `analysis_findings` | ids, rule, version, category, severity, title, scope, subject (hash), fingerprint, attribution, origin, `*_display` | `description`, `recommendation`, `evidence` | none |
 | `analysis_finding_pages` | all (ids) | — | none |
 | `analysis_url_checks` | ids, `url_hash`, status, method, attempts, error code, state, outcome, requests, `url_display`, `final_url_display`, `observation_count` | `url`, `final_url`, `observations`, `lease_key` | none |
@@ -283,7 +313,7 @@ Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows
 
 ## Uncommitted changes
 
-None after the final-safeguards commit and the M4.7 plan commit (verify with `git status`).
+None after the M4.7a commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -348,6 +378,19 @@ That cap became unreachable under the parse budget and was removed; the tests no
     key in use now has a different scanner fingerprint (`a5a7c106b2` vs exposed `8b859b72c4`), consistent with
     rotation. Revocation itself cannot be verified without using the old key, which is not done.
   - The historical scanner stays enabled and still reports these; history is not rewritten.
+
+## Test results (2026-12-04, M4.7a)
+
+| Check | Result |
+|---|---|
+| Unit (`npm test`) | 487 / 487 pass (10 new: `audit-dashboard-model.test.ts`, catalog vs manifest in `rule-manifest.test.ts`) |
+| Typecheck (`npm run lint`), build | pass |
+| Database: reset (32 migrations from empty, 46.6 s), `supabase test db` | 766 / 766 pass (28 new in `audit_dashboard_test.sql`) |
+| HTTP security probes (`npm run test:security`) | 8 / 8 pass (extended) |
+| Deno check, five Edge Functions | pass |
+| Secret scan, tracked files | pass |
+| E2E (local stack, 3 workers) | 95 / 95 pass |
+| Benchmarks | see "M4.7a as built"; isolation check `not_found` |
 
 ## Test results (2026-12-04, M4.6.1 final safeguards)
 
@@ -597,10 +640,9 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Pending approvals
 
-1. Review of the M4.6.1 final safeguards (migration `20261211090000_audit_final_safeguards.sql`).
-2. Approval of the M4.7 plan (`docs/architecture/m4-7-audit-dashboard-plan.md`), including its listed decisions.
+1. Review of M4.7a and M4.7b together (decision 8) before M4.7c.
 
 ## Exact next actionable step
 
-Wait for the review of the final safeguards and for M4.7 implementation approval. Do not change M4.7 screens before
-approval; do not start M4.8 or M4.9.
+Implement M4.7b (Overview: run strip, at most four tiles, "Fix first", coverage bars, limitations; non-clickable
+masked URLs), then stop for review. Do not start M4.7c–f, M4.8 or M4.9 before approval.

@@ -5,6 +5,7 @@ import { buildRuleManifest } from '../supabase/functions/_shared/crawl/rule-mani
 import { PAGE_RULE_CATALOG } from '../supabase/functions/_shared/crawl/rules/engine.ts';
 import { SITE_RULE_VERSIONS } from '../supabase/functions/_shared/crawl/site-rules/catalog.ts';
 import { evaluateSiteRules } from '../supabase/functions/_shared/crawl/site-rules/engine.ts';
+import { RULE_CATALOG } from '../src/features/audit/ruleCatalog.ts';
 import { driveLinks, linkHarness } from './helpers/link-worker-harness.ts';
 import { siteInput, sitePage } from './helpers/site-rule-fixtures.ts';
 
@@ -27,6 +28,18 @@ test('every rule a site run executes has a reassessment requirement, and the tab
   const evidenceRules = [...inserts.matchAll(/^\s+\('([a-z0-9_.-]+)', '([a-z_]+)'/gm)].map((match) => match[1]).sort();
   assert.deepEqual(evidenceRules, Object.keys(buildRuleManifest().rules).sort(),
     'a rule without an entry could never be classified resolved or new; an extra entry would be dead data');
+});
+
+test('the dashboard catalog covers exactly the executed rules and the homepage rules (M4.7a)', () => {
+  const homepage = readFileSync(new URL('../supabase/functions/_shared/analysis/rules.ts', import.meta.url), 'utf8');
+  const homepageRules = [...homepage.matchAll(/finding\('([a-z0-9_.-]+)'/g)].map((match) => match[1]);
+  const expected = [...new Set([...Object.keys(buildRuleManifest().rules), ...homepageRules])].sort();
+  assert.equal(Object.keys(buildRuleManifest().rules).length, 38);
+  assert.deepEqual(Object.keys(RULE_CATALOG).sort(), expected, 'every rule has a name, an explanation and an evidence level; no unknown rule');
+  for (const [id, entry] of Object.entries(RULE_CATALOG)) {
+    assert.ok(entry.name.length > 3 && entry.whyItMatters.length > 20, id);
+    assert.ok(['confirmed', 'observed', 'advisory'].includes(entry.level), id);
+  }
 });
 
 test('rule titles and recommendations are fixed text without URLs (M4.6.1: they are shown to members as stored)', () => {

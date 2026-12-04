@@ -6,6 +6,7 @@ import {
   type FindingFilters, type FindingSort, getAuditOverview, getFinding, getFindingPages, getFindings, getHistory, getPage, getPages,
   getRun, type PageFilters, type PageSort,
 } from '@/src/lib/api/auditApi';
+import { getLinkReferrers, getPageInlinks } from '@/src/lib/api/auditComparisonApi';
 import type { Snapshot } from '@/src/lib/api/auditSchemas';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 
@@ -99,6 +100,30 @@ export function usePage(projectId: string, runId: string | null, pageId: string 
     enabled: Boolean(runId && pageId),
     queryFn: async ({ signal }) => unwrap(await getPage(projectId, runId ?? '', pageId ?? '', { signal }), 'Could not load the page.'),
     staleTime: Infinity,
+    gcTime: RESULTS_GC_MS,
+  });
+}
+
+/** The other pages of the run linking to a page (one cursor page). */
+export function usePageInlinks(projectId: string, runId: string | null, pageId: string | null, cursor: string | null) {
+  return useQuery({
+    queryKey: queryKeys.auditPageInlinks(projectId, runId ?? 'none', pageId ?? 'none', cursor),
+    enabled: Boolean(runId && pageId),
+    queryFn: async ({ signal }) =>
+      unwrap(await getPageInlinks(projectId, runId ?? '', pageId ?? '', { cursor }, { signal }), 'Could not load the linking pages.'),
+    staleTime: snapshotStale,
+    gcTime: RESULTS_GC_MS,
+  });
+}
+
+/** The pages of the run linking to one checked target (one cursor page). */
+export function useLinkReferrers(projectId: string, runId: string | null, checkId: number | null, cursor: string | null) {
+  return useQuery({
+    queryKey: queryKeys.auditLinkReferrers(projectId, runId ?? 'none', checkId ?? 0, cursor),
+    enabled: Boolean(runId && checkId),
+    queryFn: async ({ signal }) =>
+      unwrap(await getLinkReferrers(projectId, runId ?? '', checkId ?? 0, { cursor }, { signal }), 'Could not load the referring pages.'),
+    staleTime: snapshotStale,
     gcTime: RESULTS_GC_MS,
   });
 }

@@ -13,15 +13,18 @@ export type FindingSeverity = z.infer<typeof severitySchema>;
 export type FindingCategory = z.infer<typeof categorySchema>;
 export type FindingAttribution = z.infer<typeof attributionSchema>;
 
-const count = z.number().int().nonnegative();
-const counts = z.record(z.string(), count);
+export const count = z.number().int().nonnegative();
+export const counts = z.record(z.string(), count);
 const fetchStatus = z.enum(['fetched', 'failed']);
+const indexabilitySchema = z.enum(['indexable', 'non_indexable', 'unknown', 'not_collected']);
+/** Stored indexability reasons (noindex_meta_rendered, noindex_header, canonical_points_elsewhere, http_status_404, ...). */
+const reasons = z.array(z.string().max(64)).max(20).nullable();
 
 /** 'live' while a run is active: rows can still change, so totals and page counts are not stable. */
 export const snapshotSchema = z.enum(['final', 'live']);
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
-function listSchema<T extends z.ZodType>(item: T) {
+export function listSchema<T extends z.ZodType>(item: T) {
   return z.object({
     status: z.literal('ok'),
     snapshot: snapshotSchema.default('final'),
@@ -72,7 +75,8 @@ export const pageItemSchema = z.object({
   http_status: z.number().int().nullable(),
   fetch_status: fetchStatus,
   title: z.string().nullable(),
-  indexability: z.enum(['indexable', 'non_indexable', 'unknown', 'not_collected']),
+  indexability: indexabilitySchema,
+  indexability_reasons: reasons,
   word_count: z.number().int(),
   depth: z.number().int().nullable(),
   in_sitemap: z.boolean(),
@@ -105,33 +109,59 @@ export const pageDetailSchema = z.object({
     canonical_url: z.string().nullable(),
     canonical_kind: z.string().nullable(),
     indexability: z.string().nullable(),
+    indexability_reasons: reasons,
+    h1_count: z.number().int().nullable(),
+    lang: z.string().nullable(),
     depth: z.number().int().nullable(),
     inlinks_internal: z.number().int().nullable(),
     signal_status: z.record(z.string(), signalState).nullable(),
     in_sitemap: z.boolean(),
     fetched_at: z.string(),
+    /** Masked hops of our own request; null when not collected. */
+    redirect_chain: z.array(z.object({ url: z.string(), status: z.number().int().nullable() })).max(20).nullable(),
+    /** Masked alternates (query values and token-like segments replaced; implausible codes shown as ***); null: none declared. */
+    hreflang: z.array(z.object({ hreflang: z.string(), href: z.string().nullable() })).max(200).nullable(),
+    /** schema.org-like type names; anything else is shown as ***. */
+    structured_data_types: z.array(z.string()).max(50).nullable(),
+    truncated_fields: z.array(z.string()).max(50),
     findings: count,
     site_findings: count,
   }),
 });
 
+const ruleCoverageSchema = z.object({
+  status: z.enum(['evaluated', 'not_evaluated']), reason: z.string().optional(), evaluated: count, findings: count, skipped: counts.default({}),
+});
+const optionalCount = count.nullable().optional();
+
 export const overviewSchema = z.object({
   status: z.literal('ok'),
   snapshot: snapshotSchema,
   run: z.object({
-    id: uuidSchema, scope: z.enum(['homepage', 'site']), status: z.string(), partial: z.boolean(),
-    pages_total: z.number().int().nullable(), rule_manifest_source: z.string().nullable(), sitemap_truncated: z.boolean(),
+    id: uuidSchema, scope: z.enum(['homepage', 'site']), status: z.string(), stage: z.string().nullable(), partial: z.boolean(),
+    pages_total: z.number().int().nullable(), error_code: z.string().nullable(), created_at: z.string(), started_at: z.string().nullable(),
+    finished_at: z.string().nullable(), engine_version: z.string().nullable(), rule_manifest_source: z.string().nullable(),
+    robots_status: z.string().nullable(), sitemap_urls_found: z.number().int().nullable(), sitemap_truncated: z.boolean(),
   }),
   counts: z.object({
     findings_total: count, website_findings: count, limitations: count, page_findings: count, site_findings: count,
     by_severity: counts, by_category: counts, by_attribution: counts,
   }),
-  pages: z.object({ total: count, fetched: count, failed: count, by_status_class: counts }),
+  pages: z.object({
+    total: count, fetched: count, failed: count, by_status_class: counts,
+    by_indexability: counts, by_indexability_reason: counts, by_canonical_kind: counts, in_sitemap: count,
+  }),
   link_targets: z.object({ total: count, checked: count, unchecked: count, by_outcome: counts }),
   summary: z.object({
     pages_fetched: count, pages_failed: count, pages_skipped: count, page_findings: count,
+    pages_failed_by_attribution: counts.default({}),
     site_findings_stored: count, site_findings_omitted: count, site_findings_detected: count, limitations_total: count,
-    crawl_limitations: z.record(z.string(), z.unknown()),
+    site_rule_coverage: z.record(z.string(), ruleCoverageSchema).default({}),
+    crawl_limitations: z.object({
+      partial: z.boolean().optional(), skipped_by_reason: counts.default({}), link_checks_not_concluded: count.optional(),
+    }).default({ skipped_by_reason: {} }),
+    link_targets_eligible: optionalCount, link_targets_planned: optionalCount, broken_links: optionalCount,
+    broken_link_source_pages: optionalCount, redirected_links: optionalCount, duplicate_groups: optionalCount,
   }).nullable(),
 });
 
@@ -152,45 +182,6 @@ export const historyItemSchema = z.object({
 });
 export const historyListSchema = listSchema(historyItemSchema);
 
-export const linkTargetSchema = z.object({
-  id: z.number().int(), url: z.string(), state: z.string(), outcome: z.string().nullable(), error_code: z.string().nullable(),
-  http_status: z.number().int().nullable(), final_url: z.string().nullable(), broken_via_redirect: z.boolean().nullable(),
-  requests: count, observations: count, referring_pages: count,
-});
-export const linkTargetListSchema = listSchema(linkTargetSchema);
-
-export const comparisonItemSchema = z.object({
-  fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
-  // superseded (M4.6.1): only in the base run, and the newer run shows a different failure of the same page.
-  class: z.enum(['new', 'not_comparable_new', 'persistent', 'rule_changed', 'resolved', 'superseded', 'not_reassessed']),
-  basis: z.string().nullable(),
-  reason: z.string().nullable(),
-  rule_id: z.string(),
-  base_rule_version: z.number().int().nullable(),
-  rule_version: z.number().int().nullable(),
-  severity: severitySchema,
-  category: categorySchema,
-  title: z.string(),
-  scope: z.enum(['page', 'site']),
-  /** Masked display URL (every query value, fragments and token-like path segments replaced by ***). */
-  page_url: z.string().nullable(),
-  /** Who the finding was about in each run; they differ when, e.g., a website-confirmed failure is now seen by the provider only. */
-  base_attribution: attributionSchema.nullable(),
-  attribution: attributionSchema.nullable(),
-  base_finding_id: uuidSchema.nullable(),
-  finding_id: uuidSchema.nullable(),
-});
-export const comparisonSchema = listSchema(comparisonItemSchema).omit({ snapshot: true }).extend({
-  runs: z.record(z.enum(['base', 'compared']), z.object({ id: uuidSchema, partial: z.boolean(), manifest: z.string().nullable() })),
-  coverage: z.object({
-    base_pages: count, compared_pages: count, base_pages_reassessed: count, extractor_compatible: z.boolean(),
-    limitations: z.array(z.string()),
-  }),
-  counts: z.object({ total: count, by_class: counts, reasons: counts, attribution_changed: count }),
-});
-/** A comparison the server refused (same run, unfinished run, different scope, base not older). */
-export const incompatibleSchema = z.object({ status: z.literal('incompatible'), reason: z.string() });
-
 export type Paged<T> = { items: T[]; total: number; hasMore: boolean; nextCursor: string | null; snapshot: Snapshot };
 export type AuditFinding = z.infer<typeof findingItemSchema>;
 export type AuditFindingDetail = z.infer<typeof findingDetailSchema>['finding'];
@@ -200,6 +191,3 @@ export type AuditPageItem = z.infer<typeof pageItemSchema>;
 export type AuditPageDetail = z.infer<typeof pageDetailSchema>['page'];
 export type AuditOverview = z.infer<typeof overviewSchema>;
 export type AuditHistoryItem = z.infer<typeof historyItemSchema>;
-export type LinkTarget = z.infer<typeof linkTargetSchema>;
-export type Comparison = z.infer<typeof comparisonSchema>;
-export type ComparisonItem = z.infer<typeof comparisonItemSchema>;

@@ -48,26 +48,40 @@ function sortFindings(findings: AuditFindingDetail[], sort: unknown): AuditFindi
 function pageItem(detail: AuditPageDetail, findings: AuditFindingDetail[]) {
   return {
     id: detail.id, url: detail.url, final_url: detail.final_url, http_status: detail.http_status, fetch_status: detail.fetch_status,
-    title: detail.title, indexability: detail.indexability ?? 'not_collected', word_count: detail.word_count, depth: detail.depth,
+    title: detail.title, indexability: detail.indexability ?? 'not_collected', indexability_reasons: detail.indexability_reasons,
+    word_count: detail.word_count, depth: detail.depth,
     in_sitemap: detail.in_sitemap, internal_link_count: detail.internal_link_count, external_link_count: detail.external_link_count,
     fetched_at: detail.fetched_at, findings: findings.filter((f) => f.page?.id === detail.id && f.attribution === 'website').length,
     site_findings: detail.site_findings,
   };
 }
 
+const statusClass = (p: AuditPageDetail) =>
+  (p.fetch_status === 'failed' ? 'failed' : p.http_status === null ? 'unknown' : `${Math.floor(p.http_status / 100)}xx`);
+
 function overview(runId: string, findings: AuditFindingDetail[], pages: AuditPageDetail[]) {
   const website = findings.filter((finding) => finding.attribution === 'website');
   const tally = (values: string[]) => values.reduce<Record<string, number>>((acc, key) => ({ ...acc, [key]: (acc[key] ?? 0) + 1 }), {});
+  const run = historyRuns.find((item) => item.id === runId);
   return {
     status: 'ok', snapshot: 'final',
-    run: { id: runId, scope: 'homepage', status: 'succeeded', partial: false, pages_total: pages.length, rule_manifest_source: 'homepage_v1', sitemap_truncated: false },
+    run: {
+      id: runId, scope: 'homepage', status: 'succeeded', stage: 'completed', partial: false, pages_total: pages.length, error_code: null,
+      created_at: run?.created_at ?? '2026-11-20T10:00:00Z', started_at: run?.started_at ?? null, finished_at: run?.finished_at ?? null,
+      engine_version: 'v1', rule_manifest_source: 'homepage_v1', robots_status: null, sitemap_urls_found: null, sitemap_truncated: false,
+    },
     counts: {
       findings_total: findings.length, website_findings: website.length, limitations: findings.length - website.length,
       page_findings: findings.filter((f) => f.origin === 'page_rule').length, site_findings: findings.filter((f) => f.origin === 'site_rule').length,
       by_severity: tally(website.map((f) => f.severity)), by_category: tally(website.map((f) => f.category)),
       by_attribution: tally(findings.map((f) => f.attribution)),
     },
-    pages: { total: pages.length, fetched: pages.filter((p) => p.fetch_status === 'fetched').length, failed: 0, by_status_class: {} },
+    pages: {
+      total: pages.length, fetched: pages.filter((p) => p.fetch_status === 'fetched').length,
+      failed: pages.filter((p) => p.fetch_status === 'failed').length, by_status_class: tally(pages.map(statusClass)),
+      by_indexability: tally(pages.map((p) => p.indexability ?? 'not_collected')), by_indexability_reason: {},
+      by_canonical_kind: tally(pages.map((p) => p.canonical_kind ?? 'not_collected')), in_sitemap: pages.filter((p) => p.in_sitemap).length,
+    },
     link_targets: { total: 0, checked: 0, unchecked: 0, by_outcome: {} },
     summary: null,
   };
@@ -101,6 +115,8 @@ export function fixtureRpc(fn: string, args: Args, projectId: string = PROJECT_I
       const found = data.pages.find((item) => item.id === args.p_page_id);
       return found ? { status: 'ok', snapshot: 'final', page: found } : NOT_FOUND;
     }
+    case 'audit_page_inlinks':
+      return data.pages.some((item) => item.id === args.p_page_id) ? page([], args) : NOT_FOUND;
     default:
       return NOT_FOUND;
   }

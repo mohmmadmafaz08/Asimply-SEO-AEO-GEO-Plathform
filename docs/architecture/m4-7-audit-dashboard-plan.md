@@ -212,8 +212,10 @@ privilege inventory, pgTAP (values, tenant isolation, masking, cursors) and the 
   `audit_pages` items gain `indexability_reasons` (readable column already). Existing clients ignore new fields.
 - **1b `audit_page_inlinks(p_project_id, p_run_id, p_page_id, p_cursor, p_limit)`**: the fetched pages linking to a
   page (masked URL, title, HTTP status, occurrences), the same shape and cursor rules as `audit_link_referrers`.
-- **Not proposed**: any raw or table access; outgoing link lists (would need a masked `to_url_display`), hreflang
-  alternate lists and structured-data type names (decision 3).
+- **1c (decision 3, approved as projections)**: `analysis_pages.hreflang_display` (masked alternates, at most 200;
+  implausible language codes as `***`) and `structured_data_types_display` (schema.org-like names, at most 50; other
+  values as `***`), returned by `audit_page` as `hreflang` and `structured_data_types` with `truncated_fields`.
+- **Not proposed**: any raw or table access; outgoing link lists (would need a masked `to_url_display`).
 
 ## 7. Responsive strategy
 
@@ -274,6 +276,12 @@ exists today).
 
 Each step: tests first for new server code, full validation suite, docs, one commit, stop for review. Zero
 Firecrawl credits (fixtures and the recorded harness only).
+
+**Status (2026-12-04)**: all eight decisions approved (decision 3 as masked / allowlisted projections, decision 8 as
+review after a / b). M4.7a built: migration `20261212090000_audit_dashboard_projections.sql` (1a, 1b, 1c), client
+contracts, catalog (`src/features/audit/catalog/`), `evidenceLevels.ts`, `linkOutcomes.ts`; results and
+measurements in `docs/DEVELOPMENT_STATUS.md`. Evidence levels combine the catalog level with attribution and, for
+rules confirmed by repeated observations (`needsObservations`), the stored evidence.
 
 ## 12. Decisions requiring approval
 

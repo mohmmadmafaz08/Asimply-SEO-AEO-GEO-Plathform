@@ -14,5 +14,9 @@ export const queryKeys = {
     ['audit', projectId, 'finding-pages', runId, findingId, cursor] as const,
   auditPages: (projectId: string, runId: string, input: object) => ['audit', projectId, 'pages', runId, input] as const,
   auditPage: (projectId: string, runId: string, pageId: string) => ['audit', projectId, 'page', runId, pageId] as const,
+  auditPageInlinks: (projectId: string, runId: string, pageId: string, cursor: string | null) =>
+    ['audit', projectId, 'page-inlinks', runId, pageId, cursor] as const,
+  auditLinkReferrers: (projectId: string, runId: string, checkId: number, cursor: string | null) =>
+    ['audit', projectId, 'link-referrers', runId, checkId, cursor] as const,
   runHistory: (projectId: string) => ['audit', projectId, 'history'] as const,
 };

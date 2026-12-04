@@ -92,7 +92,8 @@ function page(overrides: Partial<AuditPageDetail> & Pick<AuditPageDetail, 'id'>)
     fetch_error_code: null, failure_attribution: null, title: null, meta_description: null, headings: [], internal_link_count: 0,
     external_link_count: 0, word_count: 0, word_count_source: null, canonical_url: null, canonical_kind: null, indexability: null,
     depth: null, inlinks_internal: null, signal_status: null, in_sitemap: false, fetched_at: '2026-11-28T09:00:05Z', findings: 0,
-    site_findings: 0, ...overrides,
+    site_findings: 0, indexability_reasons: null, h1_count: null, lang: null, redirect_chain: null, hreflang: null,
+    structured_data_types: null, truncated_fields: [], ...overrides,
   };
 }
 

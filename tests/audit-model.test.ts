@@ -132,12 +132,12 @@ test('breadcrumbs include the audit tab', () => {
   assert.deepEqual(buildBreadcrumbs('/app/p/p1/audit', context).map((crumb) => crumb.label), ['Org', 'Site', 'Website Audit']);
 });
 
-test('every implemented audit rule has catalog text, and the catalog has no unknown rules', () => {
+test('every homepage rule has catalog text, and no catalog text promises outcomes', () => {
   const source = readFileSync(new URL('../supabase/functions/_shared/analysis/rules.ts', import.meta.url), 'utf8');
   const ruleIds = [...source.matchAll(/finding\('([a-z0-9_.-]+)'/g)].map((match) => match[1]).sort();
   assert.ok(ruleIds.length >= 12);
-  assert.deepEqual(Object.keys(RULE_CATALOG).sort(), ruleIds);
+  for (const id of ruleIds) assert.ok(Object.hasOwn(RULE_CATALOG, id), id);
   for (const entry of Object.values(RULE_CATALOG)) {
-    assert.doesNotMatch(entry.whyItMatters, /rank(ing)?s? (higher|better|improve)|traffic|revenue|guarantee/i);
+    assert.doesNotMatch(entry.whyItMatters, /rank(ing)?s? (higher|better|improve)|traffic|revenue|guarantee|featured snippet|cited by/i);
   }
 });

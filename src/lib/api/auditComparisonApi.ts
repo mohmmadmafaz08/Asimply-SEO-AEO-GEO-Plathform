@@ -1,12 +1,13 @@
 import type { ApiResult } from '@/src/lib/types';
 import { apiErr, ok } from './client';
 import {
-  type Comparison, comparisonSchema, type ComparisonItem, type FindingCategory, type FindingSeverity, incompatibleSchema,
-  type LinkTarget, linkTargetListSchema, type Paged,
-} from './auditSchemas';
+  type Comparison, comparisonSchema, type ComparisonItem, incompatibleSchema, type LinkingPage, linkingPageListSchema, type LinkTarget,
+  linkTargetListSchema,
+} from './auditLinkSchemas';
+import type { FindingCategory, FindingSeverity, Paged } from './auditSchemas';
 import { callAudit, compactFilters, type PageRequest, pageArgs, pageRequestError, paged, type RpcOptions, validIds } from './auditRpc';
 
-// Link targets and run comparisons (M4.6 contracts; their screens come with M4.7).
+// Link targets, linking pages and run comparisons (M4.6 / M4.7a contracts).
 
 export type LinkTargetFilters = { q?: string; outcome?: string[] };
 
@@ -20,6 +21,32 @@ export async function getLinkTargets(
   return paged(await callAudit('audit_link_targets', {
     p_project_id: projectId, p_run_id: runId, p_filters: compactFilters(request.filters ?? {}), p_sort: request.sort ?? 'url', ...pageArgs(request),
   }, linkTargetListSchema, options));
+}
+
+const validCheckId = (checkId: number) => Number.isSafeInteger(checkId) && checkId > 0;
+
+/** The fetched pages of a run that link to one checked target, with occurrences per page. */
+export async function getLinkReferrers(
+  projectId: string, runId: string, checkId: number, request: PageRequest, options: RpcOptions = {},
+): Promise<ApiResult<Paged<LinkingPage> | null>> {
+  if (!validIds(projectId, runId) || !validCheckId(checkId)) return ok(null);
+  const problem = pageRequestError(request);
+  if (problem) return apiErr(problem, 'The requested page of referring pages is invalid.', false);
+  return paged(await callAudit('audit_link_referrers', {
+    p_project_id: projectId, p_run_id: runId, p_check_id: checkId, ...pageArgs(request),
+  }, linkingPageListSchema, options));
+}
+
+/** The other fetched pages of a run linking to a page internally; the total equals the page's inlink count. */
+export async function getPageInlinks(
+  projectId: string, runId: string, pageId: string, request: PageRequest, options: RpcOptions = {},
+): Promise<ApiResult<Paged<LinkingPage> | null>> {
+  if (!validIds(projectId, runId, pageId)) return ok(null);
+  const problem = pageRequestError(request);
+  if (problem) return apiErr(problem, 'The requested page of linking pages is invalid.', false);
+  return paged(await callAudit('audit_page_inlinks', {
+    p_project_id: projectId, p_run_id: runId, p_page_id: pageId, ...pageArgs(request),
+  }, linkingPageListSchema, options));
 }
 
 export type ComparisonClass = ComparisonItem['class'];

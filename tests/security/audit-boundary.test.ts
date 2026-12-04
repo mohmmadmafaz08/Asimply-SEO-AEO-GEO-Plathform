@@ -16,7 +16,7 @@ const api = `${env.API_URL}/rest/v1`;
 const publicKey = env.PUBLISHABLE_KEY ?? env.ANON_KEY;
 
 const SECRET = `s3cret-${randomUUID().slice(0, 8)}`;
-const ids = { orgA: randomUUID(), orgB: randomUUID(), projectA: randomUUID(), projectB: randomUUID(), runA: randomUUID(), pageA: randomUUID(), findingA: randomUUID() };
+const ids = { orgA: randomUUID(), orgB: randomUUID(), projectA: randomUUID(), projectB: randomUUID(), runA: randomUUID(), pageA: randomUUID(), pageB: randomUUID(), findingA: randomUUID() };
 const users = { a: `sec_user_a_${ids.orgA.slice(0, 8)}`, b: `sec_user_b_${ids.orgB.slice(0, 8)}` };
 
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -69,14 +69,16 @@ before(async () => {
   await asService('analysis_pages', [{ ...scope, id: ids.pageA, url: secretUrl('/reset'), normalized_url: secretUrl('/reset'), url_hash: hex(secretUrl('/reset')),
     final_url: secretUrl('/final'), canonical_url: secretUrl('/canon'), canonical_kind: 'other', fetch_status: 'fetched', http_status: 200, word_count: 1,
     depth: 1, source: 'link', redirect_chain: [{ url: secretUrl('/hop'), status: 301 }], head_source: { status: 'collected', http_status: 200 },
-    social: { 'og:url': secretUrl('/og') } }]);
+    social: { 'og:url': secretUrl('/og') }, hreflang: [{ hreflang: SECRET, href: secretUrl('/de') }], structured_data_types: ['Organization', `T${SECRET}?x`] }]);
+  await asService('analysis_pages', [{ ...scope, id: ids.pageB, url: secretUrl('/from'), normalized_url: secretUrl('/from'), url_hash: hex(secretUrl('/from')), fetch_status: 'fetched',
+    http_status: 200, word_count: 1, depth: 1, source: 'link' }]);
   await asService('analysis_findings', [{ ...scope, id: ids.findingA, page_id: ids.pageA, rule_id: 'canonical.points_elsewhere', rule_version: 1,
     category: 'canonical', severity: 'low', title: 'Probe finding', description: `See ${secretUrl('/d')}`, recommendation: 'Fix it.',
     evidence: { chain: [{ url: secretUrl('/e') }], [secretUrl('/key')]: 1 } }]);
   await asService('analysis_url_checks', [{ ...scope, url: secretUrl('/check'), url_hash: hex(secretUrl('/check')), final_url: secretUrl('/checked'),
     state: 'done', outcome: 'reachable', requests: 1, observations: [{ requests: [{ url: secretUrl('/obs') }] }] }]);
   await asService('analysis_page_links', [{ ...scope, page_id: ids.pageA, to_url: secretUrl('/to'), to_url_hash: hex(secretUrl('/to')), is_internal: true,
-    anchor_text: SECRET }]);
+    anchor_text: SECRET }, { ...scope, page_id: ids.pageB, to_url: secretUrl('/reset'), to_url_hash: hex(secretUrl('/reset')), is_internal: true, anchor_text: SECRET }]);
   await asService('analysis_crawl_urls', [{ ...scope, url: secretUrl('/frontier'), normalized_url: secretUrl('/frontier'), url_hash: hex(secretUrl('/frontier')),
     source: 'link', depth: 1, lease_key: `lease-${SECRET}` }]);
 });
@@ -91,6 +93,7 @@ test('direct table reads of originals are refused, whatever the shape of the req
   for (const path of [
     'analysis_pages?select=url', 'analysis_pages?select=*', 'analysis_pages?select=normalized_url', 'analysis_pages?select=final_url',
     'analysis_pages?select=canonical_url', 'analysis_pages?select=redirect_chain', 'analysis_pages?select=social', 'analysis_pages?select=head_source',
+    'analysis_pages?select=hreflang', 'analysis_pages?select=structured_data_types', 'analysis_pages?select=id&order=hreflang',
     `analysis_pages?select=id&url=like.*${SECRET}*`, 'analysis_pages?select=id&order=final_url',
     'analysis_runs?select=id,analysis_pages(url)', 'analysis_runs?select=id,analysis_findings(evidence)',
     'analysis_findings?select=description', 'analysis_findings?select=evidence', 'analysis_findings?select=recommendation',
@@ -105,7 +108,7 @@ test('direct table reads of originals are refused, whatever the shape of the req
 test('members read the masked display columns, directly and embedded, without the secret', async () => {
   const a = member(users.a);
   for (const path of [
-    'analysis_pages?select=url_display,final_url_display,canonical_url_display,redirect_chain_display',
+    'analysis_pages?select=url_display,final_url_display,canonical_url_display,redirect_chain_display,hreflang_display,structured_data_types_display',
     'analysis_runs?select=id,analysis_pages(url_display)', 'analysis_findings?select=description_display,evidence_display,recommendation_display',
     'analysis_url_checks?select=url_display,final_url_display,observation_count', 'projects?select=id,name,normalized_url',
   ]) {
@@ -113,7 +116,7 @@ test('members read the masked display columns, directly and embedded, without th
     assert.equal(reply.status, 200, `${path}: ${reply.text.slice(0, 200)}`);
     assert.doesNotMatch(reply.text, new RegExp(SECRET), `${path}: masked`);
   }
-  const pages = await request('analysis_pages?select=url_display', a);
+  const pages = await request(`analysis_pages?select=url_display&id=eq.${ids.pageA}`, a);
   assert.deepEqual(pages.json, [{ url_display: 'https://sec.example/reset?token=***&lang=***' }]);
 });
 
@@ -122,13 +125,17 @@ test('the audit RPCs return masked data, and search cannot probe a masked value'
   const base = { p_project_id: ids.projectA, p_run_id: ids.runA };
   for (const [fn, body] of [
     ['audit_run_overview', base], ['audit_findings', base], ['audit_finding', { ...base, p_finding_id: ids.findingA }], ['audit_pages', base],
-    ['audit_page', { ...base, p_page_id: ids.pageA }], ['audit_link_targets', base],
+    ['audit_page', { ...base, p_page_id: ids.pageA }], ['audit_link_targets', base], ['audit_page_inlinks', { ...base, p_page_id: ids.pageA }],
   ] as const) {
     const reply = await request(`rpc/${fn}`, a, { body });
     assert.equal(reply.status, 200, `${fn}: ${reply.text.slice(0, 200)}`);
     assert.match(reply.text, /"status": ?"ok"/, fn);
     assert.doesNotMatch(reply.text, new RegExp(SECRET), `${fn}: masked`);
   }
+  const inlinks = await request('rpc/audit_page_inlinks', a, { body: { ...base, p_page_id: ids.pageA } });
+  assert.deepEqual((inlinks.json as { total: number; items: { url: string }[] }).items.map((item) => item.url), ['https://sec.example/from?token=***&lang=***']);
+  const detail = await request('rpc/audit_page', a, { body: { ...base, p_page_id: ids.pageA } });
+  assert.deepEqual((detail.json as { page: { structured_data_types: string[] } }).page.structured_data_types, ['Organization', '***']);
   const searched = await request('rpc/audit_findings', a, { body: { ...base, p_filters: { q: SECRET } } });
   assert.equal((searched.json as { total: number }).total, 0, 'searching for the secret finds nothing');
   const pageSearch = await request('rpc/audit_pages', a, { body: { ...base, p_filters: { q: `token=${SECRET}` } } });
@@ -146,12 +153,15 @@ test('another organization sees nothing: tables filtered by RLS, RPCs answer not
   assert.deepEqual(reply.json, { status: 'not_found' });
   const wrongProject = await request('rpc/audit_findings', b, { body: { p_project_id: ids.projectB, p_run_id: ids.runA } });
   assert.deepEqual(wrongProject.json, { status: 'not_found' }, 'own project id with another tenant\'s run');
+  const inlinks = await request('rpc/audit_page_inlinks', b, { body: { p_project_id: ids.projectA, p_run_id: ids.runA, p_page_id: ids.pageA } });
+  assert.deepEqual(inlinks.json, { status: 'not_found' });
 });
 
 test('anonymous callers can read nothing and call no audit function', async () => {
   assertDenied(await request('analysis_pages?select=url_display', null), 'anon table');
   assertDenied(await request('analysis_runs?select=id', null), 'anon runs');
   assertDenied(await request('rpc/audit_findings', null, { body: { p_project_id: ids.projectA, p_run_id: ids.runA } }), 'anon rpc');
+  assertDenied(await request('rpc/audit_page_inlinks', null, { body: { p_project_id: ids.projectA, p_run_id: ids.runA, p_page_id: ids.pageA } }), 'anon inlinks');
 });
 
 test('forged, tampered and expired tokens are rejected before any query', async () => {
