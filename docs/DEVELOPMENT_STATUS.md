@@ -9,6 +9,24 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 comparison) approved for implementation** (plan `3a59a27`, all seven decisions approved; Part A `272a1ba` accepted),
 delivered as M4.8a–d in separate commits. M4.9 is not started. Public site-run creation stays disabled.
 
+## M4.8c as built: comparison explorer (plan §3.4)
+
+- **`ComparisonExplorer`** below the summary: source switch (native radio group, website findings by default, the
+  limitations option and its exact count always visible; when limitations are hidden a note says how many match,
+  with "Show analysis limitations"), search (title, rule, masked page address; sent once typing pauses), sort
+  (class, severity, title), chips for the seven classes (exact counts under every other filter), severity and
+  category, "Reset filters". Every filter is applied by the server to the whole comparison; all of them live in
+  the URL (`cclass`, `cseverity`, `ccategory`, `cq`, `csource`, `csort`) and survive refresh and back.
+- **Rows** (`ComparisonTable`, the Issues table pattern: table from 1280 px, cards below): class in words, title,
+  rule, masked page address (or "Site-wide"), severity, and per side present / the class's wording ("Not detected",
+  "Different failure", "Not reassessed"), rule version, evidence level and a non-website attribution. Addresses
+  are text, never links to the site.
+- **Pages**: server cursor pages of 25 with "Showing a–b of n matching changes" (exact total) and "Page n of m"; a
+  stale cursor returns to page 1. The overview and the explorer's first page share one request (same cache key).
+- **Tests**: unit (default source and counts, hidden-limitations note, URL filters reach the server, no-match
+  reset, rows), E2E (keyboard source switch, class and severity filters in the URL, refresh, reset, server pages,
+  search request count, back restores the filters) at desktop, tablet and mobile.
+
 ## M4.8b as built: /audit/compare inside Analysis History (plan §1, §3.1–§3.3)
 
 - **Route** `/app/p/:project/audit/compare` is part of Analysis History: the History tab stays selected, no sidebar

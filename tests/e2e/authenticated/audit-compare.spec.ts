@@ -67,6 +67,59 @@ test('another project\'s or an unknown analysis is not found, without saying whi
   await expect(page.getByRole('alert')).toContainText('do not exist for this project, or you do not have access to them');
 });
 
+// M4.8c: the explorer. Filters live in the URL and are applied by the server; pages come from the server's cursor.
+test('explorer: website findings by default, the limitations switch, class and severity filters in the URL', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}`));
+  const explorer = page.getByRole('region', { name: 'Compared findings' });
+  await expect(explorer.getByText('Showing 1–25 of 26 matching changes')).toBeVisible();
+  await expect(explorer.getByRole('note')).toContainText('2 analysis limitations match these filters and are not shown');
+  // The source switch is a native radio group: arrow keys move between website findings and limitations.
+  const source = explorer.getByRole('radiogroup', { name: 'Compare findings from' });
+  await source.getByRole('radio', { name: /^Website findings/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(source.getByRole('radio', { name: /^Analysis limitations/ })).toBeChecked();
+  await expect(page).toHaveURL(/csource=limitations/);
+  await expect(explorer.getByText('Showing 1–2 of 2 matching changes')).toBeVisible();
+  await expect(explorer.getByText(/describe what an analysis could not assess/)).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).not.toHaveURL(/csource=/);
+  const classes = explorer.getByRole('group', { name: 'Class' });
+  await classes.getByRole('button', { name: /^Superseded/ }).click();
+  await explorer.getByRole('group', { name: 'Severity' }).getByRole('button', { name: 'High' }).click();
+  await expect(page).toHaveURL(/cclass=superseded&cseverity=high/);
+  await expect(explorer.getByText('Showing 1–1 of 1 matching change')).toBeVisible();
+  await expect(explorer.getByText('Different failure').filter({ visible: true }).first()).toBeVisible();
+  await page.reload();
+  await expect(explorer.getByText('Showing 1–1 of 1 matching change')).toBeVisible();
+  await expect(classes.getByRole('button', { name: /^Superseded/ })).toHaveAttribute('aria-pressed', 'true');
+  await explorer.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(page).toHaveURL(new RegExp(`\\?base=${BASE}&current=${CURRENT}$`));
+});
+
+test('explorer: search is sent once typing pauses; pages come from the server and back restores the filters', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}`));
+  const explorer = page.getByRole('region', { name: 'Compared findings' });
+  await expect(explorer.getByText('Showing 1–25 of 26 matching changes')).toBeVisible();
+  const pager = explorer.getByRole('navigation', { name: 'Compared findings' });
+  await expect(pager).toContainText('Page 1 of 2');
+  await pager.getByRole('button', { name: 'Next' }).click();
+  await expect(explorer.getByText('Showing 26–26 of 26 matching changes')).toBeVisible();
+  await expect(pager).toContainText('Page 2 of 2');
+  const reads = recordReads(page);
+  await explorer.getByRole('searchbox', { name: 'Search compared findings' }).pressSequentially('page 1', { delay: 20 });
+  await expect(page).toHaveURL(/cq=page\+1/);
+  await expect(explorer.getByText(/^Showing 1–\d+ of \d+ matching changes?$/)).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(reads.filter((name) => name === 'audit_compare').length, `reads: ${reads.join(', ')}`).toBeLessThanOrEqual(2);
+  await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}&csort=title`));
+  await expect(explorer.getByRole('combobox', { name: /Sort by/ })).toHaveValue('title');
+  await page.goBack();
+  await expect(page).toHaveURL(/cq=page\+1/);
+  await expect(explorer.getByRole('searchbox', { name: 'Search compared findings' })).toHaveValue('page 1');
+});
+
 test('the comparison page fits the viewport', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'settled');
   await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}`));

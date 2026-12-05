@@ -9,7 +9,9 @@ import { runReference, SCOPE_LABELS } from '../model';
 import { resolvePair } from '../comparePair';
 import { errorMessage, useRunHistory } from '../useAudit';
 import { useComparison } from '../useComparison';
+import { useDebounced } from '../useDebounced';
 import { ComparePairPicker } from './ComparePairPicker';
+import { ComparisonExplorer } from './ComparisonExplorer';
 import { ComparePairProblem } from './ComparePairProblem';
 import { CompareRunBand } from './CompareRunBand';
 import { ComparisonSummary } from './ComparisonSummary';
@@ -41,8 +43,10 @@ export function CompareView({ projectId }: { projectId: string }) {
     setParams(applyCompareChange(new URLSearchParams(window.location.search), { baseId, currentId }), { replace: true });
   }, [proposed, setParams]);
 
-  const comparison = useComparison(projectId, pair?.baseId || null, pair?.currentId || null,
-    { filters: comparisonQuery(search.filters), sort: search.filters.sort, cursor: null });
+  // One request for the overview and the explorer's first page (same key); search is sent once typing pauses.
+  const query = useDebounced(search.filters.query);
+  const input = { filters: comparisonQuery({ ...search.filters, query }), sort: search.filters.sort };
+  const comparison = useComparison(projectId, pair?.baseId || null, pair?.currentId || null, { ...input, cursor: null });
 
   const body = () => {
     if (history.isPending || resolution.kind === 'loading' || resolution.kind === 'need_more') return <AuditSkeleton />;
@@ -87,6 +91,9 @@ export function CompareView({ projectId }: { projectId: string }) {
           <CompareRunBand projectId={projectId} comparison={data.comparison} />
           <ComparisonSummary comparison={data.comparison} selected={search.filters.classes}
             onToggle={(cls) => update((latest) => ({ filters: { ...latest.filters, classes: toggle(latest.filters.classes, cls) }, item: null }))} />
+          <ComparisonExplorer projectId={projectId} baseId={pair.baseId} currentId={pair.currentId} filters={search.filters} input={input}
+            onFiltersChange={(change) => update((latest) => ({ filters: change(latest.filters), item: null }))}
+            itemHref={(fingerprint) => comparePath(projectId, { baseId: pair.baseId, currentId: pair.currentId, filters: search.filters, item: fingerprint })} />
         </div>
       );
     };

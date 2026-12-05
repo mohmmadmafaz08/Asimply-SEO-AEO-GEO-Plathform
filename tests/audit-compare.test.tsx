@@ -123,3 +123,36 @@ test('history: compare entry points and skipped pages with their reasons', async
   // Website issues and limitations stay apart.
   assert.match(text, /3 website issues 2 limitations/);
 });
+
+// M4.8c: the explorer.
+
+test('explorer: website findings by default, exact totals, the limitations stay visible with their count', async () => {
+  const { html, text } = await renderAudit(`/app/p/${PROJECT_ID}/audit/compare?base=${BASE_RUN}&current=${CURRENT_RUN}`);
+  assert.match(text, /Compared findings/);
+  assert.match(text, /Showing 1–25 of 26 matching changes/);
+  assert.match(html, /<input type="radio"[^>]*checked=""[^>]*>Website findings<span[^>]*>26</);
+  assert.match(text, /Analysis limitations 2 /);
+  assert.match(text, /2 analysis limitations match these filters and are not shown/);
+  assert.match(html, /aria-label="Compared findings"/);
+  assert.match(html, /<nav[^>]*aria-label="Compared findings"/);
+});
+
+test('explorer: filters from the URL reach the server and the counts follow them', async () => {
+  const url = `/app/p/${PROJECT_ID}/audit/compare?base=${BASE_RUN}&current=${CURRENT_RUN}&cclass=superseded,resolved&csource=all&cq=page`;
+  const { html, text } = await renderAudit(url);
+  assert.match(text, /Showing 1–2 of 2 matching changes/);
+  assert.match(html, /aria-pressed="true"[^>]*>Superseded/);
+  assert.doesNotMatch(text, /analysis limitations? match(es)? these filters and (is|are) not shown/);
+  assert.match(text, /describe what an analysis could not assess/);
+  const none = await renderAudit(`/app/p/${PROJECT_ID}/audit/compare?base=${BASE_RUN}&current=${CURRENT_RUN}&cq=nothing-matches`);
+  assert.match(none.text, /No compared findings match the selected filters\./);
+});
+
+test('explorer rows: class in words, both sides, masked addresses as text, a details link per row', async () => {
+  const { html, text } = await renderAudit(`/app/p/${PROJECT_ID}/audit/compare?base=${BASE_RUN}&current=${CURRENT_RUN}&cclass=superseded,not_reassessed,resolved&csource=all`);
+  assert.match(text, /Different failure/);
+  assert.match(text, /Not reassessed/);
+  assert.match(text, /Not detected/);
+  assert.match(html, new RegExp(`href="/app/p/${PROJECT_ID}/audit/compare\\?base=${BASE_RUN}&amp;current=${CURRENT_RUN}&amp;cclass=[^"]*&amp;item=6{64}"`));
+  assert.doesNotMatch(html, /<a[^>]*href="https?:/);
+});

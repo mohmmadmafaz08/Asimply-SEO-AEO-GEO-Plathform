@@ -1164,6 +1164,10 @@ recovery actions). The screen shows both runs' facts (dates, scope, pages fetche
 reasons, partial flag, engine version, manifest source; "not recorded" instead of 0), the comparison's coverage and
 the seven class counts. No improvement percentage, score or chart.
 
+**M4.8c, explorer.** Source (website findings by default; limitations one switch away, their count always shown),
+search, sort, class / severity / category filters, all in the URL and all applied by `audit_compare` to the whole
+comparison; exact totals; cursor pages of 25. The overview and the explorer's first page are one request.
+
 ## 16. Acceptance criteria
 
 - A site run of the validation site discovers URLs from robots.txt, sitemaps and links within scope; respects
