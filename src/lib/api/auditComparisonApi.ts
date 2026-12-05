@@ -57,23 +57,31 @@ export async function getPageInlinks(
 }
 
 export type ComparisonClass = ComparisonItem['class'];
-export type ComparisonFilters = { class?: ComparisonClass[]; severity?: FindingSeverity[]; category?: FindingCategory[] };
+export type ComparisonSource = 'website' | 'limitations';
+export type ComparisonSort = 'class' | 'severity' | 'title';
+export type ComparisonFilters = {
+  class?: ComparisonClass[]; severity?: FindingSeverity[]; category?: FindingCategory[]; q?: string; source?: ComparisonSource;
+  /** Exact compared findings (64-character hex digests), e.g. the item a shared detail link names. */
+  fingerprint?: string[];
+};
 
 /**
- * Findings of an older (base) and a newer run of the same project, classified as new, persistent, resolved,
- * not reassessed, not comparable new or rule changed. Resolved and new need evidence about the same subject
+ * Findings of an older (base) and a newer run of the same project, in seven classes: new, not comparable new,
+ * persistent, rule changed, resolved, superseded, not reassessed. Resolved and new need evidence about the same subject
  * in the other run; the coverage and limitations are returned with the list.
  */
 export type ComparisonResult = { kind: 'ok'; comparison: Comparison } | { kind: 'incompatible'; reason: string };
 
 export async function getComparison(
-  projectId: string, baseRunId: string, runId: string, request: PageRequest & { filters?: ComparisonFilters }, options: RpcOptions = {},
+  projectId: string, baseRunId: string, runId: string, request: PageRequest & { filters?: ComparisonFilters; sort?: ComparisonSort },
+  options: RpcOptions = {},
 ): Promise<ApiResult<ComparisonResult | null>> {
   if (!validIds(projectId, baseRunId, runId)) return ok(null);
   const problem = pageRequestError(request);
   if (problem) return apiErr(problem, 'The requested page of the comparison is invalid.', false);
   const result = await callAudit('audit_compare', {
-    p_project_id: projectId, p_base_run_id: baseRunId, p_run_id: runId, p_filters: compactFilters(request.filters ?? {}), ...pageArgs(request),
+    p_project_id: projectId, p_base_run_id: baseRunId, p_run_id: runId, p_filters: compactFilters(request.filters ?? {}),
+    p_sort: request.sort ?? 'class', ...pageArgs(request),
   }, comparisonSchema.or(incompatibleSchema), options);
   if (!result.ok || !result.data) return result as ApiResult<ComparisonResult | null>;
   return ok(result.data.status === 'incompatible'

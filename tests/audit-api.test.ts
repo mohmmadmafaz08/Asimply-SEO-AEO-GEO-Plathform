@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAuditOverview, getFinding, getFindings, getHistory, getPages, getRun } from '../src/lib/api/auditApi.ts';
 import { getComparison, getLinkTargets } from '../src/lib/api/auditComparisonApi.ts';
+import { queryKeys } from '../src/lib/api/queryKeys.ts';
+import { COMPARISON_ENGINE, samePair } from '../src/features/audit/useComparison.ts';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const RUN = '22222222-2222-4222-8222-222222222222';
@@ -135,7 +137,8 @@ test('link targets and comparisons use their own bounded contracts', async () =>
   assert.deepEqual((await getComparison(PROJECT, RUN, PAGE, {}, { client: refused.client })).data, { kind: 'incompatible', reason: 'base_not_older' });
   const compared = rpcClient({ data: {
     status: 'ok', limit: 25, total: 1, returned: 1, has_more: false, next_cursor: null,
-    runs: { base: { id: RUN, partial: false, manifest: 'recorded' }, compared: { id: PAGE, partial: true, manifest: 'recorded' } },
+    runs: { base: { id: RUN, created_at: '2026-12-01T10:00:00Z', partial: false, manifest: 'recorded' },
+      compared: { id: PAGE, created_at: '2026-12-02T10:00:00Z', partial: true, manifest: 'recorded' } },
     coverage: { base_pages: 10, compared_pages: 9, base_pages_reassessed: 9, extractor_compatible: true, limitations: ['compared_run_partial'] },
     counts: { total: 1, by_class: { not_reassessed: 1 }, reasons: { page_not_crawled: 1 }, attribution_changed: 0 },
     items: [{ fingerprint: 'a'.repeat(64), class: 'not_reassessed', basis: null, reason: 'page_not_crawled', rule_id: 'content.thin',
@@ -146,4 +149,42 @@ test('link targets and comparisons use their own bounded contracts', async () =>
   assert.ok(comparison.ok && comparison.data?.kind === 'ok');
   assert.deepEqual(comparison.data.comparison.coverage.limitations, ['compared_run_partial']);
   assert.deepEqual(compared.calls[0].args.p_filters, { class: ['not_reassessed'] });
+  assert.equal(compared.calls[0].args.p_sort, 'class', 'an older-style call still sends the default sort');
+});
+
+test('M4.8a: comparison search, source and sort are sent; the new fields are parsed and stay optional', async () => {
+  const runs = { base: { id: RUN, created_at: '2026-12-01T10:00:00Z', partial: false, manifest: 'recorded', scope: 'site', engine_version: 'v2' },
+    compared: { id: PAGE, created_at: '2026-12-02T10:00:00Z', partial: false, manifest: null, scope: 'site', engine_version: null } };
+  const item = { fingerprint: 'b'.repeat(64), class: 'superseded', basis: 'different_failure', reason: null, rule_id: 'availability.not_found',
+    base_rule_version: 1, rule_version: null, severity: 'high', category: 'availability', title: 'Page not found', scope: 'page',
+    page_url: 'https://example.test/old', base_attribution: 'website', attribution: null, base_finding_id: FINDING, finding_id: null,
+    base_page_id: PAGE, page_id: null, base_evidence_level: 'confirmed', evidence_level: null };
+  const client = rpcClient({ data: {
+    status: 'ok', sort: 'severity', limit: 25, total: 1, returned: 1, has_more: false, next_cursor: null, runs,
+    coverage: { base_pages: 10, compared_pages: 10, base_pages_reassessed: 10, extractor_compatible: true, limitations: [] },
+    counts: { total: 3, by_class: { superseded: 1, persistent: 2 }, reasons: {}, attribution_changed: 1,
+      matched_by_class: { superseded: 1 }, matched_by_source: { website: 1, limitations: 0 } },
+    items: [item],
+  } });
+  const result = await getComparison(PROJECT, RUN, PAGE, { filters: { q: '  /old  ', source: 'website', severity: [] }, sort: 'severity', limit: 25 },
+    { client: client.client });
+  assert.ok(result.ok && result.data?.kind === 'ok');
+  assert.deepEqual(client.calls[0].args.p_filters, { q: '/old', source: 'website' }, 'blank search trimmed, empty lists dropped');
+  assert.equal(client.calls[0].args.p_sort, 'severity');
+  assert.deepEqual(result.data.comparison.counts.matched_by_source, { website: 1, limitations: 0 });
+  assert.equal(result.data.comparison.items[0].base_page_id, PAGE);
+  assert.equal(result.data.comparison.runs.compared.engine_version, null, 'not recorded stays null');
+});
+
+test('M4.8a: comparison cache keys hold project, engine, both runs and the input; placeholders only within one pair', () => {
+  const input = { filters: { class: ['new' as const], fingerprint: ['c'.repeat(64)] }, sort: 'class' as const, cursor: null };
+  const key = queryKeys.auditComparison(PROJECT, COMPARISON_ENGINE, RUN, PAGE, input);
+  assert.deepEqual(key, ['audit', PROJECT, 'compare', COMPARISON_ENGINE, RUN, PAGE, input]);
+  const otherFilters = queryKeys.auditComparison(PROJECT, COMPARISON_ENGINE, RUN, PAGE, { ...input, cursor: 'x' });
+  assert.equal(samePair(otherFilters, key), true, 'another page or filter of the same pair may stay on screen while loading');
+  assert.equal(samePair(queryKeys.auditComparison(PROJECT, COMPARISON_ENGINE, FINDING, PAGE, input), key), false, 'another baseline never');
+  assert.equal(samePair(queryKeys.auditComparison(PROJECT, COMPARISON_ENGINE, RUN, FINDING, input), key), false, 'another current run never');
+  assert.equal(samePair(queryKeys.auditComparison(FINDING, COMPARISON_ENGINE, RUN, PAGE, input), key), false, 'another project never');
+  assert.equal(samePair(queryKeys.auditComparison(PROJECT, 'compare-v3', RUN, PAGE, input), key), false, 'another engine never');
+  assert.equal(samePair(undefined, key), false);
 });

@@ -16,7 +16,8 @@ const api = `${env.API_URL}/rest/v1`;
 const publicKey = env.PUBLISHABLE_KEY ?? env.ANON_KEY;
 
 const SECRET = `s3cret-${randomUUID().slice(0, 8)}`;
-const ids = { orgA: randomUUID(), orgB: randomUUID(), projectA: randomUUID(), projectB: randomUUID(), runA: randomUUID(), pageA: randomUUID(), pageB: randomUUID(), findingA: randomUUID() };
+const ids = { orgA: randomUUID(), orgB: randomUUID(), projectA: randomUUID(), projectB: randomUUID(), runA: randomUUID(), pageA: randomUUID(), pageB: randomUUID(), findingA: randomUUID(),
+  runA2: randomUUID(), pageA2: randomUUID(), findingA2: randomUUID() };
 const users = { a: `sec_user_a_${ids.orgA.slice(0, 8)}`, b: `sec_user_b_${ids.orgB.slice(0, 8)}` };
 
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -79,6 +80,14 @@ before(async () => {
     state: 'done', outcome: 'reachable', requests: 1, observations: [{ requests: [{ url: secretUrl('/obs') }] }] }]);
   await asService('analysis_page_links', [{ ...scope, page_id: ids.pageA, to_url: secretUrl('/to'), to_url_hash: hex(secretUrl('/to')), is_internal: true,
     anchor_text: SECRET }, { ...scope, page_id: ids.pageB, to_url: secretUrl('/reset'), to_url_hash: hex(secretUrl('/reset')), is_internal: true, anchor_text: SECRET }]);
+  // M4.8a: a newer run of project A for the comparison probe.
+  await asService('analysis_runs', [{ id: ids.runA2, project_id: ids.projectA, organization_id: ids.orgA, requested_by: users.a, scope: 'site', page_limit: 10,
+    status: 'succeeded', stage: 'completed', finished_at: new Date().toISOString(), created_at: new Date(Date.now() + 60_000).toISOString() }]);
+  const scope2 = { project_id: ids.projectA, organization_id: ids.orgA, run_id: ids.runA2 };
+  await asService('analysis_pages', [{ ...scope2, id: ids.pageA2, url: secretUrl('/later'), normalized_url: secretUrl('/later'), url_hash: hex(secretUrl('/later')),
+    fetch_status: 'fetched', http_status: 200, word_count: 1, depth: 1, source: 'link' }]);
+  await asService('analysis_findings', [{ ...scope2, id: ids.findingA2, page_id: ids.pageA2, rule_id: 'content.thin', rule_version: 1,
+    category: 'content', severity: 'low', title: 'Probe later finding', description: `See ${secretUrl('/later-d')}`, recommendation: 'Fix it.', evidence: { url: secretUrl('/later-e') } }]);
   await asService('analysis_crawl_urls', [{ ...scope, url: secretUrl('/frontier'), normalized_url: secretUrl('/frontier'), url_hash: hex(secretUrl('/frontier')),
     source: 'link', depth: 1, lease_key: `lease-${SECRET}` }]);
 });
@@ -181,6 +190,37 @@ test('one link target (M4.7e) is masked for members, not_found for another tenan
   const wrongProject = await request('rpc/audit_link_target', member(users.b), { body: { ...base, p_project_id: ids.projectB, p_check_id: checkId } });
   assert.deepEqual(wrongProject.json, { status: 'not_found' }, 'own project id with another tenant\'s run');
   assertDenied(await request('rpc/audit_link_target', null, { body: { ...base, p_check_id: checkId } }), 'anon link target');
+});
+
+test('M4.8a comparison over PostgREST: masked, searchable only by display values, tenant-bound, refused to anonymous callers', async () => {
+  const body = { p_project_id: ids.projectA, p_base_run_id: ids.runA, p_run_id: ids.runA2 };
+  const own = await request('rpc/audit_compare', member(users.a), { body });
+  assert.equal(own.status, 200, own.text.slice(0, 200));
+  assert.match(own.text, /"status": ?"ok"/);
+  assert.doesNotMatch(own.text, new RegExp(SECRET), 'no original address, evidence or description');
+  const items = (own.json as { items: { fingerprint: string; page_url: string | null; base_page_id: string | null; page_id: string | null }[] }).items;
+  assert.ok(items.some((item) => item.page_url === 'https://sec.example/later?token=***&lang=***'), 'masked page URL');
+  assert.ok(items.some((item) => item.page_id === ids.pageA2) && items.some((item) => item.base_page_id === ids.pageA), 'page ids per run');
+  const sorted = await request('rpc/audit_compare', member(users.a), { body: { ...body, p_sort: 'title', p_filters: { source: 'website' } } });
+  assert.equal(sorted.status, 200, `PostgREST resolves the call with p_sort: ${sorted.text.slice(0, 200)}`);
+  const searched = await request('rpc/audit_compare', member(users.a), { body: { ...body, p_filters: { q: SECRET } } });
+  assert.equal((searched.json as { total: number }).total, 0, 'searching for the secret finds nothing');
+  const one = await request('rpc/audit_compare', member(users.a), { body: { ...body, p_filters: { fingerprint: [items[0].fingerprint] } } });
+  assert.equal((one.json as { total: number }).total, 1, 'one compared finding by fingerprint');
+  const badFingerprint = await request('rpc/audit_compare', member(users.a), { body: { ...body, p_filters: { fingerprint: ['<script>'] } } });
+  assert.equal(badFingerprint.status, 400);
+  assert.match(badFingerprint.text, /INVALID_FILTER/);
+  const badSort = await request('rpc/audit_compare', member(users.a), { body: { ...body, p_sort: 'newest' } });
+  assert.equal(badSort.status, 400);
+  assert.match(badSort.text, /INVALID_SORT/);
+  assert.deepEqual((await request('rpc/audit_compare', member(users.b), { body })).json, { status: 'not_found' }, 'another tenant');
+  assert.deepEqual((await request('rpc/audit_compare', member(users.b), { body: { ...body, p_project_id: ids.projectB } })).json,
+    { status: 'not_found' }, 'own project id with another tenant\'s runs');
+  assertDenied(await request('rpc/audit_compare', null, { body }), 'anon comparison');
+  const history = await request('rpc/audit_history', member(users.a), { body: { p_project_id: ids.projectA } });
+  assert.equal(history.status, 200);
+  assert.doesNotMatch(history.text, new RegExp(SECRET), 'history is masked');
+  assertDenied(await request('rpc/audit_history', null, { body: { p_project_id: ids.projectA } }), 'anon history');
 });
 
 test('anonymous callers can read nothing and call no audit function', async () => {

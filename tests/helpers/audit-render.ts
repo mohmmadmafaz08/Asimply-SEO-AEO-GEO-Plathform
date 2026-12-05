@@ -2,7 +2,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ApiResult } from '../../src/lib/types.ts';
 import { getAuditOverview, getFinding, getFindingFacets, getFindingPages, getFindings, getHistory, getPage, getPages } from '../../src/lib/api/auditApi.ts';
-import { getLinkReferrers, getLinkTarget, getLinkTargets } from '../../src/lib/api/auditComparisonApi.ts';
+import { getComparison, getLinkReferrers, getLinkTarget, getLinkTargets } from '../../src/lib/api/auditComparisonApi.ts';
+import { COMPARISON_PAGE_SIZE, type ComparisonInput } from '../../src/features/audit/useComparison.ts';
 import { fixtureRpc } from '../fixtures/audit-rpc.ts';
 
 // Static rendering never runs queries. This helper renders, answers every audit query the render created
@@ -37,6 +38,11 @@ async function answer(key: readonly unknown[]): Promise<unknown> {
     case 'link-target': return data(await getLinkTarget(projectId, runId, input, options));
     case 'link-referrers': return data(await getLinkReferrers(projectId, runId, input, { cursor: extra }, options));
     case 'history': return { pages: [data(await getHistory(projectId, { limit: 20 }, options))], pageParams: [null] };
+    case 'compare': {
+      // ['audit', projectId, 'compare', engine, baseRunId, runId, input]
+      const [, , , , baseRunId, compared, request] = key as [string, string, string, string, string, string, ComparisonInput];
+      return data(await getComparison(projectId, baseRunId, compared, { ...request, limit: COMPARISON_PAGE_SIZE }, options));
+    }
     default: throw new Error(`No fixture answer for audit query ${JSON.stringify(key)}`);
   }
 }

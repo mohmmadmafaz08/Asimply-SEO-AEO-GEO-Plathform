@@ -1,13 +1,69 @@
 # Development status
 
-Last updated: 2026-12-04. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-05. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
 ## Current milestone
 
 **M4.7 (Website Audit dashboard) accepted** (plan `255c943`; M4.7a `da92ddc` … M4.7f `8c9397b`). **M4.8 (historical
-comparison) is in planning**: Part A safeguards below are built. The comparison screens are not started and wait for
-approval of `docs/architecture/m4-8-comparison-plan.md`. M4.9 is not started. Public site-run creation stays disabled.
+comparison) approved for implementation** (plan `3a59a27`, all seven decisions approved; Part A `272a1ba` accepted),
+delivered as M4.8a–d in separate commits. M4.9 is not started. Public site-run creation stays disabled.
+
+## M4.8a as built: comparison data layer (plan §2, §7, §8)
+
+Migration `20261216090000_audit_compare_v2.sql` (forward-only, local only).
+
+- **`audit_compare` v2**: the `paired` CTE is `MATERIALIZED` (the reassessment ran about three times per unmatched
+  finding before). Classification code is unchanged (same helpers, seven classes incl. `superseded`, same reasons
+  and bases). New: filter `q` (title, rule id, the finding page's masked URL; never an original URL), filter `source`
+  (`website`: either run attributes the finding to the website; `limitations`: either run does not, so an attribution
+  change appears in both), filter `fingerprint` (1–50 digests: the item a shared detail link names), `p_sort`
+  (`class` default, `severity`, `title`; bound into the cursor), item fields `base_page_id`, `page_id`,
+  `other_page_id` (a finding of one run only: the page with the same address in the other run, e.g. the page now
+  failing differently), `base_evidence_level` / `evidence_level`, `runs.*.scope` / `engine_version`, and counts
+  `matched_by_class` (each class under every active filter except class) and `matched_by_source` (under every filter
+  except source). `by_class`, `reasons`, `total` keep their meaning.
+- **Signature**: `p_sort` added last with a default. The six-argument function is dropped first, so exactly one
+  `audit_compare` exists (no ambiguous overload for PostgREST or positional callers); grants re-created explicitly
+  (`authenticated`, `service_role`); security invoker under RLS unchanged; the privilege inventory updated.
+- **`audit_history`** (same signature): `engine_version`, `rule_manifest_source` (null when not recorded; homepage
+  runs `homepage_v1`), summary `pages_skipped` and `skipped_by_reason` (null for summaries written before skip
+  reasons were recorded, never `{}`; a run without a summary has `summary: null`, no zeros).
+- **Client**: optional schema fields (older servers still parse), `getComparison` sends `p_sort` and the new filters,
+  `useComparison` (key `['audit', project, 'compare', engine, base, current, input]`; 15 min stale time, 10 min gc,
+  memory only; engine `compare-v2` to bump with any classification change; the previous result stays on screen only
+  while another page or filter of the SAME pair loads, never across a change of either run, project or engine).
+  Sign-out, user switch and organization switch clear it with every `audit` key (`src/lib/session.tsx`).
+- **Equivalence (complete result sets)**: `scripts/bench/audit-compare-equivalence.sql` compares the committed v1
+  function (rebuilt from `20261210090100`) with v2 on the benchmark seed: every compatible and incompatible pair of a
+  project (site and homepage), 11 filter sets each (every class, severity, category, combined), all rows in order,
+  plus `matched_by_class` / `matched_by_source` against the class- and source-filtered totals. Three passes: the
+  seed; derived cases (60 superseded failures with our own 500, 80 changed rule versions, 40 provider-attributed
+  findings); a partial current run with a baseline without manifest. 627 calls, 741,535 rows: 0 differences,
+  0 count mismatches (derived classes: new 2,646, resolved 2,102, persistent 12,120, superseded 60, rule changed 80,
+  not reassessed 888, not comparable new 404).
+- **Performance** (300 × 300, 18,300 classified rows, through PostgREST with RLS, 15 iterations after 2 warm-ups,
+  `scripts/bench/audit-compare-bench.mjs`): warm run p50 / p95 first page 744 / 842 ms, next page 744 / 815, page 5
+  756 / 827, 100 per page 764 / 919, class resolved 674 / 710, not reassessed 664 / 703, source website 731 / 769,
+  limitations 652 / 757, search 739 / 878, severity sort page 3 765 / 821, title sort 745 / 807, combined filters
+  674 / 722, counts only 964 / 1,344; concurrency p95 3: 1,309, 5: 1,457, 10: 3,218 ms. Cold (database container
+  restarted just before): first call 3,004 ms; the first scenarios of that run stayed elevated (p95 up to 1,925 ms)
+  while the cache warmed, the later ones matched the warm run. In-database A/B in one session (12 alternating calls,
+  `authenticated`): v1 p50 1,903 / p95 2,323 ms → v2 890 / 1,076 ms. Target (warm p95 ≤ 1.5 s): met. Isolation:
+  another tenant gets `not_found`. Measured on this machine (12 CPUs, 7.4 GB RAM, ~0.9 GB free); HTTP timings vary by
+  ±40 % here.
+- **Tests**: pgTAP 858 (was 805; `audit_compare_test.sql`: classes unchanged, exact item keys, page ids per run,
+  `other_page_id`, evidence levels, counts under the other filters, source, search (rule id, masked URL, literal
+  wildcards, case), fingerprint lookup and validation, sort and cursor walks, cursor bound to sort and search,
+  existing six-argument callers (positional and named), exactly one function, anon refused, partial-run limitation,
+  masked URL with a secret query value (not in the result, not searchable), cross-project and mixed-tenant pairs
+  `not_found`, history fields and not-recorded values, history isolation); HTTP probes 10/10 (new comparison probe:
+  masked, page ids, sort through PostgREST, search for a secret finds nothing, fingerprint lookup, malformed
+  fingerprint 400, other tenant and mixed project `not_found`, anon refused, history masked); unit (contract, optional
+  fields, sent filters, cache keys and the same-pair placeholder rule).
+- **Local environment note**: Windows reserved TCP 54229–54328 (WinNAT) after a Docker restart, so the local stack
+  ran on 553xx for this session through an uncommitted `supabase/config.toml` edit; nothing in the repository depends
+  on the port.
 
 ## M4.8 plan and comparison performance (Parts B–E)
 
@@ -17,7 +73,8 @@ seeded 300 vs 300 comparison (18,300 rows, 15 iterations through PostgREST): fir
 every page, filter and limit costs the same because each call classifies every row. Root cause: the `paired` CTE is
 not materialized, so the reassessment runs about 3 times per unmatched finding (1,145 `site_reassessment` calls for
 400 findings). Materializing it gives identical results and p50 899 ms / p95 1,031 ms (10 concurrent p50 4,316 →
-2,053 ms); measured on a temporary local copy only, nothing is committed. Next step: approval of the plan, then M4.8a.
+2,053 ms); measured on a temporary local copy only at the time. The plan was approved on 2026-12-05 and the fix
+shipped in M4.8a (above).
 
 ## M4.8 Part A as built: final M4.7 safeguards (link coverage terms, truncated addresses)
 

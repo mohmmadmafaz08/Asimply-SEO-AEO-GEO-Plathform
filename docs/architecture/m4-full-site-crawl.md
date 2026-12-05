@@ -923,8 +923,8 @@ and unknown ids look the same). Execute is revoked from `PUBLIC` and `anon` and 
 | `audit_pages(project, run, filters, sort, cursor, limit)` | pages with website finding counts and site findings listing them; filters `q`, `status_class[]`, `indexability[]`, `fetch_status[]`, `in_sitemap`, `has_findings`; sorts `url`, `http_status`, `findings`, `words` |
 | `audit_page(project, run, page)` | stored observations of one page (its findings are read through `audit_findings`, paginated) |
 | `audit_link_targets(project, run, filters, sort, cursor, limit)` / `audit_link_referrers(project, run, check, cursor, limit)` | link-checked targets with outcome and referring-page counts; the fetched pages linking to one target |
-| `audit_history(project, filters, cursor, limit)` | runs newest first with summary counts |
-| `audit_compare(project, base_run, run, filters, cursor, limit)` | comparison (below) |
+| `audit_history(project, filters, cursor, limit)` | runs newest first with summary counts; since M4.8a also `engine_version`, `rule_manifest_source`, summary `pages_skipped` and `skipped_by_reason` (null when not recorded) |
+| `audit_compare(project, base_run, run, filters, cursor, limit, sort)` | comparison (below; `sort` and the filters `q`, `source`, `fingerprint` since M4.8a, §15.10) |
 
 Lists return `{status, snapshot, items, total, returned, has_more, next_cursor, limit}`: `total` is the exact
 filtered count, `returned` the items in this response; nothing is truncated silently. `snapshot` is `final` for
@@ -1141,6 +1141,21 @@ unchanged (geometric mean of 57 p50 ratios 0.98); comparison 300 × 300 2,059 �
 (the machine was ~35% slower than for the measurements above; within run-to-run noise). The test JWT fixture is now
 generated at test time from random claims (`alg: none`, never signed), so the repository holds no token-shaped literal
 and no published sample token; the secret scanner is unchanged.
+
+### 15.10 Phase 4.8 as built (historical comparison)
+
+Plan and deviations: `docs/architecture/m4-8-comparison-plan.md`; measurements and tests: `docs/DEVELOPMENT_STATUS.md`.
+
+**M4.8a, data layer** (`20261216090000_audit_compare_v2.sql`). `audit_compare(project, base_run, run, filters, cursor,
+limit, sort)` keeps every classification of §15.8/§15.9 and adds: `MATERIALIZED` pairing (evaluated once per row;
+2.1× faster at 300 × 300); filters `q`, `source` (`website` / `limitations`, by either run's attribution),
+`fingerprint`; sorts `class` (default), `severity`, `title`, each `(sort_a, sort_b, title, fingerprint)` in `ORDER BY`
+and keyset alike, bound into the cursor; per item `base_page_id`, `page_id`, `other_page_id`, both evidence levels;
+counts `matched_by_class` and `matched_by_source` (disjunctive, like the Issues facets); `runs.*.scope` and
+`engine_version`. `audit_history` adds engine version, manifest source, skipped pages and skip reasons, null when not
+recorded. Comparisons stay computed on request: no snapshot table, materialized view or worker (warm p95 under
+1.5 s at the 300-page cap). The full-result equivalence of v1 and v2 is checked by
+`scripts/bench/audit-compare-equivalence.sql`; timings by `scripts/bench/audit-compare-bench.mjs`.
 
 ## 16. Acceptance criteria
 

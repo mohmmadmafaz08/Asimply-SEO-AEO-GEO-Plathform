@@ -1,7 +1,19 @@
 # M4.8 Historical comparison experience: plan
 
-Status: **proposed, awaiting approval** (2026-12-04). Part A safeguards are built (`272a1ba`). Nothing below is
-implemented. M4.9 is not started. Public site-run creation stays disabled.
+Status: **approved** (2026-12-05, all seven decisions). Part A safeguards are built (`272a1ba`). Implemented as
+M4.8a–d (see `docs/DEVELOPMENT_STATUS.md` for what was built, measured and tested). M4.9 is not started. Public
+site-run creation stays disabled.
+
+**Deviations from this plan, made during M4.8a:**
+- `audit_compare` gained `p_sort` (`class`, `severity`, `title`) as a seventh argument with a default, so its signature
+  changed (§7 said "same signature"). The six-argument function is dropped in the same migration: exactly one function
+  remains, existing calls (positional, or named without `p_sort`) still resolve, grants are re-created explicitly and
+  the privilege inventory is updated.
+- A `fingerprint` filter (1–50 digests) was added so a shared detail link (`item=`) opens its compared finding on any
+  page of the list. It is applied like the other filters and never changes a classification.
+- The attribution filter of §7 is named `source` (`website`, `limitations`), as on the Issues tab; items also carry
+  `other_page_id` (the page with the same address in the other run, for one-sided findings) and both evidence levels.
+- URL parameters are `base` and `current` (not `run`), so they never collide with the audit's `run` parameter.
 
 ## 1. What exists today (Part B inspection)
 

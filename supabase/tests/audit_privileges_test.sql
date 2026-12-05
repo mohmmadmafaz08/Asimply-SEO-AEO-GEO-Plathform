@@ -144,7 +144,7 @@ SELECT is((SELECT string_agg(c.relname || '.' || a.attname, ', ' ORDER BY c.reln
 SELECT is(
   (SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.oid::regprocedure::text COLLATE "C") FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname IN ('public', 'app_private') AND has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  'app_private.is_organization_creator(uuid), audit_compare(uuid,uuid,uuid,jsonb,text,integer), audit_finding(uuid,uuid,uuid), '
+  'app_private.is_organization_creator(uuid), audit_compare(uuid,uuid,uuid,jsonb,text,integer,text), audit_finding(uuid,uuid,uuid), '
   || 'audit_finding_facets(uuid,uuid,jsonb), audit_finding_pages(uuid,uuid,uuid,jsonb,text,integer), audit_findings(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_history(uuid,jsonb,text,integer), audit_link_referrers(uuid,uuid,bigint,text,integer), audit_link_target(uuid,uuid,bigint), audit_link_targets(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text)',

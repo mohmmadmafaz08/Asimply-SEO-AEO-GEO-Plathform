@@ -18,7 +18,12 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.6.1 are built; M4 is delivered phase by phase, each reviewed and approved before the next.
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.7 are built; M4.8 (historical comparison, `docs/architecture/m4-8-comparison-plan.md`)
+  is delivered as M4.8a–d. M4 is delivered phase by phase, each reviewed and approved before the next.
+- Comparisons are computed on request by `audit_compare` (no snapshot tables or materialized views; warm p95 budget
+  1.5 s at the 300-page cap). Keep the comparison query's `paired` CTE `MATERIALIZED` (otherwise reassessment runs
+  about three times per unmatched finding), and bump `COMPARISON_ENGINE` (`src/features/audit/useComparison.ts`)
+  whenever a migration changes how findings are classified.
 - Website Audit data is read only through the server-side `public.audit_*` RPCs (M4.6: security invoker under RLS,
   bounded cursor pages, exact counts). Do not add browser-side bulk reads of findings or pages, and do not add
   `security definer` read functions.

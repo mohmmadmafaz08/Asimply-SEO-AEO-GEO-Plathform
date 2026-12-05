@@ -6,6 +6,7 @@ import type { AuditFindingDetail, AuditPageDetail } from '../../src/lib/api/audi
 import type { LinkTarget } from '../../src/lib/api/auditLinkSchemas.ts';
 import { historyRuns, PROJECT_ID, RUN_DATA, runs } from './audit-fixtures.ts';
 import { linkTargetCounts, referrersOf } from './audit-link-fixtures.ts';
+import { compareBaseFinding, compareRpc } from './audit-compare-fixtures.ts';
 
 type Args = Record<string, unknown>;
 type Filters = Record<string, unknown>;
@@ -128,6 +129,9 @@ function linkRpc(fn: string, args: Args, links: LinkTarget[]): unknown {
 export function fixtureRpc(fn: string, args: Args, projectId: string = PROJECT_ID): unknown {
   if (args.p_project_id !== projectId) return NOT_FOUND;
   if (fn === 'audit_history') return page(historyRuns, args);
+  if (fn === 'audit_compare') return compareRpc(args);
+  const baseFinding = compareBaseFinding(fn, args);
+  if (baseFinding) return baseFinding;
   const data = RUN_DATA[String(args.p_run_id)];
   if (!data) return NOT_FOUND;
   const filters = (args.p_filters ?? {}) as Filters;

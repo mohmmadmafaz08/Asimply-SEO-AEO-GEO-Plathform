@@ -121,7 +121,7 @@ WITH p AS (INSERT INTO public.projects (organization_id, name, domain, normalize
   VALUES (current_setting('test.org')::uuid, 'Compare site', 'c.example', 'https://c.example/', 'html_meta') RETURNING id)
 SELECT set_config('test.project', (SELECT id::text FROM p), true);
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_b","role":"authenticated"}', true);
-SELECT public.create_organization('Compare Other Org', 'SMB');
+SELECT set_config('test.org_b', public.create_organization('Compare Other Org', 'SMB')::text, true);
 
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -312,6 +312,115 @@ SELECT is(pg_temp.walk(format($$SELECT public.audit_compare(%L::uuid, %L::uuid, 
 SELECT set_config('test.cursor', public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid,
   current_setting('test.b')::uuid, '{}', NULL, 2) ->> 'next_cursor', true);
 
+-- M4.8a: search, source, sort, page ids, evidence levels, counts under the other filters -----------------------
+RESET ROLE;
+-- One resolved finding is high severity; the persistent finding is now provider-attributed (an attribution change)
+-- and the "not comparable new" description finding is provider-attributed in the newer run only (a limitation).
+UPDATE public.analysis_findings SET severity = 'high' WHERE id = current_setting('test.title_p')::uuid;
+UPDATE public.analysis_findings SET attribution = 'provider'
+WHERE id IN (current_setting('test.persist_b')::uuid, current_setting('test.desc_new_b')::uuid);
+CREATE FUNCTION pg_temp.cmp(p_filters jsonb, p_limit integer DEFAULT 100, p_sort text DEFAULT NULL) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.b')::uuid,
+    p_filters, NULL, p_limit, p_sort) $$;
+GRANT EXECUTE ON FUNCTION pg_temp.cmp(jsonb, integer, text) TO authenticated, anon;
+SELECT set_config('test.dead_page', pg_temp.page_id(current_setting('test.a')::uuid, '/dead')::text, true);
+SELECT set_config('test.dead_page_b', pg_temp.page_id(current_setting('test.b')::uuid, '/dead')::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.v2', pg_temp.cmp('{}')::text, true);
+SELECT is(current_setting('test.v2')::jsonb -> 'counts' -> 'by_class',
+  '{"new": 2, "not_comparable_new": 2, "persistent": 1, "rule_changed": 1, "resolved": 6, "superseded": 1, "not_reassessed": 15}'::jsonb,
+  'the seven classes are unchanged by the M4.8a function');
+SELECT is((SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(current_setting('test.v2')::jsonb -> 'items' -> 0) k),
+  'attribution,base_attribution,base_evidence_level,base_finding_id,base_page_id,base_rule_version,basis,category,class,evidence_level,'
+  || 'finding_id,fingerprint,other_page_id,page_id,page_url,reason,rule_id,rule_version,scope,severity,title',
+  'exactly the listed item keys (masked page URL, no original URL, evidence or hash)');
+SELECT is((SELECT count(*)::integer FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+           JOIN public.analysis_pages p ON p.id = (i ->> 'base_page_id')::uuid WHERE p.run_id <> current_setting('test.a')::uuid), 0,
+  'base_page_id is a page of the baseline run');
+SELECT is((SELECT count(*)::integer FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+           JOIN public.analysis_pages p ON p.id = (i ->> 'page_id')::uuid WHERE p.run_id <> current_setting('test.b')::uuid), 0,
+  'page_id is a page of the current run');
+SELECT is((SELECT (i ->> 'base_page_id') || '|' || coalesce(i ->> 'page_id', '-') FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+           WHERE i ->> 'base_finding_id' = current_setting('test.dead')),
+  current_setting('test.dead_page') || '|-', 'a superseded finding carries its baseline page as its own page');
+SELECT is((SELECT i ->> 'other_page_id' FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+           WHERE i ->> 'base_finding_id' = current_setting('test.dead')),
+  current_setting('test.dead_page_b'), 'and the same address in the current run as other_page_id');
+SELECT is((SELECT count(*)::integer FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+           WHERE i ->> 'base_finding_id' IS NOT NULL AND i ->> 'finding_id' IS NOT NULL AND i ->> 'other_page_id' IS NOT NULL), 0,
+  'a finding present in both runs has no other_page_id');
+SELECT is((SELECT (i ->> 'evidence_level') || '|' || (i ? 'base_evidence_level')::text FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+           WHERE i ->> 'finding_id' = current_setting('test.persist_b')), 'limitation|true', 'evidence levels per run (provider-attributed: limitation)');
+-- Counts per class under every filter except class, and per source under every filter except source.
+SELECT is(pg_temp.cmp('{"severity":["high"]}') -> 'counts' -> 'matched_by_class', '{"resolved": 1}'::jsonb, 'per-class counts follow the severity filter');
+SELECT is(pg_temp.cmp('{"severity":["high"],"class":["new"]}') -> 'counts' -> 'matched_by_class', '{"resolved": 1}'::jsonb,
+  'and ignore the class filter itself');
+SELECT is(pg_temp.cmp('{"severity":["high"],"class":["new"]}') ->> 'total', '0', 'while the total applies every filter');
+SELECT is((SELECT bool_and((pg_temp.cmp(jsonb_build_object('class', jsonb_build_array(c), 'category', '["metadata","availability"]'::jsonb)) ->> 'total')::integer
+    = coalesce((pg_temp.cmp('{"category":["metadata","availability"]}') -> 'counts' -> 'matched_by_class' ->> c)::integer, 0))
+  FROM unnest(array['new', 'not_comparable_new', 'persistent', 'rule_changed', 'resolved', 'superseded', 'not_reassessed']) AS c), true,
+  'each per-class count equals the class-filtered total');
+SELECT is(pg_temp.cmp('{}') -> 'counts' -> 'matched_by_source', '{"website": 27, "limitations": 2}'::jsonb,
+  'website findings and limitations (the attribution change counts in both)');
+SELECT is(pg_temp.cmp('{"source":"website"}') ->> 'total', '27', 'website source: either run attributes it to the website');
+SELECT is((SELECT string_agg(i ->> 'class', ',' ORDER BY i ->> 'class') FROM jsonb_array_elements(pg_temp.cmp('{"source":"limitations"}') -> 'items') i),
+  'not_comparable_new,persistent', 'limitations source: either run does not');
+SELECT is(pg_temp.cmp('{"source":"limitations","class":["persistent"]}') -> 'counts' -> 'matched_by_source',
+  '{"website": 1, "limitations": 1}'::jsonb, 'source counts follow the class filter and ignore the source filter');
+-- Search: title, rule id or masked page URL.
+SELECT is(pg_temp.cmp('{"q":"title.missing"}') ->> 'total', '4', 'search by rule id');
+SELECT is(pg_temp.cmp('{"q":"c.example/dead"}') ->> 'total', '3', 'search by the finding page''s masked URL');
+SELECT is(pg_temp.cmp('{"q":"100%_"}') ->> 'total', '0', 'LIKE wildcards are literal');
+SELECT is(pg_temp.cmp('{"q":"FINDING CANONICAL"}') ->> 'total', '3', 'search ignores case');
+-- Sort and cursors.
+SELECT is((SELECT string_agg(i ->> 'severity', ',' ORDER BY n) FROM jsonb_array_elements(pg_temp.cmp('{}', 2, 'severity') -> 'items')
+  WITH ORDINALITY AS x(i, n)), 'high,medium', 'severity sort puts the most severe first');
+SELECT is(pg_temp.walk(format($$SELECT public.audit_compare(%L::uuid, %L::uuid, %L::uuid, '{}', %%s, %%s, 'title')$$,
+  current_setting('test.project'), current_setting('test.a'), current_setting('test.b')), 3),
+  (SELECT string_agg(i ->> 'fingerprint', ',' ORDER BY n) FROM jsonb_array_elements(pg_temp.cmp('{}', 100, 'title') -> 'items')
+   WITH ORDINALITY AS x(i, n)), 'title-sorted pages of 3 visit every row once, in order');
+SELECT is(pg_temp.walk(format($$SELECT public.audit_compare(%L::uuid, %L::uuid, %L::uuid, '{"source":"website","q":"finding"}', %%s, %%s, 'severity')$$,
+  current_setting('test.project'), current_setting('test.a'), current_setting('test.b')), 4),
+  (SELECT string_agg(i ->> 'fingerprint', ',' ORDER BY n) FROM jsonb_array_elements(pg_temp.cmp('{"source":"website","q":"finding"}', 100, 'severity') -> 'items')
+   WITH ORDINALITY AS x(i, n)), 'filtered, severity-sorted pages visit every row once, in order');
+SELECT set_config('test.cursor_v2', (pg_temp.cmp('{"q":"finding"}', 2, 'title') ->> 'next_cursor'), true);
+SELECT is(pg_temp.errcode(format($$SELECT public.audit_compare(%L::uuid, %L::uuid, %L::uuid, '{"q":"finding"}', %L, 2, 'class')$$,
+  current_setting('test.project'), current_setting('test.a'), current_setting('test.b'), current_setting('test.cursor_v2'))),
+  '22023:INVALID_CURSOR', 'a cursor is bound to its sort');
+SELECT is(pg_temp.errcode(format($$SELECT public.audit_compare(%L::uuid, %L::uuid, %L::uuid, '{"q":"other"}', %L, 2, 'title')$$,
+  current_setting('test.project'), current_setting('test.a'), current_setting('test.b'), current_setting('test.cursor_v2'))),
+  '22023:INVALID_CURSOR', 'and to its search');
+SELECT is(pg_temp.errcode($$SELECT pg_temp.cmp('{}', 10, 'newest')$$), '22023:INVALID_SORT', 'unknown sort');
+SELECT is(pg_temp.errcode($$SELECT pg_temp.cmp('{"source":"all"}')$$), '22023:INVALID_FILTER', 'unknown source');
+SELECT is(pg_temp.errcode(format($$SELECT pg_temp.cmp(%L)$$, jsonb_build_object('q', repeat('x', 201)))), '22023:INVALID_FILTER',
+  'search longer than 200 characters');
+SELECT is(pg_temp.errcode($$SELECT pg_temp.cmp('{"page_id":"x"}')$$), '22023:INVALID_FILTER', 'unknown filter key');
+-- One compared finding by fingerprint (a shared detail link), with the same classification as in the full list.
+SELECT set_config('test.fp_dead', (SELECT i ->> 'fingerprint' FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+  WHERE i ->> 'base_finding_id' = current_setting('test.dead')), true);
+SELECT set_config('test.one', pg_temp.cmp(jsonb_build_object('fingerprint', jsonb_build_array(current_setting('test.fp_dead'))))::text, true);
+SELECT is(jsonb_build_array(current_setting('test.one')::jsonb ->> 'total', current_setting('test.one')::jsonb -> 'items' -> 0),
+  jsonb_build_array('1', (SELECT i FROM jsonb_array_elements(current_setting('test.v2')::jsonb -> 'items') i
+    WHERE i ->> 'fingerprint' = current_setting('test.fp_dead'))), 'the fingerprint filter returns that item exactly as listed');
+SELECT is(pg_temp.errcode($$SELECT pg_temp.cmp('{"fingerprint":["ABC"]}')$$), '22023:INVALID_FILTER', 'a malformed fingerprint');
+SELECT is(pg_temp.cmp(jsonb_build_object('fingerprint', jsonb_build_array(repeat('0', 64)))) ->> 'total', '0', 'an unknown fingerprint: nothing');
+-- Existing callers: the six-argument call (positional and named, as PostgREST sends it) still resolves.
+SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.b')::uuid,
+  '{}', NULL, 5) ->> 'sort', 'class', 'positional call without sort: class order');
+SELECT is(public.audit_compare(p_project_id => current_setting('test.project')::uuid, p_base_run_id => current_setting('test.a')::uuid,
+  p_run_id => current_setting('test.b')::uuid) ->> 'status', 'ok', 'named call without the optional arguments');
+SELECT is((SELECT count(*)::integer FROM pg_proc WHERE proname = 'audit_compare' AND pronamespace = 'public'::regnamespace), 1,
+  'exactly one audit_compare (no ambiguous overload)');
+SET LOCAL ROLE anon;
+SELECT is(pg_temp.errcode($$SELECT pg_temp.cmp('{}')$$), '42501:permission denied for function audit_compare', 'anon cannot compare');
+SET LOCAL ROLE authenticated;
+RESET ROLE;
+UPDATE public.analysis_findings SET severity = 'medium' WHERE id = current_setting('test.title_p')::uuid;
+UPDATE public.analysis_findings SET attribution = 'website'
+WHERE id IN (current_setting('test.persist_b')::uuid, current_setting('test.desc_new_b')::uuid);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_a","role":"authenticated"}', true);
+
 -- Extractor change, unknown manifests --------------------------------------------------------------------
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -372,6 +481,25 @@ SELECT is(pg_temp.of(current_setting('test.home')::jsonb, current_setting('test.
 SELECT is(pg_temp.of(current_setting('test.home')::jsonb, current_setting('test.h_new')), 'new:page_reassessed', 'homepage new finding');
 SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.h2')::uuid, current_setting('test.b')::uuid)
   ->> 'reason', 'scope_differs', 'homepage and site runs are not compared');
+
+-- M4.8a: history carries engine, manifest source and skipped pages; what was not recorded stays null ----------------
+RESET ROLE;
+UPDATE public.analysis_run_summaries SET pages_skipped = 3, crawl_limitations = '{"skipped_by_reason":{"robots":2,"limit":1}}'
+WHERE run_id = current_setting('test.b')::uuid;
+CREATE FUNCTION pg_temp.hist(p_run text) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT i FROM jsonb_array_elements(current_setting('test.history')::jsonb -> 'items') i WHERE i ->> 'id' = p_run $$;
+GRANT EXECUTE ON FUNCTION pg_temp.hist(text) TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.history', public.audit_history(current_setting('test.project')::uuid, '{}', NULL, 100)::text, true);
+SELECT is(pg_temp.hist(current_setting('test.b')) -> 'summary' -> 'skipped_by_reason', '{"robots": 2, "limit": 1}'::jsonb, 'skip reasons');
+SELECT is(pg_temp.hist(current_setting('test.b')) -> 'summary' ->> 'pages_skipped', '3', 'skipped pages');
+SELECT is(jsonb_build_array(pg_temp.hist(current_setting('test.b')) ->> 'engine_version', pg_temp.hist(current_setting('test.b')) ->> 'rule_manifest_source'),
+  '["v2", "recorded"]'::jsonb, 'engine version and recorded manifest');
+SELECT is(pg_temp.hist(current_setting('test.a')) -> 'summary' -> 'skipped_by_reason', 'null'::jsonb,
+  'a summary written before skip reasons were recorded: unavailable, not {}');
+SELECT is(pg_temp.hist(current_setting('test.n')) -> 'rule_manifest_source', 'null'::jsonb, 'a site run without a recorded manifest: null');
+SELECT is(pg_temp.hist(current_setting('test.n')) -> 'summary', 'null'::jsonb, 'a run without a summary: no summary, no zeros');
+SELECT is(pg_temp.hist(current_setting('test.h1')) ->> 'rule_manifest_source', 'homepage_v1', 'homepage runs: the fixed v1 manifest');
 
 -- Fixed homepage manifest = the M2 engine (supabase/functions/_shared/analysis/rules.ts, twelve rules at v1)
 SELECT is((SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys(audit_internal.homepage_v1_manifest() -> 'rules') AS key),
@@ -622,10 +750,58 @@ SELECT unalike(pg_temp.plan($$SELECT audit_internal.page_gap(NULL::audit_interna
 SELECT unalike(pg_temp.plan($$SELECT audit_internal.status_evidence(NULL::audit_internal.page_facts, e.status_class, 'website')
     FROM audit_internal.rule_evidence e$$), '%status_evidence(%', 'status_evidence is inlined');
 
+-- M4.8a: partial runs, masked projections, cross-project and mixed-tenant pairs -----------------------------------
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+UPDATE public.analysis_runs SET partial = true WHERE id = current_setting('test.b')::uuid;
+SELECT pg_temp.page(current_setting('test.b')::uuid, '/m?token=zq81secret', '{}');
+SELECT pg_temp.finding(current_setting('test.b')::uuid, '/m?token=zq81secret', 'content.thin');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_a","role":"authenticated"}', true);
+SELECT set_config('test.partial', public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid,
+  current_setting('test.b')::uuid, '{}', NULL, 100)::text, true);
+SELECT ok(current_setting('test.partial')::jsonb -> 'coverage' -> 'limitations' ? 'compared_run_partial',
+  'a partial current run is reported as a limitation');
+SELECT is(current_setting('test.partial')::jsonb -> 'runs' -> 'compared' ->> 'partial', 'true', 'and flagged on the run');
+SELECT is((SELECT count(*)::integer FROM jsonb_array_elements(current_setting('test.partial')::jsonb -> 'items') i
+  WHERE i ->> 'page_url' LIKE '%/m?token=***'), 1, 'the page URL is the masked projection');
+SELECT unalike(current_setting('test.partial'), '%zq81secret%', 'no original URL value anywhere in the result');
+SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.b')::uuid,
+  '{"q":"zq81secret"}') ->> 'total', '0', 'search cannot find an original query value');
+-- A second project of the same organization: its runs cannot be paired with this project's runs.
+WITH p AS (INSERT INTO public.projects (organization_id, name, domain, normalized_url, verification_method)
+  VALUES (current_setting('test.org')::uuid, 'Compare site 2', 'c2.example', 'https://c2.example/', 'html_meta') RETURNING id)
+SELECT set_config('test.project2', (SELECT id::text FROM p), true);
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+SELECT set_config('test.p2run', pg_temp.run(current_setting('test.project2')::uuid, 'site', '30 minutes', pg_temp.manifest('html-v3'))::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_a","role":"authenticated"}', true);
+SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.p2run')::uuid)
+  ->> 'status', 'not_found', 'a run of another project of the same organization is not found');
+SELECT is(public.audit_compare(current_setting('test.project2')::uuid, current_setting('test.a')::uuid, current_setting('test.p2run')::uuid)
+  ->> 'status', 'not_found', 'nor through that project''s id');
+
 -- Tenant isolation ----------------------------------------------------------------------------------------------
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_b","role":"authenticated"}', true);
 SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.b')::uuid)
   ->> 'status', 'not_found', 'another organization cannot compare these runs');
+SELECT is(public.audit_history(current_setting('test.project')::uuid) ->> 'status', 'not_found',
+  'another organization cannot read the history');
+-- Organization B's own project and run, paired with organization A's run: refused.
+WITH p AS (INSERT INTO public.projects (organization_id, name, domain, normalized_url, verification_method)
+  VALUES (current_setting('test.org_b')::uuid, 'Other site', 'o.example', 'https://o.example/', 'html_meta') RETURNING id)
+SELECT set_config('test.project_b', (SELECT id::text FROM p), true);
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+SELECT set_config('test.brun', pg_temp.run(current_setting('test.project_b')::uuid, 'site', '10 minutes', pg_temp.manifest('html-v3'))::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_b","role":"authenticated"}', true);
+SELECT is(public.audit_compare(current_setting('test.project_b')::uuid, current_setting('test.a')::uuid, current_setting('test.brun')::uuid)
+  ->> 'status', 'not_found', 'a mixed pair (baseline from another organization) is not found');
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_c_a","role":"authenticated"}', true);
+SELECT is(public.audit_compare(current_setting('test.project')::uuid, current_setting('test.a')::uuid, current_setting('test.brun')::uuid)
+  ->> 'status', 'not_found', 'a mixed pair (current from another organization) is not found');
 
 SELECT * FROM finish();
 ROLLBACK;

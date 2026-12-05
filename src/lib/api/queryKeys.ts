@@ -22,4 +22,7 @@ export const queryKeys = {
   auditLinkReferrers: (projectId: string, runId: string, checkId: number, cursor: string | null) =>
     ['audit', projectId, 'link-referrers', runId, checkId, cursor] as const,
   runHistory: (projectId: string) => ['audit', projectId, 'history'] as const,
+  // engine: the comparison contract the result was computed under (bumped with the comparison migration).
+  auditComparison: (projectId: string, engine: string, baseRunId: string, runId: string, input: object) =>
+    ['audit', projectId, 'compare', engine, baseRunId, runId, input] as const,
 };
