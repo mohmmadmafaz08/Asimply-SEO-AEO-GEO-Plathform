@@ -15,6 +15,13 @@ site-run creation stays disabled.
   `other_page_id` (the page with the same address in the other run, for one-sided findings) and both evidence levels.
 - URL parameters are `base` and `current` (not `run`), so they never collide with the audit's `run` parameter.
 
+**Deviations made during M4.8b–d:**
+- The run header's "Change" menu entry of §3 was not built: comparisons start from Analysis History ("Compare
+  analyses", "Compare with previous" per run) or a shared URL. "Compare with previous" is offered for runs whose
+  previous same-scope run is in the loaded history pages; the comparison page itself loads more history as needed.
+- Skipped pages with reasons were added to History in M4.8b (planned for M4.8d), since the run facts needed them.
+- The detail panel finds an item not on a loaded page with the `fingerprint` filter (one request, limit 1).
+
 ## 1. What exists today (Part B inspection)
 
 **`public.audit_compare(project, base_run, run, filters, cursor, limit)`** (migration `20261210090100`; helpers

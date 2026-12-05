@@ -6,8 +6,30 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 ## Current milestone
 
 **M4.7 (Website Audit dashboard) accepted** (plan `255c943`; M4.7a `da92ddc` … M4.7f `8c9397b`). **M4.8 (historical
-comparison) approved for implementation** (plan `3a59a27`, all seven decisions approved; Part A `272a1ba` accepted),
-delivered as M4.8a–d in separate commits. M4.9 is not started. Public site-run creation stays disabled.
+comparison) implemented, awaiting review** (plan `3a59a27`, Part A `272a1ba`; M4.8a `0b51a16`, M4.8b `0fd3692`,
+M4.8c `e2e8b9e`, M4.8d `9e0411a`, final validation in the commit after them). M4.9 is not started. Public site-run
+creation stays disabled.
+
+## Test results (2026-12-05, M4.8 final validation, after M4.8d)
+
+- Unit 552/552 (each submilestone commit also checked alone in a clean worktree: typecheck clean, unit 534 / 544 /
+  547 / 552). Typecheck clean. Build OK.
+- Empty rebuild (`supabase db reset --local`): pgTAP 858/858 (21 files). HTTP probes 10/10.
+- Populated upgrade: reset to `20261215090000`, benchmark seed (64,860 findings), the live v1 function copied, then
+  `supabase migration up` (1.7 s, one `audit_compare` left). Equivalence of the copied v1 with the migrated function:
+  627 calls, 741,524 rows, 0 differences, 0 count mismatches.
+- Benchmark of the migrated function (300 × 300, 18,300 rows, PostgREST + RLS, 15 iterations), p50 / p95 ms: first
+  page 813 / 868, next page 817 / 880, page 5 816 / 1,059, 100 per page 795 / 880, class resolved 714 / 800, not
+  reassessed 706 / 792, source website 782 / 958, limitations 721 / 778, search 778 / 846, severity sort page 3
+  809 / 864, title sort 799 / 871, combined 736 / 898, counts only 819 / 1,037; concurrency p95 3: 1,296, 5: 1,231,
+  10: 2,141. Cold first call after a database restart 2,011 ms. Isolation `not_found`. Target (warm p95 ≤ 1.5 s) met.
+- E2E 152/152 (3 workers; the intermittent mobile timeout did not recur). Layout harness 6/6 (desktop, tablet,
+  mobile × light, dark; screens incl. `compare`, `compare-drawer`), screenshots reviewed.
+- Deno checks: all five functions pass (start-analysis prints a peer-dependency warning only).
+- Recorded three-page integration (local fake provider, zero Firecrawl credits): succeeded in 17 s; frontier, pages,
+  robots, usage and provider requests identical to the earlier recorded run; 5 findings (canonical 3, content 2);
+  `audit_history` for it: engine `v2`, manifest `recorded`, 1 skipped page (`budget: 1`), 0 limitations.
+- Secret scan: tracked clean; history scan reports only the known findings of `944cd29` and `73d565a`.
 
 ## M4.8d as built: comparison detail, cache, History (plan §3.5, §5)
 
@@ -661,12 +683,14 @@ request. That is AI-assisted review, not independent human sign-off; no human si
 | M4.5b | Secure internal link verification (conditionally approved) | `4ef9134`, `e3d9cdb` |
 | M4.5c | Site-wide audit rules and aggregation (accepted at report level) | `7f08f56`, `f36845f` |
 | M4.6 | Server-side audit queries, comparison contract, rule manifest (awaiting review) | "M4.6: Server-side audit queries and indexing" |
+| M4.7 | Website Audit dashboard (accepted) | `da92ddc` … `8c9397b` |
+| M4.8 | Historical comparison: Part A, data layer, screen, explorer, detail (awaiting review) | `272a1ba`, `0b51a16`, `0fd3692`, `e2e8b9e`, `9e0411a` |
 
 Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the M4.7b commit (verify with `git status`).
+None after the M4.8 final validation commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -909,9 +933,15 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   - Masking costs about 0.29 ms per finding row at write time (PL/pgSQL).
   - Comparisons need complete run coverage to accept link removal, so comparisons between partial runs (page limit
     reached) report removed links as `link_coverage_incomplete`.
-  - A comparison is computed on demand for every page request: 1.4–1.5 s p50 at the maximum size (two 300-page
-    runs, 18,300 rows, 20% changed), mostly site-rule reassessment (about 1–2 ms each, three small queries). The
-    M4.8 screen may need a stored comparison; it stays well inside the 8 s statement timeout today.
+  - A comparison is computed on demand for every page request: about 0.8 s p50 / 0.9–1.1 s p95 at the maximum size
+    (two 300-page runs, 18,300 rows) since M4.8a; 10 simultaneous comparisons reach p95 2.1 s on this laptop. No
+    stored comparison is needed at this size.
+- **Comparison screen (M4.8)**:
+  - "Compare with previous" in History is offered only for runs whose previous same-scope run is on a loaded
+    history page; the run header has no compare entry (comparisons start from History or a shared URL).
+  - The explorer's cursor page is not in the URL: refresh and back restore filters and sort, and the list starts
+    at page 1.
+  - Trends are deferred: no chart connects observations of different runs.
   - Comparisons classify conservatively: a cosmetically different canonical or hreflang declaration with the old
     target unassessed is `declaration_unverifiable`; group findings whose membership changed are `group_changed`;
     site runs recorded before M4.6 (local only) are `rule_version_unknown`; homepage and site runs are not compared.
@@ -998,16 +1028,16 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## API credit consumption
 
-- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b, M4.5c, M4.6 and M4.6.1: zero). Integration runs use a local fake
+- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b, M4.5c, M4.6, M4.6.1, M4.7 and M4.8: zero). Integration runs use a local fake
   provider replaying the recorded responses, kept outside the repository in the local agent scratchpad of session
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.
 
 ## Pending approvals
 
-1. Review of M4.7a and M4.7b together (decision 8) before M4.7c.
+1. Review of M4.8 (M4.8a–d and the final validation commit) before M4.9.
 
 ## Exact next actionable step
 
-Review of M4.7c–f (commits `b562305`, `bead342`, `e4ed337` and the M4.7f commit). Do not start M4.8 or M4.9
-until approved. Do not start M4.8 or M4.9.
+Review of M4.8 (commits `0b51a16`, `0fd3692`, `e2e8b9e`, `9e0411a` and the final validation commit). Do not start
+M4.9 or M5 until approved.
