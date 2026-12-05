@@ -52,7 +52,7 @@ export const affectedPagesTitle = (ruleId: string, count: number) =>
   `${LINK_RULES.has(ruleId) ? 'Pages linking to it' : 'Affected pages'} (${count})`;
 
 /** The pages a site-wide finding lists, one bounded page at a time. */
-function AffectedPages({ projectId, runId, findingId, total, pageHref }: {
+export function AffectedPages({ projectId, runId, findingId, total, pageHref }: {
   projectId: string; runId: string; findingId: string; total: number; pageHref: (pageId: string) => string;
 }) {
   const pages = useCursorPages(`${runId}:${findingId}`);

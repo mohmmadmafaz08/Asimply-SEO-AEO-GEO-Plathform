@@ -11,6 +11,7 @@ import { errorMessage, useRunHistory } from '../useAudit';
 import { useComparison } from '../useComparison';
 import { useDebounced } from '../useDebounced';
 import { ComparePairPicker } from './ComparePairPicker';
+import { ComparisonDetail } from './ComparisonDetail';
 import { ComparisonExplorer } from './ComparisonExplorer';
 import { ComparePairProblem } from './ComparePairProblem';
 import { CompareRunBand } from './CompareRunBand';
@@ -103,6 +104,10 @@ export function CompareView({ projectId }: { projectId: string }) {
           loadingMore={history.isFetchingNextPage} onLoadMore={() => void history.fetchNextPage()}
           onChange={(next) => update({ ...next, item: null })} />
         {result()}
+        {search.item && (
+          <ComparisonDetail projectId={projectId} baseId={pair.baseId} currentId={pair.currentId} fingerprint={search.item}
+            onClose={() => update({ item: null })} />
+        )}
       </div>
     );
   };

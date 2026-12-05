@@ -9,6 +9,32 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 comparison) approved for implementation** (plan `3a59a27`, all seven decisions approved; Part A `272a1ba` accepted),
 delivered as M4.8a–d in separate commits. M4.9 is not started. Public site-run creation stays disabled.
 
+## M4.8d as built: comparison detail, cache, History (plan §3.5, §5)
+
+- **Panel** (`ComparisonDetail`, `?item=<fingerprint>`, shareable; Escape and back close it): baseline → current
+  (each side's state and rule version, the class and its meaning); the explanation, which is the server's own
+  basis or reason in words (`comparisonDetailModel.ts`; an unknown code is shown as "Recorded reason: <code>", a
+  missing one as "The server returned no reason", never generated); a deterministic next step per class; each
+  run's stored finding (masked evidence, affected pages, recommendation) with a link to it in that run's Issues;
+  for a finding of one run only, the other run's observation of the same page (fetch, HTTP status, error code) with
+  a link to that page.
+- **Per class**: resolved → "Evidence of resolution" and the current observation; superseded → the previous
+  failure (baseline) and the current failure (the current run's availability findings of that page) apart, "not
+  resolved"; not reassessed → "What is missing to reassess it" (the missing observation) and what the current run
+  recorded; rule changed → both versions; not comparable new → why the baseline cannot support a comparison and
+  what the baseline recorded.
+- **Lookup** (`useComparisonItem`): a row already loaded by a list page of the same pair is reused; otherwise one
+  request filtered by fingerprint (finds an item on any page). Rows of another pair are never used.
+- **Cache**: comparison keys carry project, engine version, both runs and every filter, sort and cursor; 15 min
+  stale, 10 min gc, memory only (a new app version starts empty; the engine version is in the key); placeholders
+  only within the same pair; cleared with every `audit` key on sign-out, user or organization change.
+- **History**: skipped pages with reasons (M4.8b), findings and limitations separate, "Compare analyses" and
+  "Compare with previous". Trends stay deferred: no chart connects observations of different runs.
+- **Tests**: unit (`tests/audit-compare-detail.test.tsx`: explanations, each class's panel, links to the original
+  findings, item lookup beyond the first page, unknown item, cached row reuse, no cross-pair reuse), E2E (open from
+  a row, both failures and links, Escape, back, shared link to an item beyond page 1, unknown item), layout
+  harness screen `compare-drawer`.
+
 ## M4.8c as built: comparison explorer (plan §3.4)
 
 - **`ComparisonExplorer`** below the summary: source switch (native radio group, website findings by default, the

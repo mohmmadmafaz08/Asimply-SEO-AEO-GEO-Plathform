@@ -120,6 +120,41 @@ test('explorer: search is sent once typing pauses; pages come from the server an
   await expect(explorer.getByRole('searchbox', { name: 'Search compared findings' })).toHaveValue('page 1');
 });
 
+// M4.8d: the detail panel of one compared finding (?item=<fingerprint>).
+test('details: superseded shows both failures with links to the original findings; Escape and back close it', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}&cclass=superseded`));
+  const explorer = page.getByRole('region', { name: 'Compared findings' });
+  await explorer.getByRole('link', { name: 'Details of Page not found' }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(new RegExp(`cclass=superseded&item=${'6'.repeat(64)}`));
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(dialog).toContainText('Why it is superseded, not resolved');
+  await expect(dialog.getByRole('region', { name: 'Previous failure (baseline)' })).toContainText('404');
+  await expect(dialog.getByRole('list', { name: 'Availability findings of the current analysis' })).toContainText('Page returned HTTP 503');
+  await expect(dialog.getByRole('link', { name: /Open in the baseline analysis/ })).toHaveAttribute('href', new RegExp(`run=${BASE}&finding=b0000004`));
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/item=/);
+  await expect(page).toHaveURL(/cclass=superseded/);
+
+  await explorer.getByRole('link', { name: 'Details of Page not found' }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('details: a shared link opens an item that is not on the first page; an unknown item says so', async ({ page }) => {
+  await serveAuditFixtures(page, projectId(), 'settled');
+  await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}&item=${'1d'.repeat(32)}`));
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Heading missing on page 20' })).toBeVisible();
+  await expect(dialog).toContainText('What is missing to reassess it');
+  await expect(dialog.getByRole('region', { name: 'Baseline finding' })).toBeVisible();
+  await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}&item=${'e'.repeat(64)}`));
+  await expect(page.getByRole('dialog')).toContainText('This finding is not part of the comparison of these two analyses.');
+});
+
 test('the comparison page fits the viewport', async ({ page }) => {
   await serveAuditFixtures(page, projectId(), 'settled');
   await page.goto(comparePath(`?base=${BASE}&current=${CURRENT}`));

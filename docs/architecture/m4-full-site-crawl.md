@@ -1168,6 +1168,12 @@ the seven class counts. No improvement percentage, score or chart.
 search, sort, class / severity / category filters, all in the URL and all applied by `audit_compare` to the whole
 comparison; exact totals; cursor pages of 25. The overview and the explorer's first page are one request.
 
+**M4.8d, detail.** `?item=<fingerprint>` opens one compared finding: both runs' states and rule versions, the server's
+basis or reason in words (never inferred), the next step, both stored findings with links into each run, and the
+other run's observation of the page (superseded: the current failure apart from the previous one). An item not on a
+loaded page is fetched with the `fingerprint` filter. Cache keys carry project, engine, both runs and every input;
+trends stay deferred.
+
 ## 16. Acceptance criteria
 
 - A site run of the validation site discovers URLs from robots.txt, sitemaps and links within scope; respects
