@@ -124,6 +124,16 @@ test('history: compare entry points and skipped pages with their reasons', async
   assert.match(text, /3 website issues 2 limitations/);
 });
 
+test('history: a run whose previous run is on a later page still offers the comparison (baseline found there)', async () => {
+  const current = historyRuns.find((item) => item.id === CURRENT_RUN)!;
+  const seed = (hasMore: boolean) => (client: Parameters<NonNullable<Parameters<typeof renderAudit>[2]>>[0]) => client.setQueryData(
+    queryKeys.runHistory(PROJECT_ID), { pages: [{ items: [current], total: 2, hasMore, nextCursor: hasMore ? 'next' : null, snapshot: 'final' }], pageParams: [null] });
+  const more = await renderAudit(`/app/p/${PROJECT_ID}/audit/history`, undefined, seed(true));
+  assert.match(more.html, new RegExp(`href="/app/p/${PROJECT_ID}/audit/compare\\?current=${CURRENT_RUN}"[^>]*>Compare with previous`));
+  const last = await renderAudit(`/app/p/${PROJECT_ID}/audit/history`, undefined, seed(false));
+  assert.doesNotMatch(last.text, /Compare with previous/);
+});
+
 // M4.8c: the explorer.
 
 test('explorer: website findings by default, exact totals, the limitations stay visible with their count', async () => {

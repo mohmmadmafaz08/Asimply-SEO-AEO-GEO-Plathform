@@ -77,14 +77,18 @@ function Pages({ run }: { run: AuditHistoryItem }) {
   );
 }
 
-/** Compares a finished run with the previous finished run of its scope, when the loaded history has one. */
-function CompareAction({ projectId, run, runs }: { projectId: string; run: AuditHistoryItem; runs: AuditHistoryItem[] }) {
-  const previous = run.status === 'succeeded' ? previousOf(run, runs) : null;
-  if (!previous) return null;
+/**
+ * Compares a finished run with the previous finished run of its scope. When that run is not on a loaded history page
+ * but more pages exist, the link names only the current run and the comparison page finds its baseline.
+ */
+function CompareAction({ projectId, run, runs, hasMore }: { projectId: string; run: AuditHistoryItem; runs: AuditHistoryItem[]; hasMore: boolean }) {
+  if (run.status !== 'succeeded') return null;
+  const previous = previousOf(run, runs);
+  if (!previous && !hasMore) return null;
   return (
     <Button asChild size="sm" variant="ghost">
-      <Link to={comparePath(projectId, { baseId: previous.id, currentId: run.id })}>
-        Compare with previous<span className="sr-only">: {runReference(previous.id)} to {runReference(run.id)}</span>
+      <Link to={comparePath(projectId, { baseId: previous?.id ?? null, currentId: run.id })}>
+        Compare with previous<span className="sr-only">: {previous ? `${runReference(previous.id)} to ` : ''}{runReference(run.id)}</span>
       </Link>
     </Button>
   );
@@ -147,7 +151,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
                 <td className="px-3 py-2.5 text-right"><Findings run={run} /></td>
                 <td className="px-3 py-2.5 text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <CompareAction projectId={projectId} run={run} runs={runs} />
+                    <CompareAction projectId={projectId} run={run} runs={runs} hasMore={Boolean(history.hasNextPage)} />
                     <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
                   </div>
                 </td>
@@ -167,7 +171,7 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
                 <RunStatus run={run} />
               </div>
               <div className="flex flex-wrap items-center gap-1">
-                <CompareAction projectId={projectId} run={run} runs={runs} />
+                <CompareAction projectId={projectId} run={run} runs={runs} hasMore={Boolean(history.hasNextPage)} />
                 <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
               </div>
             </div>

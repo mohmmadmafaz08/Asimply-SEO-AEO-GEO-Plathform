@@ -4,6 +4,8 @@ import {
   type StartAnalysisProject,
 } from '../_shared/start-analysis.ts';
 
+export type AnalysisScope = 'homepage' | 'site';
+
 export type RunSummary = {
   id: string;
   status: string;
@@ -15,13 +17,15 @@ export type StartAnalysisDeps = {
   authenticate: (request: Request) => Promise<{ ok: true; subject: string } | { ok: false; misconfigured: boolean }>;
   parseProjectId: (body: unknown) => string | null;
   configured: () => { events: boolean; fetching: boolean };
+  /** Full-site analysis is off unless the server explicitly enables it (local development only, see index.ts). */
+  siteScopeEnabled: () => boolean;
   loadProject: (projectId: string) => Promise<
     { ok: true; project: (StartAnalysisProject & { organizationId: string }) | null } | { ok: false }
   >;
   loadMembership: (organizationId: string, subject: string) => Promise<
     { ok: true; membership: StartAnalysisMembership | null } | { ok: false }
   >;
-  createRun: (projectId: string, subject: string) => Promise<
+  createRun: (projectId: string, subject: string, scope: AnalysisScope) => Promise<
     { ok: true; runId: string; created: boolean } | { ok: false; code: string | null; message: string }
   >;
   /** Best effort: a failure leaves the outbox row pending for reconciliation. */
@@ -39,6 +43,13 @@ const CORS_HEADERS = {
 };
 
 const MAX_BODY_BYTES = 4_096;
+
+/** The requested scope: homepage when absent, null when it is not a known scope. */
+function parseScope(body: unknown): AnalysisScope | null {
+  const scope = body && typeof body === 'object' ? (body as { scope?: unknown }).scope : undefined;
+  if (scope === undefined) return 'homepage';
+  return scope === 'homepage' || scope === 'site' ? scope : null;
+}
 
 function failure(status: number, code: string, message: string): Response {
   return Response.json({ success: false, error: { code, message } }, { status, headers: CORS_HEADERS });
@@ -73,8 +84,10 @@ export async function handleStartAnalysis(request: Request, deps: StartAnalysisD
       ? failure(503, 'CLERK_NOT_CONFIGURED', 'Clerk authentication is not configured for this function.')
       : failure(401, 'UNAUTHENTICATED', 'A valid Clerk bearer token is required.');
   }
-  const projectId = deps.parseProjectId(await readBody(request));
-  if (!projectId) return failure(400, 'INVALID_REQUEST', 'Provide a valid project ID.');
+  const body = await readBody(request);
+  const projectId = deps.parseProjectId(body);
+  const scope = parseScope(body);
+  if (!projectId || !scope) return failure(400, 'INVALID_REQUEST', 'Provide a valid project ID and analysis scope.');
 
   const loaded = await deps.loadProject(projectId);
   if (!loaded.ok) return failure(503, 'PROJECT_LOOKUP_FAILED', 'Could not load the website project.');
@@ -92,9 +105,13 @@ export async function handleStartAnalysis(request: Request, deps: StartAnalysisD
     return failure(503, 'ANALYSIS_NOT_CONFIGURED', 'Background analysis is not configured on the server yet.');
   }
 
-  const created = await deps.createRun(projectId, auth.subject);
+  if (scope === 'site' && !deps.siteScopeEnabled()) {
+    return failure(403, 'SITE_ANALYSIS_DISABLED', 'Full-site analysis is not enabled on this server.');
+  }
+
+  const created = await deps.createRun(projectId, auth.subject, scope);
   if (!created.ok) {
-    if (created.code === 'AL001' || created.code === 'AL002') {
+    if (created.code === 'AL001' || created.code === 'AL002' || created.code === 'AL003') {
       return failure(429, 'USAGE_LIMIT_REACHED', created.message);
     }
     const mapped = created.code ? RUN_ERRORS[created.code] : undefined;

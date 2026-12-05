@@ -7,12 +7,13 @@ import { type AnalysisRun, summarizeRuns } from '../src/lib/api/analysisApi.ts';
 const PROJECT = '22222222-2222-4222-8222-222222222222';
 const RUN = '33333333-3333-4333-8333-333333333333';
 
-function setup(overrides: Partial<StartAnalysisDeps> = {}) {
-  const calls = { created: 0, dispatched: 0 };
+function setup(overrides: Partial<StartAnalysisDeps> = {}, body: Record<string, unknown> = { projectId: PROJECT }) {
+  const calls = { created: 0, dispatched: 0, scopes: [] as string[] };
   const deps: StartAnalysisDeps = {
     authenticate: async () => ({ ok: true, subject: 'user_owner' }),
     parseProjectId: (body) => (body as { projectId?: string } | null)?.projectId === PROJECT ? PROJECT : null,
     configured: () => ({ events: true, fetching: true }),
+    siteScopeEnabled: () => false,
     loadProject: async () => ({
       ok: true,
       project: {
@@ -21,8 +22,9 @@ function setup(overrides: Partial<StartAnalysisDeps> = {}) {
       },
     }),
     loadMembership: async () => ({ ok: true, membership: { role: 'owner' } }),
-    createRun: async () => {
+    createRun: async (_project, _subject, scope) => {
       calls.created += 1;
+      calls.scopes.push(scope);
       return { ok: true, runId: RUN, created: true };
     },
     dispatch: async () => {
@@ -33,7 +35,7 @@ function setup(overrides: Partial<StartAnalysisDeps> = {}) {
   };
   const send = async () => {
     const response = await handleStartAnalysis(new Request('https://fn.local/start-analysis', {
-      method: 'POST', body: JSON.stringify({ projectId: PROJECT }),
+      method: 'POST', body: JSON.stringify(body),
     }), deps);
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   };
@@ -47,7 +49,39 @@ test('creates a queued run, dispatches it and returns 202', async () => {
   const { status, body } = await send();
   assert.equal(status, 202);
   assert.deepEqual(body.run, { id: RUN, status: 'queued', stage: 'queued', createdAt: '2026-11-29T10:00:00Z' });
-  assert.deepEqual(calls, { created: 1, dispatched: 1 });
+  assert.deepEqual(calls, { created: 1, dispatched: 1, scopes: ['homepage'] });
+});
+
+test('a homepage analysis is the default scope', async () => {
+  const { calls, send } = setup();
+  assert.equal((await send()).status, 202);
+  assert.deepEqual(calls.scopes, ['homepage']);
+});
+
+test('full-site analysis is refused unless the server explicitly enables it (default disabled)', async () => {
+  const disabled = setup({}, { projectId: PROJECT, scope: 'site' });
+  const { status, body } = await disabled.send();
+  assert.equal(status, 403);
+  assert.equal(code(body), 'SITE_ANALYSIS_DISABLED');
+  assert.equal(disabled.calls.created, 0);
+  const enabled = setup({ siteScopeEnabled: () => true }, { projectId: PROJECT, scope: 'site' });
+  assert.equal((await enabled.send()).status, 202);
+  assert.deepEqual(enabled.calls.scopes, ['site']);
+});
+
+test('an unknown scope is rejected; enabling site analysis does not bypass role or verification checks', async () => {
+  const unknown = setup({ siteScopeEnabled: () => true }, { projectId: PROJECT, scope: 'everything' });
+  assert.equal(code((await unknown.send()).body), 'INVALID_REQUEST');
+  assert.equal(unknown.calls.created, 0);
+  const viewer = setup({ siteScopeEnabled: () => true, loadMembership: async () => ({ ok: true, membership: { role: 'viewer' } }) },
+    { projectId: PROJECT, scope: 'site' });
+  assert.equal((await viewer.send()).status, 403);
+  assert.equal(viewer.calls.created, 0);
+  const limited = setup({ siteScopeEnabled: () => true, createRun: async () => ({ ok: false, code: 'AL003', message: 'Daily site analysis limit reached (5 runs per day)' }) },
+    { projectId: PROJECT, scope: 'site' });
+  const limitedResponse = await limited.send();
+  assert.equal(limitedResponse.status, 429);
+  assert.equal(code(limitedResponse.body), 'USAGE_LIMIT_REACHED');
 });
 
 test('recovers the active run instead of creating a second one', async () => {
