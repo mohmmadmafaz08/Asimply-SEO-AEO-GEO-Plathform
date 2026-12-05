@@ -1,7 +1,21 @@
 # M5 implementation brief: advanced SEO intelligence
 
-Status: **brief, not started** (2026-12-05). Nothing here is implemented, and no service has been bought. M5
-starts only after this brief is approved, together with the DataForSEO account and its budget.
+Status: **in progress** (2026-12-05). No service has been bought, and no DataForSEO request has been made.
+
+Built so far: the provider adapter, which needs no account (`supabase/functions/_shared/dataforseo/`).
+- **Configuration.** Credentials come from `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` (Basic auth); without them
+  the adapter reports "not configured" and makes no network call. `DATAFORSEO_API_URL` selects production
+  (default), `sandbox` (free dummy data, needs a registered account), or a local fake.
+- **Responses.** Every envelope is validated with zod. Body `status_code` values are classified from the documented
+  list (20000 ok; `appendix/errors`).
+- **Retries and limits.** Retries happen only for refusals that cannot have been billed: rate limit 40202/40209 and
+  HTTP 500, at most 2 attempts. Timeouts and network errors are never retried. A 130 s timeout and an 8 MB
+  response cap apply.
+- **Connection test.** `account()` calls `GET appendix/user_data`, which is free and returns the balance only.
+- **Tests:** `tests/dataforseo.test.ts`.
+
+Next, without an account: 5.1 migrations (usage, budget, keyword tables), the connection-test endpoint and the
+"not configured" screen. The 5.0 spike (real response shapes and costs) still needs an account and a spend cap.
 
 ## Goal
 

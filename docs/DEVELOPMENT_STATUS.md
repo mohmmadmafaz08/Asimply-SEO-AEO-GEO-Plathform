@@ -8,7 +8,13 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 **M4 implementation complete for local development (2026-12-05).** M4.8 accepted; M4.9 (real-world validation and
 the local full-site workflow) done: architecture §15.11. **Not production-ready:** see "Production release gates"
 below. Full-site analysis stays disabled everywhere except a local stack with both switches set
-(`docs/testing/live-site-workflow.md`). Next: M5, brief in `docs/architecture/m5-brief.md`, not started.
+(`docs/testing/live-site-workflow.md`). **M5 in progress** (`docs/architecture/m5-brief.md`): DataForSEO provider
+adapter built and unit-tested (no account, zero requests); the 5.0 live spike awaits a DataForSEO account and a
+spend cap.
+
+Development scripts (`f4a1b46`): `npm run dev` / `dev:backend` read the local stack's ports from Docker and its keys
+from `supabase status -o json`, and read migrations through `psql` in the database container. They work from a fresh
+terminal without `SUPABASE_*_PORT` overrides, on Supabase CLI 3.2 and 3.5.
 
 ## Development backend fix (2026-12-05, after M4.9)
 
