@@ -8,6 +8,9 @@ import { formatDateTime } from '@/src/lib/utils';
 import { STAGE_LABELS } from '@/src/features/analysis/stages';
 import { formatDuration, runDurationMs, runReference, SCOPE_LABELS } from '../model';
 import { errorMessage, useRunHistory } from '../useAudit';
+import { SKIP_REASONS } from '../overviewModel';
+import { comparePath } from '../compareParams';
+import { previousOf } from '../comparePair';
 
 type Props = {
   projectId: string;
@@ -48,15 +51,42 @@ function Findings({ run }: { run: AuditHistoryItem }) {
   );
 }
 
-/** Pages fetched and not fetched (site runs), and whether the crawl stopped early. */
+/** Skipped pages with their reasons, when the run's summary recorded them (older summaries did not). */
+function Skipped({ summary }: { summary: NonNullable<AuditHistoryItem['summary']> }) {
+  if (summary.pages_skipped === undefined || summary.pages_skipped === 0) return null;
+  const reasons = Object.entries(summary.skipped_by_reason ?? {}).filter(([, count]) => count > 0)
+    .map(([reason, count]) => `${SKIP_REASONS[reason] ?? reason}: ${count.toLocaleString('en')}`);
+  return (
+    <span className={SECONDARY}>
+      {summary.pages_skipped.toLocaleString('en')} skipped
+      {reasons.length > 0 && <span className="block">{reasons.join(' · ')}</span>}
+    </span>
+  );
+}
+
+/** Pages fetched, not fetched and skipped (site runs), and whether the crawl stopped early. */
 function Pages({ run }: { run: AuditHistoryItem }) {
   if (run.status !== 'succeeded') return <>—</>;
   return (
     <span className="tabular-nums">
       {run.summary ? `${run.summary.pages_fetched.toLocaleString('en')} fetched` : run.pages_done}
       {run.summary && run.summary.pages_failed > 0 && <span className={SECONDARY}>{run.summary.pages_failed.toLocaleString('en')} not fetched</span>}
+      {run.summary && <Skipped summary={run.summary} />}
       {run.partial && <span className={SECONDARY}>Partial crawl</span>}
     </span>
+  );
+}
+
+/** Compares a finished run with the previous finished run of its scope, when the loaded history has one. */
+function CompareAction({ projectId, run, runs }: { projectId: string; run: AuditHistoryItem; runs: AuditHistoryItem[] }) {
+  const previous = run.status === 'succeeded' ? previousOf(run, runs) : null;
+  if (!previous) return null;
+  return (
+    <Button asChild size="sm" variant="ghost">
+      <Link to={comparePath(projectId, { baseId: previous.id, currentId: run.id })}>
+        Compare with previous<span className="sr-only">: {runReference(previous.id)} to {runReference(run.id)}</span>
+      </Link>
+    </Button>
   );
 }
 
@@ -75,8 +105,12 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12px] text-[var(--text-secondary)]">Website issues and analysis limitations are counted separately.</p>
+        <Button asChild size="sm" variant="outline"><Link to={comparePath(projectId)}>Compare analyses</Link></Button>
+      </div>
       <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] xl:block">
-        <table className="w-full min-w-[860px] text-left text-[13px]">
+        <table className="w-full min-w-[960px] text-left text-[13px]">
           <caption className="sr-only">Analysis runs, newest first</caption>
           <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-secondary)]">
             <tr>
@@ -111,7 +145,12 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
                 <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{duration(run)}</td>
                 <td className="px-3 py-2.5 text-right"><Pages run={run} /></td>
                 <td className="px-3 py-2.5 text-right"><Findings run={run} /></td>
-                <td className="px-3 py-2.5 text-right"><RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} /></td>
+                <td className="px-3 py-2.5 text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <CompareAction projectId={projectId} run={run} runs={runs} />
+                    <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -127,7 +166,10 @@ export function HistoryTab({ projectId, viewedRunId, latestSucceededId, runHref 
                 {run.id === latestSucceededId && latestBadge}
                 <RunStatus run={run} />
               </div>
-              <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
+              <div className="flex flex-wrap items-center gap-1">
+                <CompareAction projectId={projectId} run={run} runs={runs} />
+                <RunAction run={run} viewed={run.id === viewedRunId} href={runHref(run.id)} />
+              </div>
             </div>
             {run.status === 'failed' && run.error_code && <div className="font-mono text-[10px] text-[var(--text-secondary)]">{run.error_code}</div>}
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">

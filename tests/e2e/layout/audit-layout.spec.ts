@@ -27,7 +27,8 @@ const VIEWPORTS = [
   { name: 'tablet', width: 820, height: 1180 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const SCREENS = ['overview', 'overview-site', 'issues', 'pages', 'history', 'page-drawer', 'page-drawer-site', 'finding-drawer', 'links', 'target-drawer', 'indexability'] as const;
+const SCREENS = ['overview', 'overview-site', 'issues', 'pages', 'history', 'page-drawer', 'page-drawer-site', 'finding-drawer', 'links', 'target-drawer', 'indexability',
+  'compare'] as const;
 const SHOTS = process.env.AUDIT_LAYOUT_SHOTS;
 
 /** A site-run page with long masked values (hreflang, redirects, canonical) and every observation state. */
@@ -90,6 +91,7 @@ async function screen(name: (typeof SCREENS)[number]): Promise<string> {
   if (name === 'page-drawer-site') return drawer(h(PageInspection, { page: sitePage(), flagged: new Set<number>(), findings: null, siteFindings: null, inlinks: h('p', null, 'Linking pages') }));
   if (name === 'links') return auditMarkup(`${base}/links`, { active: null, latestSucceeded: runs.site, latestFailed: null });
   if (name === 'indexability') return auditMarkup(base + '/indexability', { active: null, latestSucceeded: runs.site, latestFailed: null });
+  if (name === 'compare') return auditMarkup(`${base}/compare?base=${runs.older.id}&current=${runs.latest.id}`, summaries.settled);
   if (name === 'target-drawer') {
     const long = 'https://fixture.example/' + 'very-long-segment/'.repeat(8) + '***';
     return drawer(h(TargetInspection, { target: { ...siteLinkTargets[2], url: long, final_url: long }, rulesHref: () => '#' }));

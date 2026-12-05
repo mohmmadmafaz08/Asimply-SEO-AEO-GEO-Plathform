@@ -1157,6 +1157,13 @@ recorded. Comparisons stay computed on request: no snapshot table, materialized 
 1.5 s at the 300-page cap). The full-result equivalence of v1 and v2 is checked by
 `scripts/bench/audit-compare-equivalence.sql`; timings by `scripts/bench/audit-compare-bench.mjs`.
 
+**M4.8b, comparison screen.** `/audit/compare?base=&current=` belongs to Analysis History (no module, no tab). The pair
+is URL state; the default pair (latest finished run and its previous finished run of the same scope) is written to
+the URL, an explicit pair is never replaced (unknown, reversed, incompatible or partnerless pairs are explained with
+recovery actions). The screen shows both runs' facts (dates, scope, pages fetched / not fetched / skipped with
+reasons, partial flag, engine version, manifest source; "not recorded" instead of 0), the comparison's coverage and
+the seven class counts. No improvement percentage, score or chart.
+
 ## 16. Acceptance criteria
 
 - A site run of the validation site discovers URLs from robots.txt, sitemaps and links within scope; respects

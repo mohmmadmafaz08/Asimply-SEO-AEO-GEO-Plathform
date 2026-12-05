@@ -12,6 +12,7 @@ import { AuditHeader } from './components/AuditHeader';
 import { AuditSkeleton } from './components/states';
 import { AuditResults } from './AuditResults';
 import { HistoryTab } from './components/HistoryTab';
+import { CompareView } from './components/CompareView';
 
 export function WebsiteAudit() {
   const { project, role } = useWorkspace();
@@ -31,8 +32,10 @@ export function WebsiteAudit() {
     if (strip && current) strip.scrollLeft = Math.max(0, current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2);
   }, [tab, runs.isPending]);
 
-  if (tab !== undefined && !isAuditTab(tab)) return <Navigate to={auditPath(project.id)} replace />;
-  const activeTab: AuditTabId = isAuditTab(tab) ? tab : 'overview';
+  // /audit/compare is part of Analysis History (M4.8), not a tab of its own.
+  const comparing = tab === 'compare';
+  if (tab !== undefined && !comparing && !isAuditTab(tab)) return <Navigate to={auditPath(project.id)} replace />;
+  const activeTab: AuditTabId = comparing ? 'history' : isAuditTab(tab) ? tab : 'overview';
   const canStart = canEditProject(role);
 
   const href = (tabId: AuditTabId, state: Partial<AuditSearch> = {}) =>
@@ -54,6 +57,7 @@ export function WebsiteAudit() {
   const summary = runs.data;
 
   const body = () => {
+    if (comparing) return <CompareView projectId={project.id} />;
     if (activeTab === 'history') {
       return <HistoryTab projectId={project.id} viewedRunId={selection.runId} latestSucceededId={summary.latestSucceeded?.id ?? null}
         runHref={(runId) => auditPath(project.id, 'overview', { runId })} />;

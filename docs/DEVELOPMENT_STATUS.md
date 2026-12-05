@@ -9,6 +9,33 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 comparison) approved for implementation** (plan `3a59a27`, all seven decisions approved; Part A `272a1ba` accepted),
 delivered as M4.8a–d in separate commits. M4.9 is not started. Public site-run creation stays disabled.
 
+## M4.8b as built: /audit/compare inside Analysis History (plan §1, §3.1–§3.3)
+
+- **Route** `/app/p/:project/audit/compare` is part of Analysis History: the History tab stays selected, no sidebar
+  module, no new tab. History gains "Compare analyses" and, per finished run that has an earlier finished run of the
+  same scope in the loaded history, "Compare with previous" (accessible name names both runs).
+- **Pair** (`comparePair.ts`, `compareParams.ts`): URL `?base=&current=` (shareable; filters, sort and the opened item
+  live there too). Without a pair the latest finished analysis and its previous finished analysis of the same scope
+  are proposed and written to the URL (`replace`). History pages are loaded until an explicit run is found. An
+  explicit pair is never replaced: unknown run → "not found" without saying whether it exists elsewhere; reversed
+  order → explained with a "Swap" action; different scopes, rule manifests or engine versions → the server's
+  reason; a run with no partner → explained. Fewer than two eligible runs → an empty state that names the latest
+  run and offers the newest pair of the other scope when there is one.
+- **Selectors** (`ComparePairPicker`): baseline and current lists only offer finished runs of the same scope, the
+  baseline strictly older; changing either keeps chronological order.
+- **Run facts** (`CompareRunBand`): per side the date, scope, pages fetched / not fetched / skipped (reasons),
+  partial flag, engine version and manifest source; "not recorded" when the run did not store a value, never 0.
+  Coverage of the comparison (`limitationText`): a partial or failed-page side is stated, never presented as
+  equivalent coverage.
+- **Summary** (`ComparisonSummary`): all seven classes with exact counts under the current filters, each a toggle
+  (class filter); copy says what each class does and does not mean (resolved needs affirmative evidence;
+  superseded and not reassessed are never called fixed). No improvement percentage, no score, no chart.
+- **History**: skipped pages with reasons per run; website findings and limitations stay separate.
+- **Tests**: unit (`tests/audit-compare.test.tsx`: URL parsing and writing, pair resolution incl. mixed scopes, empty
+  state, class copy, server reasons), E2E (`audit-compare.spec.ts`: History entry, default pair written to the URL
+  with one comparison read and two overview reads, invalid pair kept with a swap action, unknown run not found, no
+  horizontal overflow at desktop / tablet / mobile), layout harness screen `compare`.
+
 ## M4.8a as built: comparison data layer (plan §2, §7, §8)
 
 Migration `20261216090000_audit_compare_v2.sql` (forward-only, local only).
