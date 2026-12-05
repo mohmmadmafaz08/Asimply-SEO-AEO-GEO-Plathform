@@ -1,13 +1,13 @@
 // `npm run dev`: the app on http://localhost:3000 against the fully migrated LOCAL Supabase stack.
 // `npm run dev:hosted`: the app against the backend in .env.local (hosted), after the same compatibility check.
 // Both refuse to start when the backend lacks the database functions the app needs, with a clear message.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { config as loadEnv } from 'dotenv';
-import { localQueryArgs } from './e2e-local-stack.mjs';
 import {
-  clerkDomain, configuredClerkDomain, isLocalUrl, missingMigrations, missingRpcs, missingRpcsMessage, parseStatusEnv,
+  clerkDomain, configuredClerkDomain, missingMigrations, missingRpcs, missingRpcsMessage,
 } from './dev-env.mjs';
+import { appliedMigrations, localStack, StackError } from './dev-stack.mjs';
 
 const hosted = process.argv.includes('--hosted');
 const fileEnv = {};
@@ -19,30 +19,20 @@ function stop(message) {
   process.exit(1);
 }
 
-function localStack() {
-  const status = spawnSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
-  const values = parseStatusEnv(status.stdout ?? '');
-  if (status.status !== 0 || !values.API_URL) {
-    stop('The local Supabase stack is not running. Start Docker, then `supabase start` (if ports 543xx are reserved,\n'
-      + 'set the SUPABASE_*_PORT overrides first: docs/testing/live-site-workflow.md, "Ports").');
-  }
-  if (!isLocalUrl(values.API_URL)) stop(`Refusing to use ${values.API_URL}: \`npm run dev\` runs against a local stack only.`);
-  return { url: values.API_URL, key: values.PUBLISHABLE_KEY || values.ANON_KEY };
-}
-
-function checkLocalMigrations() {
-  const result = spawnSync('supabase', localQueryArgs('select version from supabase_migrations.schema_migrations'),
-    { encoding: 'utf8' });
-  const start = result.stdout?.indexOf('{') ?? -1;
-  if (result.status !== 0 || start < 0) stop('Could not read the local migration history (`supabase db query`).');
-  const applied = JSON.parse(result.stdout.slice(start)).rows.map((row) => row.version);
-  const missing = missingMigrations(readdirSync('supabase/migrations'), applied);
-  if (missing.length) {
-    stop(`The local database is missing ${missing.length} migration(s):\n  ${missing.join('\n  ')}\n`
-      + 'Apply them with `supabase migration up` (or `supabase db reset` for a clean database).');
+function resolveLocal() {
+  try {
+    const stack = localStack();
+    const missing = missingMigrations(readdirSync('supabase/migrations'), appliedMigrations(stack.dbContainer));
+    if (missing.length) {
+      stop(`The local database is missing ${missing.length} migration(s):\n  ${missing.join('\n  ')}\n`
+        + 'Apply them with `supabase migration up` (or `supabase db reset` for a clean database).');
+    }
+    return { url: stack.apiUrl, key: stack.publishableKey };
+  } catch (error) {
+    if (error instanceof StackError) stop(error.message);
+    throw error;
   }
 }
-
 function checkClerk() {
   const app = clerkDomain(fileEnv.VITE_CLERK_PUBLISHABLE_KEY);
   const trusted = configuredClerkDomain(readFileSync('supabase/config.toml', 'utf8'));
@@ -55,10 +45,10 @@ async function reachable(url) {
 }
 
 async function main() {
-  const backend = hosted ? { url: fileEnv.VITE_SUPABASE_URL, key: fileEnv.VITE_SUPABASE_PUBLISHABLE_KEY } : localStack();
+  const backend = hosted ? { url: fileEnv.VITE_SUPABASE_URL, key: fileEnv.VITE_SUPABASE_PUBLISHABLE_KEY } : resolveLocal();
   if (!backend.url || !backend.key) stop('VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY are required (.env.local).');
   const host = new URL(backend.url).host;
-  if (!hosted) { checkLocalMigrations(); checkClerk(); }
+  if (!hosted) checkClerk();
   let missing;
   try { missing = await missingRpcs(backend.url, backend.key); } catch { stop(`The backend at ${host} cannot be reached.`); }
   if (missing.length) stop(missingRpcsMessage(hosted ? 'hosted' : 'local', host, missing));

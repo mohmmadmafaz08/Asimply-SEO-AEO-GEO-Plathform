@@ -6,8 +6,14 @@ project is not used for development; see "Hosted backend" below.
 
 ## Start
 
-1. Start Docker, then `supabase start`. If Windows reserves ports 543xx, set the `SUPABASE_*_PORT` overrides first;
-   see `docs/testing/live-site-workflow.md`, "Ports".
+1. Start Docker, then `supabase start`. If Windows reserves ports 543xx, set the `SUPABASE_*_PORT` overrides for
+   that command; see `docs/testing/live-site-workflow.md`, "Ports".
+
+   `npm run dev` and `npm run dev:backend` need no overrides in later terminals. They read the port mappings of the
+   running containers from Docker (`docker inspect` of the containers labelled with `project_id`), then run
+   `supabase status -o json` with those ports. That gives the URL and the publishable key, and works with Supabase
+   CLI 3.2 and 3.5 alike. Other `supabase` commands, such as `db reset`, still need the overrides when the ports
+   differ from `config.toml`.
 2. `npm run dev:backend` (keep it running). It starts `supabase functions serve` and the Inngest Dev Server, then
    registers the worker. It sets these itself:
    - the Inngest settings, matched to the running stack;
@@ -34,8 +40,8 @@ project is not used for development; see "Hosted backend" below.
 
 `npm run dev` refuses to start, with a message that says what to do, when:
 - the local stack is not running, or its API URL is not local;
-- a migration file in `supabase/migrations` is not applied to the local database (fix: `supabase migration up`, or
-  `supabase db reset`);
+- a migration file in `supabase/migrations` is not applied to the local database. The applied versions are read with
+  `psql` inside the database container as one JSON value. Fix: `supabase migration up`, or `supabase db reset`;
 - the Clerk instance in `.env.local` differs from the one the local stack trusts;
 - the backend's API does not know one of the 13 `audit_*` functions the Website Audit needs. The probe calls each
   of them with the public key and null arguments. A 404 means the function is missing; the function itself never

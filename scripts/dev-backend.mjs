@@ -2,12 +2,13 @@
 // then registers the worker. Secrets (FIRECRAWL_API_KEY, optional FIRECRAWL_API_URL) come from
 // supabase/functions/.env (git-ignored) or `-- --env-file <path>`; Inngest, Clerk and the local full-site switch are
 // derived here so they always match the running stack and the app's Clerk instance.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config as loadEnv, parse } from 'dotenv';
-import { clerkDomain, configuredClerkDomain, functionsEnv, isLocalUrl, parseStatusEnv } from './dev-env.mjs';
+import { clerkDomain, configuredClerkDomain, functionsEnv } from './dev-env.mjs';
+import { localStack, StackError } from './dev-stack.mjs';
 
 const INNGEST_CLI = 'inngest-cli@1.53.0';
 
@@ -16,10 +17,14 @@ function stop(message) {
   process.exit(1);
 }
 
-const status = spawnSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
-const apiUrl = parseStatusEnv(status.stdout ?? '').API_URL;
-if (status.status !== 0 || !apiUrl) stop('The local Supabase stack is not running (`supabase start`).');
-if (!isLocalUrl(apiUrl)) stop(`Refusing to serve functions for ${apiUrl}: local stack only.`);
+let stack;
+try {
+  stack = localStack();
+} catch (error) {
+  if (error instanceof StackError) stop(error.message);
+  throw error;
+}
+const { apiUrl } = stack;
 
 const appEnv = {};
 loadEnv({ path: '.env.local', processEnv: appEnv, quiet: true });
@@ -40,7 +45,7 @@ writeFileSync(envFile, Object.entries(functionsEnv(base, { apiUrl, clerk })).map
   { mode: 0o600 });
 
 const children = [
-  spawn('supabase', ['functions', 'serve', '--env-file', envFile], { stdio: 'inherit' }),
+  spawn('supabase', ['functions', 'serve', '--env-file', envFile], { stdio: 'inherit', env: stack.env }),
   // One command string (npx is a .cmd on Windows); apiUrl was validated as a local http URL above.
   spawn(`npx --yes ${INNGEST_CLI} dev -u ${apiUrl}/functions/v1/inngest --no-discovery`, { stdio: 'inherit', shell: true }),
 ];

@@ -21,21 +21,6 @@ export const REQUIRED_RPCS = {
   audit_compare: ['p_project_id', 'p_base_run_id', 'p_run_id', 'p_filters', 'p_cursor', 'p_limit', 'p_sort'],
 };
 
-/**
- * Parses `supabase status -o env` output into a record.
- * @param {string} text
- * @returns {Record<string, string>}
- */
-export function parseStatusEnv(text) {
-  /** @type {Record<string, string>} */
-  const values = {};
-  for (const line of text.split(/\r?\n/)) {
-    const match = line.match(/^([A-Z_]+)="?([^"]*)"?$/);
-    if (match) values[match[1]] = match[2];
-  }
-  return values;
-}
-
 export function isLocalUrl(value) {
   try {
     const url = new URL(value);

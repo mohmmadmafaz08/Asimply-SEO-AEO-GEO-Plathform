@@ -3,15 +3,41 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   REQUIRED_RPCS, clerkDomain, configuredClerkDomain, functionsEnv, isLocalUrl, missingMigrations, missingRpcs,
-  missingRpcsMessage, parseStatusEnv,
+  missingRpcsMessage,
 } from '../scripts/dev-env.mjs';
+import { StackError, parseStatusJson, portOverrides, projectId } from '../scripts/dev-stack.mjs';
 
 const pk = (domain: string) => `pk_test_${Buffer.from(`${domain}$`).toString('base64')}`;
 
-test('status output is parsed and only local API URLs count as local', () => {
-  const values = parseStatusEnv('API_URL="http://127.0.0.1:55321"\r\nPUBLISHABLE_KEY="sb_publishable_x"\n');
-  assert.equal(values.API_URL, 'http://127.0.0.1:55321');
-  assert.equal(values.PUBLISHABLE_KEY, 'sb_publishable_x');
+const container = (name: string, internal: string, hostPort: string, running = true) => ({
+  Name: `/${name}`, State: { Running: running },
+  NetworkSettings: { Ports: { [internal]: [{ HostIp: '0.0.0.0', HostPort: hostPort }, { HostIp: '::', HostPort: hostPort }] } },
+});
+
+test('ports come from the running containers of this project, whatever config.toml says', () => {
+  assert.equal(projectId('# x\nproject_id = "searchos-ai"\n[api]\nport = 54321\n'), 'searchos-ai');
+  assert.throws(() => projectId('[api]\n'), StackError);
+  const containers = [
+    container('supabase_kong_searchos-ai', '8000/tcp', '55321'),
+    container('supabase_db_searchos-ai', '5432/tcp', '55322'),
+    container('supabase_inbucket_searchos-ai', '8025/tcp', '55324'),
+    container('supabase_kong_other', '8000/tcp', '64321'),
+    container('supabase_studio_searchos-ai', '3000/tcp', '55323', false),
+  ];
+  assert.deepEqual(portOverrides(containers, 'searchos-ai'),
+    { SUPABASE_API_PORT: '55321', SUPABASE_DB_PORT: '55322', SUPABASE_LOCAL_SMTP_PORT: '55324' });
+  assert.throws(() => portOverrides(containers.slice(1), 'searchos-ai'), /not running/);
+  assert.throws(() => portOverrides([], 'searchos-ai'), StackError);
+});
+
+test('status JSON is parsed with or without a notice line, and anything else is an error', () => {
+  const json = '{\n  "API_URL": "http://127.0.0.1:55321",\n  "PUBLISHABLE_KEY": "sb_publishable_x"\n}\n';
+  assert.equal(parseStatusJson(json).API_URL, 'http://127.0.0.1:55321');
+  assert.equal(parseStatusJson(`Stopped services: [a b]\n${json}`).PUBLISHABLE_KEY, 'sb_publishable_x');
+  assert.throws(() => parseStatusJson('supabase local development setup is running.'), StackError);
+});
+
+test('only local API URLs count as local', () => {
   assert.ok(isLocalUrl('http://127.0.0.1:54321'));
   assert.ok(isLocalUrl('http://localhost:55321'));
   for (const url of ['https://abc.supabase.co', 'http://10.0.0.5:54321', 'https://127.0.0.1:54321', 'not a url', '']) {
@@ -78,8 +104,9 @@ test('functions env is local-only, derives Inngest and Clerk, and drops copied S
 });
 
 test('the dev scripts never target the hosted project with the CLI', () => {
-  for (const file of ['scripts/dev.mjs', 'scripts/dev-backend.mjs', 'scripts/dev-env.mjs']) {
+  for (const file of ['scripts/dev.mjs', 'scripts/dev-backend.mjs', 'scripts/dev-env.mjs', 'scripts/dev-stack.mjs']) {
     const source = readFileSync(file, 'utf8');
+    assert.ok(!source.includes("'db', 'query'") && !source.includes("-o', 'env'"), `${file}: fragile CLI text output`);
     for (const flag of ['--linked', '--remote', '--db-url', 'db push', 'functions deploy']) {
       assert.ok(!source.includes(flag), `${file}: ${flag}`);
     }
