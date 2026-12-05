@@ -73,6 +73,10 @@ export default defineConfig({
     { name: 'signed-in-desktop', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Desktop Chrome'], ...signedIn } },
     { name: 'signed-in-tablet', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['iPad Mini'], browserName: 'chromium', ...signedIn } },
     { name: 'signed-in-mobile', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Pixel 7'], ...signedIn } },
+    // M4.9 live workflow: only with LIVE_SITE_WORKFLOW=1 (real Firecrawl credits; docs/testing/live-site-workflow.md).
+    ...(process.env.LIVE_SITE_WORKFLOW === '1'
+      ? [{ name: 'live', testMatch: /live\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Desktop Chrome'], ...signedIn } }]
+      : []),
   ],
   webServer: {
     // Tests run against the production build (what users get), served by `vite preview`.

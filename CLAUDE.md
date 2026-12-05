@@ -18,8 +18,13 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M4.7 are built; M4.8 (historical comparison, `docs/architecture/m4-8-comparison-plan.md`)
-  is delivered as M4.8a–d. M4 is delivered phase by phase, each reviewed and approved before the next.
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M4 are built: M4 is complete for local development (M4.9 real-world
+  validation, architecture §15.11) but not production-ready (open release gates are listed in the status document).
+  M5 is planned in `docs/architecture/m5-brief.md` and not started.
+- Full-site analysis is off by default. It runs only on a local stack with `ANALYSIS_SITE_SCOPE=local` (functions)
+  and `VITE_SITE_ANALYSIS=local` (build); the server check in `start-analysis` is the gate, never the button. Do not
+  enable it for hosted environments without approval. Real-provider runs (`tests/e2e/live/`, opt-in) spend
+  Firecrawl credits: only within an approved budget.
 - Comparisons are computed on request by `audit_compare` (no snapshot tables or materialized views; warm p95 budget
   1.5 s at the 300-page cap). Keep the comparison query's `paired` CTE `MATERIALIZED` (otherwise reassessment runs
   about three times per unmatched finding), and bump `COMPARISON_ENGINE` (`src/features/audit/useComparison.ts`)

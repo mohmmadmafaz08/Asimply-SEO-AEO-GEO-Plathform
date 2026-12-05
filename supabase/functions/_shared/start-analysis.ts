@@ -77,3 +77,19 @@ export function buildVerifiedHomepageUrl(normalizedUrl: string, projectDomain: s
   url.hash = '';
   return url.toString();
 }
+
+const LOCAL_SUPABASE_HOSTS = new Set(['kong', 'localhost', '127.0.0.1', 'host.docker.internal']);
+
+/**
+ * Full-site analysis through start-analysis (M4.9): off by default. It is on only when the operator sets
+ * ANALYSIS_SITE_SCOPE=local AND the function talks to a local Supabase stack, so a copied environment
+ * variable cannot enable it on a hosted project.
+ */
+export function siteScopeEnabled(flag: string | undefined, supabaseUrl: string | undefined): boolean {
+  if (flag?.trim() !== 'local' || !supabaseUrl) return false;
+  try {
+    return LOCAL_SUPABASE_HOSTS.has(new URL(supabaseUrl).hostname);
+  } catch {
+    return false;
+  }
+}

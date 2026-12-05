@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   authorizeStartAnalysis,
   buildVerifiedHomepageUrl,
+  siteScopeEnabled,
 } from '../supabase/functions/_shared/start-analysis.ts';
 import {
   extractMarkdownHeadings,
@@ -81,4 +82,15 @@ test('normalizes and filters extracted links before returning them to the UI', (
     ),
     ['https://example.com/about'],
   );
+});
+
+test('full-site analysis is enabled only by the explicit local flag against a local Supabase stack', () => {
+  assert.equal(siteScopeEnabled(undefined, 'http://kong:8000'), false);
+  assert.equal(siteScopeEnabled('true', 'http://kong:8000'), false);
+  assert.equal(siteScopeEnabled('local', 'http://kong:8000'), true);
+  assert.equal(siteScopeEnabled(' local ', 'http://127.0.0.1:55321'), true);
+  assert.equal(siteScopeEnabled('local', 'https://abcdefghijklmnop.supabase.co'), false);
+  assert.equal(siteScopeEnabled('local', 'https://kong.example.com'), false);
+  assert.equal(siteScopeEnabled('local', undefined), false);
+  assert.equal(siteScopeEnabled('local', 'not a url'), false);
 });

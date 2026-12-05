@@ -19,6 +19,8 @@ type Props = {
   starting: boolean;
   startError: string | null;
   onStart: () => void;
+  /** Full-site analysis; present only where it is enabled for this build (siteAnalysisFlag). */
+  onStartSite?: () => void;
 };
 
 function statusText(summary: AnalysisRunsSummary): string {
@@ -58,12 +60,20 @@ export function AuditHeader(props: Props) {
           </dl>
         </div>
         {props.canStart && (
-          <Button size="sm" variant={latest ? 'outline' : 'default'} onClick={props.onStart}
-            disabled={props.starting || Boolean(summary.active)}
-            title={summary.active ? 'An analysis is already running for this website' : undefined}>
-            {latest ? <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
-            {props.starting ? 'Starting...' : actionLabel}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant={latest ? 'outline' : 'default'} onClick={props.onStart}
+              disabled={props.starting || Boolean(summary.active)}
+              title={summary.active ? 'An analysis is already running for this website' : undefined}>
+              {latest ? <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+              {props.starting ? 'Starting...' : actionLabel}
+            </Button>
+            {props.onStartSite && (
+              <Button size="sm" variant="outline" onClick={props.onStartSite} disabled={props.starting || Boolean(summary.active)}
+                title={summary.active ? 'An analysis is already running for this website' : undefined}>
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />Analyse full site
+              </Button>
+            )}
+          </div>
         )}
       </div>
 

@@ -105,12 +105,15 @@ const startResponseSchema = z.object({
 });
 
 /** Creates an analysis run, or returns the project's active run if one exists. */
-export async function startAnalysisRun(projectId: string): Promise<ApiResult<{ runId: string; created: boolean }>> {
+export async function startAnalysisRun(
+  projectId: string, scope: AnalysisRun['scope'] = 'homepage',
+): Promise<ApiResult<{ runId: string; created: boolean }>> {
   const id = uuidSchema.safeParse(projectId);
   if (!id.success) return apiErr('INVALID_PROJECT_ID', 'The project ID is invalid.', false);
   try {
     const { data, error } = await getSupabaseClient().functions.invoke('start-analysis', {
-      body: { projectId: id.data },
+      // Full-site runs are accepted only where the server enables them (start-analysis).
+      body: scope === 'site' ? { projectId: id.data, scope } : { projectId: id.data },
     });
     if (error) return apiErr('START_ANALYSIS_FAILED', await getFunctionErrorMessage(error));
     const parsed = startResponseSchema.safeParse(data);

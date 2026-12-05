@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { AnalysisPanelView, type AnalysisPanelViewProps } from '../src/features/analysis/AnalysisPanel.tsx';
 import { analysisView } from '../src/features/analysis/stages.ts';
 import { pollInterval } from '../src/features/analysis/useAnalysisRuns.ts';
+import { siteAnalysisOffered } from '../src/features/analysis/siteAnalysisFlag.ts';
+import { AuditHeader } from '../src/features/audit/components/AuditHeader.tsx';
 import { type AnalysisRun, summarizeRuns } from '../src/lib/api/analysisApi.ts';
 
 // The three production runs for mafazstudios.netlify.app looked exactly like this.
@@ -158,4 +160,17 @@ test('zero findings shows no severity summary, and an unavailable summary is sim
   const unavailable = render([SUCCEEDED], { severity: undefined });
   assert.doesNotMatch(unavailable, /Issues by severity|Loading severity summary/);
   assert.match(render([SUCCEEDED], { severity: null }), /Loading severity summary/);
+});
+test('the full-site button appears only when the build offers it, and is disabled while a run is active', () => {
+  const header = (onStartSite?: () => void, runs: AnalysisRun[] = [SUCCEEDED]) => renderToStaticMarkup(
+    <MemoryRouter>
+      <AuditHeader domain="example.com" summary={summarizeRuns(runs)} viewedRun={null} isHistorical={false} latestHref="#" historyHref="#"
+        canStart starting={false} startError={null} onStart={() => undefined} onStartSite={onStartSite} />
+    </MemoryRouter>,
+  );
+  assert.doesNotMatch(header(), /Analyse full site/);
+  assert.match(header(() => undefined), /Analyse full site/);
+  assert.match(header(() => undefined, [run({ status: 'running', stage: 'fetching', finishedAt: null })]),
+    /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Analyse full site/);
+  assert.equal(siteAnalysisOffered, false);
 });

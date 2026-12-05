@@ -390,6 +390,10 @@ estimated here. A run that hits the budget mid-crawl finishes as succeeded with 
 fixtures, fake fetchers and the recorded M4.0 responses. Building and crawling the validation site below, with its
 pre-approved credit budget, happens in 4.9.
 
+**Outcome (2026-12-05, §15.11):** item 4 was done on the team site (4 pages; it has no more), item 5 by reading
+the stored rows against the live HTML. Items 1–3 were not done: publishing the validation site needs a new hosted
+site and approval. It stays in the release backlog.
+
 1. **Validation site you own** (for example a second Netlify site), verified through the normal flow, with about
    12 static pages deliberately containing: missing and duplicate titles, duplicate descriptions, a `noindex` page
    listed in the sitemap, a canonical to another page, a broken internal link, a redirect chain, an orphan sitemap
@@ -410,11 +414,11 @@ pre-approved credit budget, happens in 4.9.
 | 4.3 | Coordinator, frontier, budgets, usage, progress, partial failure, reconciler | **Done 2026-12-01** (see §15.3) |
 | 4.4 | HTML extraction, link graph, structured data, fingerprints | **Done 2026-12-01** (see §15.4) |
 | 4.5 | Rules v2 and site rules, summary (4.5a page rules and inlinks, 4.5b link verification, 4.5c site rules and summary) | Rule tests; local integration with recorded responses, zero Firecrawl credits (validation-site crawl moved to 4.9, decision 2026-12-01). **4.5a done 2026-12-01** (see §15.5); **4.5b built 2026-12-03** (see §15.6); **4.5c built 2026-12-03, follow-up awaiting review** (see §15.7) |
-| 4.9 gate | Parser CPU and memory in the Deno Edge runtime with rendered and source HTML processed together | Mandatory before release |
+| 4.9 gate | Parser CPU and memory in the Deno Edge runtime with rendered and source HTML processed together | Measured in the **local** Edge runtime 2026-12-05 (§15.11); hosted measurement remains a release gate |
 | 4.6 | Read RPCs and `auditApi` switch (homepage runs unchanged); comparison and link-target RPCs (screens in 4.7/4.8) | **Built 2026-12-03, awaiting review** (see §15.8) |
 | 4.7 | UI: progress, overview, issues, pages, page detail, links | UI + E2E (3 viewports) |
 | 4.8 | Historical comparison screens (the `audit_compare` contract exists since 4.6) | RPC + UI tests |
-| 4.9 | Real-site validation (§14), release gate | Report |
+| 4.9 | Real-site validation (§14), release gate | **Done locally 2026-12-05** (see §15.11): M4 implementation complete for local development; not production-ready |
 
 ### 15.1 Phase 4.1 as built
 
@@ -1173,6 +1177,61 @@ basis or reason in words (never inferred), the next step, both stored findings w
 other run's observation of the page (superseded: the current failure apart from the previous one). An item not on a
 loaded page is fetched with the `fingerprint` filter. Cache keys carry project, engine, both runs and every input;
 trends stay deferred.
+
+### 15.11 Phase 4.9 as built (real-world validation, local full-site workflow)
+
+**Local full-site switch.** `start-analysis` accepts `{ projectId, scope?: 'homepage' | 'site' }` (zod, strict).
+`scope: 'site'` is honoured only when `ANALYSIS_SITE_SCOPE=local` **and** `SUPABASE_URL` is a local stack host
+(`kong`, `localhost`, `127.0.0.1`, `host.docker.internal`); otherwise `403 SITE_ANALYSIS_DISABLED` before anything is
+created. Role, verified ownership, business context and every limit still apply (`AL003` maps to `429
+USAGE_LIMIT_REACHED`). The Website Audit offers "Analyse full site" only in a build with `VITE_SITE_ANALYSIS=local`;
+the button is an offer, the server decides. Both switches are off by default, so hosted and public behaviour is
+unchanged. Setup: `docs/testing/live-site-workflow.md`.
+
+**Actual Firecrawl results** (team site `mafazstudios.netlify.app`, 2026-12-05, 10 requests, 10 credits billed). The
+opt-in Playwright test `tests/e2e/live/site-workflow.spec.ts` went from onboarding through verification (real
+`verify-site` check of the live meta tag), business context, the homepage run, two full-site runs, all six tabs and
+the comparison, through the normal UI (1.4 min). Runs: homepage 1 page / 1 request / 3 s; site 4 pages / 4 requests /
+23 s; site 4 pages / 5 requests / 31 s (`/contact` failed once with `FIRECRAWL_UPSTREAM_ERROR`, retried successfully).
+robots.txt `found` (allow all), no sitemap (404, `sitemap_urls_found = 0`), 4 URLs discovered from links (the
+site's whole public page set, under the 10-page cap). Compared field by field with the live source HTML: titles,
+description lengths (97/67/70/80), `lang`, one H1 per page, no canonical, no robots meta, no JSON-LD, 4 internal
+links per page, 1 external link on the homepage, 3 internal inlinks per page, word counts: all match. Findings: 7
+(`canonical.missing` × 4, `content.thin` × 3 for 35–65 words); no other finding expected or raised. Comparison of the
+two site runs: 7 persistent. Isolation on this real data: a member of another organization gets `not_found` from the
+audit RPCs and 0 rows from the table; members are refused the original `url` column.
+
+**Fixture results** (local fake of `/v2/scrape` replaying the recorded M4.0 responses, zero credits; page cap 3):
+baseline run, then controlled changes (home gains a canonical, `/services` loses its title, `/work` answers 404).
+`audit_compare`: `metadata.title.missing` new, `availability.not_found` new, home `canonical.missing` resolved,
+`/services` findings persistent, `/work` findings not reassessed (`page_not_2xx`). Retry (first request per URL
+answers 500): the page succeeds on the second attempt; the retries spend the run's 3-request reservation, so the
+remaining pages are skipped with reason `budget` and the run ends `partial`. Cancellation during an in-flight
+request: `RUN_CANCELLED`, the request is accounted, the reservation released. HTTP 402: `FIRECRAWL_CREDITS_EXHAUSTED`,
+run failed, usage recorded. Request budget: `AL002`; daily site runs: `AL003`; page cap: `partial = true`.
+
+**Edge runtime, local only** (`supabase-edge-runtime-1.79.1`, Deno 2.1.4; real `extractHtml` on the same document
+as rendered and source HTML, two parses per request):
+
+| Input | Size (both) | Wall ms | Heap MB before → after | Outcome |
+|---|---|---|---|---|
+| Live homepage | 88 K chars | 20–144 | 9 → 11 | parsed, 380 words, 5 links |
+| 60k paragraphs | 1.3 M | 1,208–1,439 | 9 → 38 | parsed |
+| Linear text near 2 MB | 4.0 M | 1,250 | 9 → 57 | parsed, text capped at 200,000 words |
+| 20k links | 1.3 M | 981 | 12 → 28 | parsed, links capped at 500 |
+| 100k nested divs | 1.0 M | 439 | 27 → 49 | parsed (depth-guarded, no text) |
+| Reconstruction bomb 30 KB | 43 K | 462 | 9 → 68 | `too_complex` (refused by the budget) |
+| 500 JSON-LD blocks | 150 K | 36 | 60 → 62 | parsed |
+
+The three ~1 s cases log "CPU time soft limit reached … early termination" in the local runtime: the request
+completes and the isolate is retired afterwards. The same event occurred once in the Inngest worker during the
+second live site run; the run completed correctly. Hosted Edge Functions have their own CPU and memory limits
+(not measured): **hosted validation needs a deployment and remains an open release gate.** Local results do not
+establish hosted safety.
+
+**Not done in 4.9.** The deliberate-defect validation site of §14 (about 12 pages) was not published: that needs a
+new hosted site and approval. Rule coverage for those defects rests on unit, pgTAP and fixture tests; the real-site
+run covered only the defects the team site actually has.
 
 ## 16. Acceptance criteria
 

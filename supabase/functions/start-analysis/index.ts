@@ -1,12 +1,13 @@
 import { z } from 'npm:zod@4.6.7';
 import { ClerkConfigurationError, verifyClerkRequest } from '../_shared/clerk.ts';
+import { siteScopeEnabled } from '../_shared/start-analysis.ts';
 import { getServiceSupabase } from '../_shared/supabase.ts';
 import { inngest, inngestEventKeyConfigured } from '../_shared/inngest.ts';
 import { dispatchPending } from '../_shared/analysis/dispatch.ts';
 import { createSupabaseAnalysisStore } from '../_shared/analysis/supabase-store.ts';
 import { handleStartAnalysis, type RunSummary } from './handler.ts';
 
-const requestSchema = z.object({ projectId: z.string().uuid() }).strict();
+const requestSchema = z.object({ projectId: z.string().uuid(), scope: z.enum(['homepage', 'site']).optional() }).strict();
 
 const projectSchema = z.object({
   id: z.string().uuid(),
@@ -50,6 +51,7 @@ Deno.serve((request) => {
       events: inngestEventKeyConfigured(),
       fetching: Boolean(Deno.env.get('FIRECRAWL_API_KEY')?.trim()),
     }),
+    siteScopeEnabled: () => siteScopeEnabled(Deno.env.get('ANALYSIS_SITE_SCOPE'), Deno.env.get('SUPABASE_URL')),
     loadProject: async (projectId) => {
       const { data, error } = await db()
         .from('projects')
@@ -83,10 +85,11 @@ Deno.serve((request) => {
       const parsed = z.object({ role: z.enum(['owner', 'admin', 'editor', 'viewer']) }).nullable().safeParse(data);
       return parsed.success ? { ok: true, membership: parsed.data } : { ok: false };
     },
-    createRun: async (projectId, subject) => {
+    createRun: async (projectId, subject, scope) => {
       const { data, error } = await db().rpc('create_analysis_run', {
         p_project_id: projectId,
         p_actor_user_id: subject,
+        p_scope: scope,
       });
       if (error) return { ok: false, code: error.code ?? null, message: error.message.slice(0, 300) };
       const parsed = z.object({ run_id: z.string().uuid(), created: z.boolean() }).safeParse(data);

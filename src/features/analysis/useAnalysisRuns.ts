@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type AnalysisRunsSummary, getAnalysisRuns, startAnalysisRun } from '@/src/lib/api/analysisApi';
+import { type AnalysisRun, type AnalysisRunsSummary, getAnalysisRuns, startAnalysisRun } from '@/src/lib/api/analysisApi';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 
 const ACTIVE_POLL_MS = 3_000;
@@ -32,8 +32,8 @@ export function useAnalysisRuns(projectId: string) {
 export function useStartAnalysis(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const result = await startAnalysisRun(projectId);
+    mutationFn: async (scope: AnalysisRun['scope']) => {
+      const result = await startAnalysisRun(projectId, scope);
       if (!result.ok || !result.data) throw new Error(result.error?.message ?? 'Could not start the analysis.');
       return result.data;
     },

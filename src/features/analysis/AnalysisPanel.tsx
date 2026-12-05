@@ -197,7 +197,7 @@ export function AnalysisPanel({ projectId, canStart }: { projectId: string; canS
             canStart={canStart}
             starting={start.isPending}
             startError={start.error instanceof Error ? start.error.message : null}
-            onStart={() => start.mutate()}
+            onStart={() => start.mutate('homepage')}
             auditHref={auditPath(projectId)}
             severity={severity}
           />

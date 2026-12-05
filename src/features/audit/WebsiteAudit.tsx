@@ -5,6 +5,7 @@ import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import { cn } from '@/src/lib/utils';
 import { canEditProject, useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { useAnalysisRuns, useStartAnalysis } from '@/src/features/analysis/useAnalysisRuns';
+import { siteAnalysisOffered } from '@/src/features/analysis/siteAnalysisFlag';
 import { applyAuditChange, AUDIT_TABS, type AuditSearch, type AuditSearchChange, auditPath, type AuditTabId, isAuditTab, parseAuditSearch } from './auditParams';
 import { selectRun } from './model';
 import { useAuditRun, useRefreshHistoryOnRunChange } from './useAudit';
@@ -68,7 +69,7 @@ export function WebsiteAudit() {
       ) : (
         <EmptyState title="No analysis yet"
           description="Analyse the verified homepage to see audit results, the analysed page and any detected issues."
-          actionLabel={canStart ? 'Start analysis' : undefined} onAction={canStart ? () => start.mutate() : undefined} />
+          actionLabel={canStart ? 'Start analysis' : undefined} onAction={canStart ? () => start.mutate('homepage') : undefined} />
       );
     }
     if (run.isPending) return <AuditSkeleton />;
@@ -99,7 +100,8 @@ export function WebsiteAudit() {
       <AuditHeader domain={project.domain} summary={summary} viewedRun={run.data ?? null}
         isHistorical={selection.isHistorical && Boolean(run.data)} latestHref={auditPath(project.id, activeTab)} historyHref={href('history')}
         canStart={canStart} starting={start.isPending}
-        startError={start.error instanceof Error ? start.error.message : null} onStart={() => start.mutate()} />
+        startError={start.error instanceof Error ? start.error.message : null} onStart={() => start.mutate('homepage')}
+          onStartSite={siteAnalysisOffered ? () => start.mutate('site') : undefined} />
       <nav ref={nav} aria-label="Website Audit sections" className="relative flex gap-1 overflow-x-auto border-b border-[var(--border)]">
         {AUDIT_TABS.map((item) => (
           <Link key={item.id} to={href(item.id)}

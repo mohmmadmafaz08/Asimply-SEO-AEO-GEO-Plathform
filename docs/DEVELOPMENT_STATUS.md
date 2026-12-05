@@ -5,10 +5,59 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 ## Current milestone
 
-**M4.7 (Website Audit dashboard) accepted** (plan `255c943`; M4.7a `da92ddc` … M4.7f `8c9397b`). **M4.8 (historical
-comparison) implemented, awaiting review** (plan `3a59a27`, Part A `272a1ba`; M4.8a `0b51a16`, M4.8b `0fd3692`,
-M4.8c `e2e8b9e`, M4.8d `9e0411a`, final validation in the commit after them). M4.9 is not started. Public site-run
-creation stays disabled.
+**M4 implementation complete for local development (2026-12-05).** M4.8 accepted; M4.9 (real-world validation and
+the local full-site workflow) done: architecture §15.11. **Not production-ready:** see "Production release gates"
+below. Full-site analysis stays disabled everywhere except a local stack with both switches set
+(`docs/testing/live-site-workflow.md`). Next: M5, brief in `docs/architecture/m5-brief.md`, not started.
+
+## M4.9 as built (details and measurements: architecture §15.11)
+
+- M4.8 corrections: "Compare with previous" stays available when the previous run is on a later History page
+  (`4a695f1`, test in `tests/audit-compare.test.tsx`). History secret-scan "discrepancy": an earlier report had
+  printed only the last 15 lines; the full scan matches this document. Port clash (Windows reserving 543xx): solved
+  with the CLI's `SUPABASE_*_PORT` environment overrides, `config.toml` unchanged (`docs/testing/live-site-workflow.md`).
+- Local full-site workflow: `start-analysis` accepts `scope: 'site'` only with `ANALYSIS_SITE_SCOPE=local` on a local
+  stack (else `403 SITE_ANALYSIS_DISABLED`); "Analyse full site" in the Website Audit only with
+  `VITE_SITE_ANALYSIS=local`. The whole path (onboarding, verification, business context, homepage run, two site runs,
+  six tabs, comparison) ran through the normal UI with no database operation, verified by the opt-in live test.
+- Real Firecrawl: 3 runs, 9 pages, 10 requests, 10 credits; every stored field checked against the live HTML matched.
+  Fixtures (zero credits): controlled changes, retry, cancel, 402, request budget, daily limit, page cap.
+- Local Edge runtime: representative page 20–144 ms and about 2 MB heap for both parses; adversarial 1–4 MB inputs
+  ≤ 1.44 s and ≤ 68 MB heap, bomb refused. Hosted limits not measured (release gate).
+- Blockers fixed in M4.9: none beyond the comparison-availability defect above (P1). No P0 found.
+
+## Test results (2026-12-05, M4.9 final regression, once, after all changes)
+
+- Typecheck clean. Unit 558/558. Build OK.
+- `supabase db reset --local` (all migrations from empty): OK. pgTAP 858/858 (21 files). HTTP probes 10/10.
+- E2E (snapshot loaded, 3 workers): 151/152 passed; `audit-real-data.spec.ts:72` (bounded server queries,
+  signed-in-tablet) timed out once under load and passed when rerun alone (8/8, 23.6 s for that test). Same
+  intermittent load-related timeout class as noted earlier; not changed by M4.9.
+- Opt-in live workflow test (`--project=live`, real Firecrawl): 1/1 passed (1.4 min), before the final changes to
+  documentation only.
+- Deno checks: all five functions pass. Secret scan (tracked): clean.
+
+## Production release gates (all open; none is needed for local development)
+
+1. Hosted Edge runtime CPU and memory for the Inngest worker with rendered and source HTML (needs a deployment).
+2. Production Clerk instance and auth isolation (ADR 0004).
+3. Enabling site runs for real users: a reviewed server-side switch for hosted environments, plan limits per paid
+   plan, and a decision on the default page cap (today 10).
+4. Hosted migrations, function deploys and secrets (Firecrawl key, encryption key) in the hosting secret store.
+5. GitHub repository is public with push protection disabled; history contains a revoked Clerk key.
+6. The deliberate-defect validation site (architecture §14 items 1–3) crawled once on hosted infrastructure.
+7. Monitoring and error reporting (Sentry with scrubbing) before real customers.
+
+## Deferred backlog (P2/P3, not blockers)
+
+- P2: credits of a failed provider request are recorded as unknown (`credits_used` null), so reported credits can
+  under-count what Firecrawl bills (live: 9 reported, 10 billed). Request counts and budgets are exact.
+- P2: provider retries spend the run's request reservation, so a flaky provider can leave later pages `skipped
+  (budget)` in a partial run. Cost-safe by design; a separate retry allowance could be considered.
+- P2: the onboarding analysis is homepage-only; a first full-site run needs a second click.
+- P2: no sitemap → discovery relies on links only (correct, but worth a hint in the UI).
+- P3: the intermittent E2E timeout under 3-worker load (`audit-real-data.spec.ts:72`).
+- P3: Supabase CLI 3.2.0 locally (3.5.0 available).
 
 ## Test results (2026-12-05, M4.8 final validation, after M4.8d)
 
@@ -690,7 +739,7 @@ Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows
 
 ## Uncommitted changes
 
-None after the M4.8 final validation commit (verify with `git status`).
+None after the M4.9 commit (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -1028,16 +1077,19 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## API credit consumption
 
-- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero since (M4.5a, M4.5b, M4.5c, M4.6, M4.6.1, M4.7 and M4.8: zero). Integration runs use a local fake
+- Firecrawl M4.9 (2026-12-05, approved budget 50 requests / 50 credits): 10 requests / 10 credits (account balance
+  987 → 977, checked with the free credit-usage endpoint). One homepage run and two 4-page site runs of the team site.
+- Firecrawl: 3 requests / 3 credits total (M4.0 spike, 2026-11-30). Zero from M4.5a to M4.8. Integration runs use a local fake
   provider replaying the recorded responses, kept outside the repository in the local agent scratchpad of session
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.
 
 ## Pending approvals
 
-1. Review of M4.8 (M4.8a–d and the final validation commit) before M4.9.
+1. Approval of the M5 brief (`docs/architecture/m5-brief.md`), including any DataForSEO account or spend.
+2. Any production release gate above (each needs explicit approval: deployment, hosted migrations, production auth).
 
 ## Exact next actionable step
 
-Review of M4.8 (commits `0b51a16`, `0fd3692`, `e2e8b9e`, `9e0411a` and the final validation commit). Do not start
-M4.9 or M5 until approved.
+Review the M5 brief and decide on the DataForSEO account and budget. Do not implement M5 or buy services until
+approved.
