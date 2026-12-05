@@ -139,7 +139,9 @@ Backend-only code lives in `supabase/functions/_shared` (the "server" rules abov
 
 ## Commands
 
-- Dev server: `npm run dev`
+- Dev server: `npm run dev` (port 3000, local stack, compatibility check first) with `npm run dev:backend`
+  (Edge Functions and Inngest) in a second terminal: `docs/runbook/local-development.md`. `npm run dev:hosted` targets
+  `.env.local` (the hosted project is at M3 and is refused by the check).
 - Typecheck (the `lint` script runs `tsc --noEmit`): `npm run lint`
 - Unit tests: `npm test` (new test files must be added to the script's file list)
 - Build: `npm run build`

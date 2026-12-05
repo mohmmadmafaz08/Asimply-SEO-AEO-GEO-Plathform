@@ -10,6 +10,81 @@ the local full-site workflow) done: architecture §15.11. **Not production-ready
 below. Full-site analysis stays disabled everywhere except a local stack with both switches set
 (`docs/testing/live-site-workflow.md`). Next: M5, brief in `docs/architecture/m5-brief.md`, not started.
 
+## Development backend fix (2026-12-05, after M4.9)
+
+**Symptom.** On localhost:3000 the Website Audit failed with `404 Could not find the function
+public.audit_run_overview(p_project_id, p_run_id) in the schema cache`.
+
+**Cause.** The schema cache was not stale; two things combined:
+1. **Configuration.** `npm run dev` was plain Vite, which read `VITE_SUPABASE_URL` from `.env.local`. That is the
+   hosted project `obryxulullznoveuigfk`. Only the E2E build used the local stack.
+2. **Missing migrations.** A read-only comparison shows the hosted project has 12 of 36 migrations applied (last
+   `20261129130000`). All 24 M4 migrations are missing, so it has no `audit_*` function. Its Edge Functions are M3
+   builds.
+
+**Fix (local only, nothing hosted changed).**
+- `npm run dev` now targets the local stack and runs a compatibility check first (`scripts/dev.mjs`,
+  `scripts/dev-env.mjs`): migrations, the 13 audit RPCs, and the Clerk instance against `config.toml`.
+- `npm run dev:backend` starts the Edge Functions and Inngest with a derived, local-only environment.
+- `npm run dev:hosted` keeps the old target behind the same check.
+- Runbook: `docs/runbook/local-development.md`. Tests: `tests/dev-env.test.ts`.
+
+**Verified.**
+- `npm run dev:hosted` refuses with the list of 13 missing functions.
+- `npm run dev` starts with "schema compatible". The live workflow spec ran against the running :3000 app: onboarding,
+  verification (real check of the live site), business context, a homepage run, two full-site runs, the six tabs and
+  the comparison all passed in 1.2 min.
+- Analyses used the local fake provider: 9 requests, 0 Firecrawl credits.
+
+**Other modules against the hosted schema.** All 44 columns the app reads from `organizations`,
+`organization_members`, `projects`, `business_contexts`, `analysis_runs` and `verification_audit_log` exist on
+hosted. Only the Website Audit depends on M4 schema.
+
+**Credits.** The balance went 977 → 976 because of a hosted homepage analysis at 15:20 UTC, started from the
+hosted-configured dev server before this fix. Nothing in this session used real Firecrawl.
+
+### Hosted backend is at M3: what applying M4 there would take (needs approval; not done)
+
+- **Migrations, in order (24):**
+  - `20261130120000_site_crawl_schema`
+  - `20261130120100_site_crawl_functions`
+  - `20261201090000_site_crawl_coordinator`
+  - `20261202090000_page_signal_truncation`
+  - `20261203090000_page_audit_rules`
+  - `20261204090000_failure_attribution_sitemap_membership`
+  - `20261205090000_internal_link_verification`
+  - `20261206090000_link_verification_hardening`
+  - `20261207090000_site_rules`
+  - `20261208090000_site_rule_refinements`
+  - `20261209090000_audit_queries`
+  - `20261209090100_audit_reassessment`
+  - `20261209090200_audit_read_functions`
+  - `20261209090300_audit_read_functions_2`
+  - `20261209090400_audit_compare`
+  - `20261210090000_audit_display_columns`
+  - `20261210090100_audit_comparison_evidence`
+  - `20261210090200_audit_read_boundaries`
+  - `20261211090000_audit_final_safeguards`
+  - `20261212090000_audit_dashboard_projections`
+  - `20261213090000_audit_evidence_levels`
+  - `20261214090000_audit_link_target`
+  - `20261215090000_audit_link_requested`
+  - `20261216090000_audit_compare_v2`
+- **Deploy in the same window:** all five Edge Functions (`inngest`, `start-analysis`, `verify-site`,
+  `create-verification`, `firecrawl-test`). The M4 worker needs the M4 tables, and the M3 worker calls functions
+  these migrations replace (`create_analysis_run` is dropped and recreated with `p_scope`; `transition_analysis_run`
+  and `record_provider_usage` are replaced). Resync the Inngest Cloud app afterwards. `ANALYSIS_SITE_SCOPE` must
+  stay unset on hosted.
+- **Data:** 3 organizations, 3 projects, 7 runs, 40 verifications, no findings. Several migrations backfill
+  existing rows (fingerprints, attribution, display columns), and none is reversible.
+- **Risks:**
+  - Runs in flight during the switch fail (no run was active at the read-only check).
+  - The read-boundary migration revokes table-level `select` from `anon` and `authenticated`, so an older frontend
+    build reading hosted breaks until it is updated.
+  - A partial apply leaves functions and schema out of step.
+- **Before applying:** take a backup (`pg_dump`), have no active runs, apply with `supabase db push` and deploy the
+  functions with explicit consent, then run the compatibility check (`npm run dev:hosted`).
+
 ## M4.9 as built (details and measurements: architecture §15.11)
 
 - M4.8 corrections: "Compare with previous" stays available when the previous run is on a later History page
@@ -1088,6 +1163,8 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 1. Approval of the M5 brief (`docs/architecture/m5-brief.md`), including any DataForSEO account or spend.
 2. Any production release gate above (each needs explicit approval: deployment, hosted migrations, production auth).
+3. Optional: bring the hosted development project to M4 (24 migrations and 5 function deploys; plan and risks under
+   "Hosted backend is at M3"). Local development does not need it.
 
 ## Exact next actionable step
 
