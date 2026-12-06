@@ -29,7 +29,8 @@ export function RowTable({ items, keyLabel, caption, comparing, renderKey, onOpe
     : <span className="break-words text-[var(--text-primary)]">{label(item)}</span>;
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-[8px] border border-[var(--border)] lg:block">
+      {/* relative: absolutely positioned screen-reader text in cells stays inside this scroll container. */}
+      <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] lg:block">
         <table className="w-full min-w-[760px] table-fixed text-left text-[13px]">
           <caption className="sr-only">{caption}</caption>
           <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-secondary)]">

@@ -18,8 +18,8 @@ export function projectId(): string {
   return process.env.E2E_PROJECT_ID ?? '';
 }
 
-const READ_ONLY_RPC =
-  /^\/rest\/v1\/rpc\/audit_(run_overview|finding_facets|findings|finding|finding_pages|pages|page|link_targets|link_referrers|history|compare)$/;
+const READ_ONLY_RPC = new RegExp('^/rest/v1/rpc/(audit_(run_overview|finding_facets|findings|finding|finding_pages|pages|page|link_targets|link_referrers|history|compare)'
+  + '|seo_(status|performance|rows|query|pages|page|candidates|saved_keywords_list|recommendation_list|recommendation))$');
 
 /**
  * Skips signed-in specs only when credentials are not configured, and makes every test
@@ -45,6 +45,15 @@ export function useSignedInWorkspace() {
     });
     await page.route(/\/functions\/v1\/(start-analysis|create-verification|verify-site)/, (route: Route) => {
       violations.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.abort();
+    });
+    // Search Console: only the read-only configuration check may reach the local function.
+    await page.route('**/functions/v1/search-console', (route: Route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fallback();
+      const action = (request.postDataJSON() as { action?: string } | null)?.action;
+      if (action === 'config') return route.fallback();
+      violations.push(`search-console ${String(action)}`);
       return route.abort();
     });
   });

@@ -9,7 +9,7 @@ export function DeltaText({ value, className }: { value: Delta; className?: stri
   if (value.direction === 'none') return <span className={cn('text-[12px] text-[var(--text-muted)]', className)} title={value.label}>—</span>;
   const Icon = value.direction === 'same' ? Minus : value.direction === 'better' ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap text-[12px] tabular-nums',
+    <span className={cn('relative inline-flex items-center gap-0.5 whitespace-nowrap text-[12px] tabular-nums',
       value.direction === 'better' ? 'text-[var(--success)]' : value.direction === 'worse' ? 'text-[var(--critical)]' : 'text-[var(--text-secondary)]',
       className)}>
       <Icon className="h-3 w-3" aria-hidden="true" />

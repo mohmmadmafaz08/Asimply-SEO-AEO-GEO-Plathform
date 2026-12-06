@@ -54,7 +54,7 @@ export function OverviewTab({ view }: { view: SeoView }) {
       {scope ? <SearchSummary view={view} scope={scope} /> : <SearchDataState view={view} />}
       <TopOpportunities view={view} />
       {scope && (
-        <div className="grid gap-5 xl:grid-cols-2">
+        <div className="grid gap-5 2xl:grid-cols-2">
           <TopRows view={view} scope={scope} dimension="query" />
           <TopRows view={view} scope={scope} dimension="page" />
         </div>

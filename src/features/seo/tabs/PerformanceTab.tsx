@@ -62,7 +62,7 @@ export function PerformanceTab({ view }: { view: SeoView }) {
       <Panel title="Daily trend" label={<MeasuredLabel>Measured · final days only</MeasuredLabel>}>
         <TrendChart performance={performance.data} />
       </Panel>
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 2xl:grid-cols-2">
         <Breakdown view={view} scope={scope} dimension="device" />
         <Breakdown view={view} scope={scope} dimension="country" />
       </div>

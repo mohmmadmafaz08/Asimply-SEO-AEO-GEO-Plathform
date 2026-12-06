@@ -46,7 +46,7 @@ export function ChipFilter<T extends string>({ label, options, selected, onChang
       <span className="mr-1 text-[12px] text-[var(--text-secondary)]">{label}</span>
       {options.map((option) => (
         <ToggleChip key={option} pressed={selected.includes(option)} onClick={() => toggle(option)}>
-          {labels[option]}{counts && <span className="ml-1 tabular-nums text-[var(--text-muted)]">{counts[option] ?? 0}</span>}
+          {labels[option]}{counts && <>{' '}<span className="tabular-nums text-[var(--text-muted)]">{counts[option] ?? 0}</span></>}
         </ToggleChip>
       ))}
     </div>

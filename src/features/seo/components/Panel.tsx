@@ -6,7 +6,7 @@ export function Panel({ title, label, moreHref, moreLabel = 'View all', children
   title: string; label?: ReactNode; moreHref?: string; moreLabel?: string; children: ReactNode;
 }) {
   return (
-    <section className="space-y-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] p-4" aria-label={title}>
+    <section className="min-w-0 space-y-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] p-4" aria-label={title}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">{title}</h2>

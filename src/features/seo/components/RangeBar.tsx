@@ -27,7 +27,7 @@ export function RangeBar({ days, compare, range, searchType, onChange }: Props) 
       <ToggleChip pressed={compare} onClick={() => onChange({ compare: !compare })}>Compare with previous period</ToggleChip>
       {searchType && (
         <Select value={searchType} onValueChange={(value) => onChange({ type: value as SearchType })}>
-          <SelectTrigger className="h-8 w-[120px]" aria-label="Search type"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[150px] whitespace-nowrap" aria-label="Search type"><SelectValue /></SelectTrigger>
           <SelectContent>{SEARCH_TYPES.map((type) => <SelectItem key={type} value={type}>{TYPE_LABELS[type]} search</SelectItem>)}</SelectContent>
         </Select>
       )}
