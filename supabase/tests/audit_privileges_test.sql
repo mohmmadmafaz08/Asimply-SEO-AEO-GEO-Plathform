@@ -90,10 +90,20 @@ INSERT INTO expected_reads VALUES
   ('analysis_runs', 'id,project_id,organization_id,scope,page_limit,status,stage,pages_done,findings_count,requested_by,error_code,error_message,created_at,started_at,heartbeat_at,finished_at,pages_total,pages_failed,pages_skipped,partial,engine_version,robots_status,sitemap_urls_found,sitemap_truncated,rule_manifest'),
   ('analysis_url_checks', 'id,run_id,project_id,organization_id,url_hash,http_status,method,attempts,error_code,checked_at,state,outcome,requests,confirm_after,linking_pages,broken_via_redirect,url_display,final_url_display,observation_count'),
   ('business_contexts', 'id,project_id,industry,target_locations,products_services,target_audience,competitor_urls,created_at,updated_at'),
+  ('gsc_connections', 'id,project_id,organization_id,status,property_url,property_type,permission_level,connected_at,property_selected_at,last_sync_at,last_error_code,last_error_at,disconnected_at,updated_at'),
+  ('gsc_daily_totals', 'project_id,organization_id,search_type,date,clicks,impressions,position,fetched_at'),
+  ('gsc_dimension_daily', 'id,project_id,organization_id,search_type,dimension,date,key_hash,key2_hash,page_key_hash,key_display,key2_display,clicks,impressions,position,fetched_at'),
+  ('gsc_fetched_days', 'project_id,organization_id,search_type,dimension_set,date,rows,truncated,fetched_at'),
+  ('gsc_sync_runs', 'id,project_id,organization_id,connection_id,trigger,status,range_start,range_end,requests_made,rows_written,error_code,error_message,created_at,started_at,heartbeat_at,finished_at'),
   ('organization_members', 'organization_id,user_id,role,created_at'),
   ('organization_usage_limits', 'organization_id,max_analysis_runs_per_day,max_firecrawl_requests_per_30_days,updated_at,max_site_runs_per_day,max_pages_per_site_run'),
   ('organizations', 'id,name,company_type,plan_id,created_by,created_at'),
   ('projects', 'id,organization_id,name,domain,normalized_url,verification_status,verification_method,verified_at,last_crawl_at,pages_analysed,archived,created_at'),
+  ('seo_content_candidates', 'id,project_id,organization_id,run_id,phrase,phrase_hash,page_count,occurrences,page_ids,business_terms,relevance,extractor_version,created_at'),
+  ('seo_insight_state', 'project_id,organization_id,engine_version,classifier_version,extractor_version,generated_at,audit_run_id,search_console_included,period_start,period_end,compare_start,compare_end,recommendations_open,candidates'),
+  ('seo_keyword_intents', 'project_id,organization_id,keyword,keyword_hash,intent,signals,classifier_version,classified_at'),
+  ('seo_recommendations', 'id,project_id,organization_id,fingerprint,type,engine_version,status,priority,priority_basis,subject_kind,subject_query,subject_topic,subject_page_key_hash,subject_page_display,audit_page_id,title,explanation,next_action,limitations,evidence_display,sources,period_start,period_end,compare_start,compare_end,first_detected_at,last_detected_at'),
+  ('seo_saved_keywords', 'id,project_id,organization_id,keyword,keyword_hash,source,tags,created_by,created_at,updated_at'),
   ('site_verifications', 'id,project_id,method,status,attempts,last_error,last_checked_at,verified_at,expires_at,created_at'),
   ('verification_audit_log', 'id,project_id,organization_id,action,actor_user_id,verification_id,details,created_at');
 
@@ -124,8 +134,8 @@ SELECT is(
        CASE WHEN has_table_privilege('authenticated', c.oid, 'DELETE') THEN 'delete' END,
        CASE WHEN has_table_privilege('authenticated', c.oid, 'TRUNCATE,REFERENCES,TRIGGER') THEN 'other' END) AS privs) x
    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'f', 'p') AND privs <> ''),
-  'business_contexts:insert,update | organization_members:insert | organizations:insert,update | projects:insert,update',
-  'authenticated writes only workspace rows (organization creation, projects, business contexts; all under RLS), no analysis data');
+  'business_contexts:insert,update | organization_members:insert | organizations:insert,update | projects:insert,update | seo_saved_keywords:insert,update,delete',
+  'authenticated writes only workspace rows (organization creation, projects, business contexts, saved keywords; all under RLS), no analysis data');
 SELECT is((SELECT count(*)::integer FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'f', 'p')
              AND (has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -136,7 +146,8 @@ SELECT is((SELECT string_agg(c.relname || '.' || a.attname, ', ' ORDER BY c.reln
            WHERE n.nspname = 'public' AND has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')
              AND a.attname IN ('url', 'normalized_url', 'final_url', 'canonical_url', 'redirect_chain', 'hreflang', 'social', 'head_source',
                'evidence', 'description', 'recommendation', 'observations', 'to_url', 'anchor_text', 'src', 'value', 'body', 'sitemaps',
-               'lease_key', 'idempotency_key', 'token', 'verification_token', 'business_context')
+               'lease_key', 'idempotency_key', 'token', 'verification_token', 'business_context', 'key', 'key2', 'subject_page',
+               'refresh_token_ciphertext', 'refresh_token_nonce', 'key_version', 'granted_scope', 'code_verifier', 'state_hash')
              AND (c.relname, a.attname) <> ('projects', 'normalized_url')), NULL,
   'no sensitive original is readable (projects.normalized_url is the verified site address the member entered)');
 
@@ -147,10 +158,13 @@ SELECT is(
   'app_private.is_organization_creator(uuid), audit_compare(uuid,uuid,uuid,jsonb,text,integer,text), audit_finding(uuid,uuid,uuid), '
   || 'audit_finding_facets(uuid,uuid,jsonb), audit_finding_pages(uuid,uuid,uuid,jsonb,text,integer), audit_findings(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_history(uuid,jsonb,text,integer), audit_link_referrers(uuid,uuid,bigint,text,integer), audit_link_target(uuid,uuid,bigint), audit_link_targets(uuid,uuid,jsonb,text,text,integer), '
-  || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text)',
-  'authenticated executes only the audit reads, organization creation and the RLS membership helper');
+  || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text), '
+  || 'seo_candidates(uuid,jsonb,text,text,integer), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
+  || 'seo_performance(uuid,text,date,date,date,date), seo_query(uuid,text,text,date,date,date,date), seo_recommendation(uuid,uuid), seo_recommendation_list(uuid,jsonb,text,integer), '
+  || 'seo_rows(uuid,text,text,date,date,date,date,jsonb,text,text,integer), seo_saved_keywords_list(uuid,text,date,date,date,date,jsonb,text,integer), seo_status(uuid)',
+  'authenticated executes only the audit and SEO reads, organization creation and the RLS membership helper');
 SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-           WHERE n.nspname IN ('public', 'app_private', 'audit_internal')
+           WHERE n.nspname IN ('public', 'app_private', 'audit_internal', 'seo_internal')
              AND (has_function_privilege('anon', p.oid, 'EXECUTE') OR p.proacl IS NULL OR EXISTS (
                SELECT 1 FROM aclexplode(p.proacl) acl WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'))), 0,
   'no application function is executable by anon or PUBLIC');
@@ -158,8 +172,10 @@ SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid 
            WHERE n.nspname = 'audit_internal' AND p.proname LIKE 'mask%' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')), 0,
   'browser roles cannot execute the masking functions');
 SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-           WHERE n.nspname IN ('public', 'audit_internal') AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE')), 0,
-  'no security definer function is executable by authenticated in public or audit_internal');
+           WHERE n.nspname IN ('public', 'audit_internal', 'seo_internal') AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE')), 0,
+  'no security definer function is executable by authenticated in public, audit_internal or seo_internal');
+SELECT is((SELECT count(*)::integer FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'seo_internal' AND c.relkind IN ('r', 'v', 'm', 'p')), 0,
+  'seo_internal holds functions only (no table a browser role could read)');
 
 -- Default privileges: what the migration role creates later is not exposed ---------------------------------------
 CREATE TABLE public.m461_probe (id integer, secret text);
