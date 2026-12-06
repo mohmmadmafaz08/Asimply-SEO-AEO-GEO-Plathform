@@ -1,0 +1,71 @@
+// One deterministic insight generation: the same inputs always give the same payload. The payload is what
+// public.seo_store_insights stores atomically.
+import { type Candidate, EXTRACTOR_VERSION, extractCandidates } from './candidates.ts';
+import { buildContext } from './context.ts';
+import type { EngineInputs } from './inputs.ts';
+import { CLASSIFIER_VERSION, type IntentSignal } from './intent.ts';
+import { type Draft, ENGINE_VERSION, finalize, type Recommendation } from './recommendation.ts';
+import { pageRules } from './rules-pages.ts';
+import { queryRules } from './rules-queries.ts';
+
+export const MAX_PER_TYPE = 50;
+export const MAX_RECOMMENDATIONS = 500;
+const MAX_INTENTS = 5000;
+
+export type InsightPayload = {
+  engine_version: string;
+  classifier_version: string;
+  extractor_version: string;
+  audit_run_id: string | null;
+  search_console_included: boolean;
+  period: { start: string; end: string; compare_start: string; compare_end: string } | null;
+  candidates: Candidate[];
+  intents: { keyword: string; intent: string; signals: IntentSignal[] }[];
+  recommendations: Recommendation[];
+};
+
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2 } as const;
+
+function demandOf(draft: Draft): number {
+  const value = draft.evidence.impressions ?? draft.evidence.query_impressions;
+  return typeof value === 'number' ? value : 0;
+}
+
+function select(drafts: Draft[]): Draft[] {
+  const ordered = [...drafts].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || demandOf(b) - demandOf(a)
+    || a.type.localeCompare(b.type) || a.subjectKey.localeCompare(b.subjectKey));
+  const perType = new Map<string, number>();
+  const seen = new Set<string>();
+  const chosen: Draft[] = [];
+  for (const draft of ordered) {
+    const identity = `${draft.type}|${draft.subjectKey}`;
+    const count = perType.get(draft.type) ?? 0;
+    if (seen.has(identity) || count >= MAX_PER_TYPE) continue;
+    seen.add(identity);
+    perType.set(draft.type, count + 1);
+    chosen.push(draft);
+    if (chosen.length >= MAX_RECOMMENDATIONS) break;
+  }
+  return chosen;
+}
+
+export async function generateInsights(inputs: EngineInputs): Promise<InsightPayload> {
+  const context = buildContext(inputs);
+  const searchIncluded = Boolean(inputs.search && inputs.period && (inputs.search.current.days_fetched ?? 0) > 0);
+  const drafts = [...(searchIncluded ? queryRules(context) : []), ...pageRules(searchIncluded ? context : { ...context, search: null,
+    landingPages: new Map(), comparablePages: false })];
+  const recommendations = await Promise.all(select(drafts).map((draft) => finalize(draft, searchIncluded ? inputs.period : null)));
+  const brandTerms = context.intentContext.brandTerms;
+  return {
+    engine_version: ENGINE_VERSION,
+    classifier_version: CLASSIFIER_VERSION,
+    extractor_version: EXTRACTOR_VERSION,
+    audit_run_id: inputs.audit.run?.id ?? null,
+    search_console_included: searchIncluded,
+    period: searchIncluded && inputs.period ? { start: inputs.period.start, end: inputs.period.end,
+      compare_start: inputs.period.compareStart, compare_end: inputs.period.compareEnd } : null,
+    candidates: extractCandidates(inputs.audit.pages, inputs.business, brandTerms),
+    intents: [...context.intents].filter(([keyword]) => keyword.length <= 500).slice(0, MAX_INTENTS).map(([keyword, result]) => ({ keyword, intent: result.intent, signals: result.signals })),
+    recommendations,
+  };
+}

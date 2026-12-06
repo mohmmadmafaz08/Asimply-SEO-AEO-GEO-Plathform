@@ -441,6 +441,10 @@ verify_jwt = false
 [functions.start-analysis]
 verify_jwt = false
 
+# Clerk tokens are verified in the function (verifyClerkRequest), like the functions above.
+[functions.search-console]
+verify_jwt = false
+
 # Called only by Inngest, which cannot present a Supabase JWT. inngest serve()
 # verifies every request's signature with INNGEST_SIGNING_KEY and rejects the rest.
 [functions.inngest]

@@ -16,6 +16,7 @@ import { LINK_CHECK_LIMITS } from '../_shared/crawl/links/types.ts';
 import { buildPageRecord } from '../_shared/crawl/page-builder.ts';
 import { createSupabaseSiteCrawlStore } from '../_shared/crawl/site-supabase-store.ts';
 import { runSiteCrawl, type SiteStepRunner, type SiteWorkerDeps } from '../_shared/crawl/site-worker.ts';
+import { reconcileSeo } from './seo-functions.ts';
 
 const eventDataSchema = z.object({
   runId: z.string().uuid(),
@@ -125,6 +126,7 @@ export const analysisReconciler = inngest.createFunction(
     const dispatch = await step.run('dispatch-pending', () =>
       dispatchPending(store, (analysisEvent) => inngest.send(analysisEvent))
     );
-    return { endedStaleRuns: ended, releasedLeases, ...dispatch };
+    const seo = await step.run('fail-stale-gsc-syncs', () => reconcileSeo());
+    return { endedStaleRuns: ended, releasedLeases, ...dispatch, ...seo };
   },
 );

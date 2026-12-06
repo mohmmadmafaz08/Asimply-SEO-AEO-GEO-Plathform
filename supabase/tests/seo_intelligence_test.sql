@@ -365,6 +365,28 @@ SELECT is((SELECT count(*)::integer FROM public.gsc_dimension_daily WHERE projec
   'every Search Console observation and recommendation derived from it is deleted');
 SELECT is((SELECT count(*)::integer FROM public.gsc_dimension_daily WHERE project_id = current_setting('test.project_b')::uuid), 1, 'other tenants are untouched');
 
+-- Property selection (tenant B: authorized, no property yet, one collected row) ----------------------------------------
+SELECT is(public.seo_select_property(current_setting('test.project_b')::uuid, 'sc-domain:b.example', 'domain', 'siteOwner'),
+  '{"changed": true, "data_deleted": false}'::jsonb, 'the first selection activates the connection and deletes nothing');
+SELECT is((SELECT status || '/' || property_url FROM public.gsc_connections WHERE project_id = current_setting('test.project_b')::uuid),
+  'active/sc-domain:b.example', 'the property is stored and the connection is active');
+SELECT is(public.seo_select_property(current_setting('test.project_b')::uuid, 'sc-domain:b.example', 'domain', 'siteOwner') ->> 'changed',
+  'false', 'selecting the same property again changes nothing');
+SELECT is((SELECT count(*)::integer FROM public.gsc_dimension_daily WHERE project_id = current_setting('test.project_b')::uuid), 1,
+  'and keeps the collected rows');
+SELECT is(public.seo_select_property(current_setting('test.project_b')::uuid, 'https://b.example/', 'url_prefix', 'siteFullUser'),
+  '{"changed": true, "data_deleted": true}'::jsonb, 'another property replaces the previous one');
+SELECT is((SELECT count(*)::integer FROM public.gsc_dimension_daily WHERE project_id = current_setting('test.project_b')::uuid), 0,
+  'data of two properties is never mixed: earlier observations are deleted');
+SELECT is(pg_temp.errcode($$SELECT public.seo_select_property(current_setting('test.project')::uuid, 'sc-domain:s.example', 'domain', 'siteOwner')$$),
+  'SC002:Search Console is not authorized for this project', 'a disconnected project cannot select a property');
+SELECT is(pg_temp.errcode($$SELECT public.seo_select_property(current_setting('test.project_b')::uuid, 'ftp://b.example/', 'url_prefix', 'siteOwner')$$),
+  '23514:new row for relation "gsc_connections" violates check constraint "gsc_connections_property_url_check"', 'property URLs are validated');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_s_b","role":"authenticated"}', true);
+SELECT is(pg_temp.errcode($$SELECT public.seo_select_property(current_setting('test.project_b')::uuid, 'sc-domain:b.example', 'domain', 'siteOwner')$$),
+  '42501:permission denied for function seo_select_property', 'members cannot select properties directly');
+
 -- Anonymous ------------------------------------------------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SELECT is(pg_temp.errcode($$SELECT public.seo_status(current_setting('test.project')::uuid)$$), '42501:permission denied for function seo_status',

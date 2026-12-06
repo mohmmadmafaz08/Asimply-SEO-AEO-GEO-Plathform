@@ -1,6 +1,7 @@
 import { serve } from 'npm:inngest@4.27.0/edge';
 import { inngest } from '../_shared/inngest.ts';
 import { analysisReconciler, analysisRun } from './functions.ts';
+import { gscSync } from './seo-functions.ts';
 
 // Inngest calls this endpoint. The gateway JWT check is off (config.toml) because
 // Inngest cannot send a Supabase JWT; instead serve() verifies the request signature
@@ -8,6 +9,6 @@ import { analysisReconciler, analysisRun } from './functions.ts';
 // servePath must match because Supabase Edge Functions rewrite the request path.
 Deno.serve(serve({
   client: inngest,
-  functions: [analysisRun, analysisReconciler],
+  functions: [analysisRun, analysisReconciler, gscSync],
   servePath: '/functions/v1/inngest',
 }));
