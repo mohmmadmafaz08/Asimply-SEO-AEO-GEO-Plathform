@@ -7,6 +7,7 @@ import type { SeoStatus } from '@/src/lib/api/seoSchemas';
 import { cn } from '@/src/lib/utils';
 import { errorMessage } from '@/src/features/audit/useAudit';
 import { useDisconnectGsc, useGscProperties, useSelectProperty } from '../useSeo';
+import { PropertyHelp } from './PropertyHelp';
 
 type Props = {
   projectId: string;
@@ -43,8 +44,9 @@ export function ConnectionSheet({ projectId, status, open, onOpenChange, canDele
             {!usable && <p className="text-[13px] text-[var(--text-secondary)]">Reconnect Search Console to list properties.</p>}
             {usable && properties.isPending && <div className="space-y-2"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>}
             {usable && properties.isError && <p role="alert" className="text-[13px] text-[var(--critical)]">{errorMessage(properties.error, 'Could not load properties.')}</p>}
-            {properties.data && properties.data.properties.length === 0 && (
-              <p className="text-[13px] text-[var(--text-secondary)]">This Google account has no Search Console properties. Add and verify the website in Search Console, then reload.</p>
+            {properties.data && !properties.data.properties.some((property) => property.selectable) && (
+              <PropertyHelp expected={properties.data.expected} hasOthers={properties.data.properties.length > 0}
+                checking={properties.isFetching} onCheckAgain={() => void properties.refetch()} />
             )}
             {properties.data && properties.data.properties.length > 0 && (
               <fieldset className="space-y-2">

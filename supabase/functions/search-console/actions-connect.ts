@@ -5,7 +5,7 @@ import { startSync } from './actions-manage.ts';
 import { failure, jsonResponse } from './responses.ts';
 import type { SelectedProperty } from './types.ts';
 import { randomToken, sha256Bytes, authorizationUrl } from '../_shared/seo/google/oauth.ts';
-import { evaluateProperties, type PermissionLevel } from '../_shared/seo/property-match.ts';
+import { evaluateProperties, expectedProperty, type PermissionLevel } from '../_shared/seo/property-match.ts';
 
 export const STATE_TTL_MS = 10 * 60_000;
 
@@ -73,7 +73,8 @@ export async function propertiesAction(context: ProjectContext): Promise<Respons
   if (!usable.ok) return usable.response;
   return withAccessToken(context, usable.connection, async (accessToken) => {
     const properties = evaluateProperties(await context.deps.listSites(context.config, accessToken), context.project.normalizedUrl);
-    return jsonResponse({ success: true, selected: usable.connection.propertyUrl, properties: properties.slice(0, 200) });
+    return jsonResponse({ success: true, selected: usable.connection.propertyUrl, expected: expectedProperty(context.project.normalizedUrl),
+      properties: properties.slice(0, 200) });
   });
 }
 

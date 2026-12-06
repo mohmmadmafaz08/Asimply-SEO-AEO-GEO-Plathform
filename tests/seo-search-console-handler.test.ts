@@ -15,7 +15,7 @@ const RUN = '44444444-4444-4444-8444-444444444444';
 const config = googleConfig((name) => ({ GOOGLE_OAUTH_CLIENT_ID: 'client-id', GOOGLE_OAUTH_CLIENT_SECRET: 'client-secret',
   GOOGLE_OAUTH_REDIRECT_URI: 'http://localhost:3000/app/integrations/google/callback', INTEGRATION_ENCRYPTION_KEY: KEY } as Record<string, string>)[name])!;
 type ResponseBody = { success?: boolean; error?: { code: string }; status?: string; authorizationUrl?: string;
-  properties?: { siteUrl: string; selectable: boolean }[]; revokedAtGoogle?: boolean; dataDeleted?: boolean; projectId?: string };
+  properties?: { siteUrl: string; selectable: boolean }[]; expected?: string | null; revokedAtGoogle?: boolean; dataDeleted?: boolean; projectId?: string };
 const SITES = [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' }, { siteUrl: 'https://other.com/', permissionLevel: 'siteOwner' }];
 
 async function sealedConnection(status: ConnectionRecord['status'] = 'active', propertyUrl: string | null = 'sc-domain:example.com') {
@@ -172,6 +172,7 @@ test('properties and select: live list, only selectable properties, sync started
   const listed = await call({ action: 'properties', projectId: PROJECT });
   assert.deepEqual((listed.json.properties ?? []).map((item) => [item.siteUrl, item.selectable]),
     [['sc-domain:example.com', true], ['https://other.com/', false]]);
+  assert.equal(listed.json.expected, 'https://www.example.com/');
   assert.deepEqual(calls.refreshAccessToken, ['stored-refresh']);
   assert.equal((await call({ action: 'select', projectId: PROJECT, siteUrl: 'https://other.com/' })).json.error?.code, 'PROPERTY_NOT_SELECTABLE');
   assert.equal((await call({ action: 'select', projectId: PROJECT, siteUrl: 'sc-domain:unknown.com' })).status, 404);

@@ -54,6 +54,15 @@ export function matchProperty(siteUrl: string, projectUrl: string): { match: Pro
   return { match: 'exact', note: 'URL-prefix property for this website.' };
 }
 
+/** The URL-prefix property that would match this website exactly (origin and path "/"), for setup guidance. */
+export function expectedProperty(projectUrl: string): string | null {
+  try {
+    return `${new URL(projectUrl).origin}/`;
+  } catch {
+    return null;
+  }
+}
+
 export function evaluateProperties(sites: { siteUrl: string; permissionLevel: string }[], projectUrl: string): EvaluatedProperty[] {
   return sites
     .map((site) => {

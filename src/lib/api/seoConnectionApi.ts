@@ -53,9 +53,14 @@ export const gscPropertySchema = z.object({
 });
 export type GscProperty = z.infer<typeof gscPropertySchema>;
 
-export async function listGscProperties(projectId: string): Promise<ApiResult<{ selected: string | null; properties: GscProperty[] }>> {
+export type GscPropertyList = { selected: string | null; expected: string | null; properties: GscProperty[] };
+
+export async function listGscProperties(projectId: string): Promise<ApiResult<GscPropertyList>> {
   if (!uuidSchema.safeParse(projectId).success) return badProject();
-  const schema = z.object({ success: z.literal(true), selected: z.string().nullable(), properties: z.array(gscPropertySchema) });
+  const schema = z.object({
+    success: z.literal(true), selected: z.string().nullable(), expected: z.string().url().max(2048).nullable().catch(null),
+    properties: z.array(gscPropertySchema),
+  });
   return invoke(projectBody('properties', projectId), schema, 'Could not load Search Console properties.');
 }
 
