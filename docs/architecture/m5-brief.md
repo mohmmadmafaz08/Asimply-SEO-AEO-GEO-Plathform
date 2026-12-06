@@ -1,6 +1,11 @@
 # M5 implementation brief: advanced SEO intelligence
 
-Status: **in progress** (2026-12-05). No service has been bought, and no DataForSEO request has been made.
+Status: **in progress** (2026-12-06). No service has been bought, and no DataForSEO request has been made.
+
+**Update 2026-12-06: scope changed.** M5 was re-scoped to SEO Intelligence built on Google Search Console, which is
+measured data and free. That part is built for local development: `docs/architecture/m5-seo-intelligence.md` and
+ADR 0006. The DataForSEO part of this brief (adapter below, 5.0 spike, SERP and competitor data) is unchanged and
+still waits for an account and a spend cap. The adapter is not used by the SEO Intelligence screens.
 
 Built so far: the provider adapter, which needs no account (`supabase/functions/_shared/dataforseo/`).
 - **Configuration.** Credentials come from `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` (Basic auth); without them
@@ -56,7 +61,7 @@ Turn M4's site facts (pages, findings, link graph, comparison) into keyword-leve
 
 ## Out of scope for M5
 
-- Search Console and GA4 (measured data; separate module).
+- GA4 (measured data; separate module). Search Console was moved into M5 on 2026-12-06 (see the status above).
 - AI-visibility estimates.
 - Automatic content generation and publishing.
 - Competitor crawling (needs a separate approval of the "verified domains only" rule).

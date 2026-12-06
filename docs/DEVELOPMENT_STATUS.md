@@ -1,16 +1,70 @@
 # Development status
 
-Last updated: 2026-12-05. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-06. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
 ## Current milestone
 
-**M4 implementation complete for local development (2026-12-05).** M4.8 accepted; M4.9 (real-world validation and
-the local full-site workflow) done: architecture §15.11. **Not production-ready:** see "Production release gates"
-below. Full-site analysis stays disabled everywhere except a local stack with both switches set
-(`docs/testing/live-site-workflow.md`). **M5 in progress** (`docs/architecture/m5-brief.md`): DataForSEO provider
-adapter built and unit-tested (no account, zero requests); the 5.0 live spike awaits a DataForSEO account and a
-spend cap.
+**M5 SEO Intelligence built for local development (2026-12-06), validated with fixtures only.** Details:
+`docs/architecture/m5-seo-intelligence.md`, ADR 0006.
+- **What it covers:** Google Search Console OAuth, sync, keywords, pages, opportunities and five tabs.
+- **No live Google validation:** no Google Cloud OAuth client is configured, so the live flow has never run. That
+  run is a release gate.
+- **DataForSEO:** the brief's DataForSEO part (`m5-brief.md`) still waits for an account and a spend cap. Its
+  adapter exists and is unused.
+
+**M4 complete for local development (2026-12-05)**, architecture §15.11. **Not production-ready:** see "Production
+release gates" below. Full-site analysis stays disabled everywhere except a local stack with both switches set
+(`docs/testing/live-site-workflow.md`).
+
+## M5 SEO Intelligence as built (2026-12-06)
+
+Commits:
+- `af6f36a`: DataForSEO adapter, no requests.
+- `49e7912`: data layer, four migrations `20261217090000`–`090300`.
+- `1efe214`: OAuth, sync worker and insight engine.
+- `e0c7687`: five tabs, details and OAuth callback.
+- `72fcf09`: HTTP probes, E2E and layout fixes.
+- The docs commit that follows.
+
+What was built:
+- **Connection.**
+  - Per-project Google OAuth with the `webmasters.readonly` scope only, PKCE, and a hashed single-use state.
+  - The refresh token is stored with AES-256-GCM, and the browser cannot read it.
+  - Property discovery, with only exact matches selectable.
+  - Reconnect, and disconnect with optional deletion of the collected data.
+- **Sync.** Manual and incremental, final days only, with idempotent upserts. At most 12 runs per project per 24 h.
+- **Analysis.** Deterministic intent (`intent-v1`), content candidates (`content-v1`), and nine recommendation rules
+  (`seo-v1`) with evidence, sources, period, priority basis, next action, limitations and a stable fingerprint.
+- **UI.** Overview, Search Performance, Keywords (queries, candidates and saved keywords kept separate), Pages
+  (Search Console and audit matched on the normalized URL), Opportunities.
+- **Integration.** Filters and details are kept in the URL. There is an SEO card on Project Overview and a real
+  status in Settings → Integrations.
+
+Google Cloud setup (manual, free) is in architecture §8. Without it the screens show "not configured" and make no
+network call.
+
+## Test results (2026-12-06, M5 final)
+
+All runs are local. No Google, Firecrawl or DataForSEO request was made.
+
+| Check | Result |
+|---|---|
+| Typecheck (`npm run lint`) | clean |
+| Unit (`npm test`) | 628/628 |
+| Build | OK |
+| `supabase db reset --local` | all migrations applied |
+| pgTAP (`npm run test:db`) | 966/966, 22 files |
+| HTTP probes (`npm run test:security`) | 17/17: 10 audit + 7 SEO |
+| E2E (`npm run test:e2e`) | 182/182; 32 SEO tests on desktop, tablet and mobile; Website Audit regression included |
+| Deno check | 6 functions pass |
+| Secret scan (tracked files) | clean |
+
+E2E answers SEO reads with synthetic fixtures. These tests do not prove that the live Google integration works.
+
+Screenshots are git-ignored, under `test-results/m5-seo/<project>/`:
+- `<state>-<tab>.png` for the states connected, disconnected, empty and loading;
+- `dark-connected-<tab>.png` for dark mode.
 
 Development scripts (`f4a1b46`): `npm run dev` / `dev:backend` read the local stack's ports from Docker and its keys
 from `supabase status -o json`, and read migrations through `psql` in the database container. They work from a fresh
@@ -1165,14 +1219,20 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   `08792713…` (`spike/fc-1..3.json`, `integration/`). They can be lost on temp cleanup; copying them to a
   git-ignored folder is advisable.
 
+- Google Search Console and DataForSEO (M5, through 2026-12-06): zero requests, zero spend.
+
 ## Pending approvals
 
-1. Approval of the M5 brief (`docs/architecture/m5-brief.md`), including any DataForSEO account or spend.
-2. Any production release gate above (each needs explicit approval: deployment, hosted migrations, production auth).
-3. Optional: bring the hosted development project to M4 (24 migrations and 5 function deploys; plan and risks under
-   "Hosted backend is at M3"). Local development does not need it.
+1. M5 release gates (`m5-seo-intelligence.md` §11): a Google Cloud OAuth client for a live validation, the consent
+   screen verification, a production encryption key, and hosted migrations and deploys. Each needs explicit
+   approval.
+2. The DataForSEO part of the M5 brief: an account and a spend cap.
+3. Any production release gate above (each needs explicit approval: deployment, hosted migrations, production auth).
+4. Optional: bring the hosted development project to M4 and M5 (24 + 4 migrations, plus function deploys including
+   `search-console`). Local development does not need it.
 
 ## Exact next actionable step
 
-Review the M5 brief and decide on the DataForSEO account and budget. Do not implement M5 or buy services until
-approved.
+Create a free Google Cloud OAuth client (architecture `m5-seo-intelligence.md` §8) and put its values in
+`supabase/functions/.env`. Then run the live validation in §11.1 against a property the team owns. Record the
+result here. Do not start M6 until M5 is reviewed.
