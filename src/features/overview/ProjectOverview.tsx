@@ -8,6 +8,7 @@ import { canEditProject, useWorkspace } from '@/src/features/workspace/ProjectWo
 import { projectPath } from '@/src/features/workspace/sections';
 import { verificationMethodLabel } from '@/src/lib/verificationMethods';
 import { AnalysisPanel } from '@/src/features/analysis/AnalysisPanel';
+import { SeoOverviewCard } from '@/src/features/seo/components/SeoOverviewCard';
 
 function SetupItem({ label, detail, to }: { label: string; detail: string; to?: string }) {
   return (
@@ -56,26 +57,29 @@ export function ProjectOverview() {
           <AnalysisPanel projectId={project.id} canStart={canEditProject(role)} />
         </div>
 
-        <Card className="h-fit">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Setup</CardTitle>
-              <StatusBadge status={project.verificationStatus} />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-3">
-              <SetupItem label="Organization" detail={organization.name}
-                to={projectPath(project.id, 'settings', 'organization')} />
-              <SetupItem label="Website" detail={project.domain}
-                to={projectPath(project.id, 'settings', 'project')} />
-              <SetupItem label="Ownership verified"
-                detail={`${formatDate(project.verifiedAt)} · ${verificationMethodLabel(project.verificationMethod)}`} />
-              <SetupItem label="Business context" detail="Saved"
-                to={projectPath(project.id, 'settings', 'business-context')} />
-            </ul>
-          </CardContent>
-        </Card>
+        <div className="space-y-6">
+          <SeoOverviewCard projectId={project.id} />
+          <Card className="h-fit">
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle>Setup</CardTitle>
+                <StatusBadge status={project.verificationStatus} />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ul className="space-y-3">
+                <SetupItem label="Organization" detail={organization.name}
+                  to={projectPath(project.id, 'settings', 'organization')} />
+                <SetupItem label="Website" detail={project.domain}
+                  to={projectPath(project.id, 'settings', 'project')} />
+                <SetupItem label="Ownership verified"
+                  detail={`${formatDate(project.verifiedAt)} · ${verificationMethodLabel(project.verificationMethod)}`} />
+                <SetupItem label="Business context" detail="Saved"
+                  to={projectPath(project.id, 'settings', 'business-context')} />
+              </ul>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );

@@ -18,7 +18,7 @@ export const MAX_PAGE_SIZE = 100;
 const CURSOR = /^[A-Za-z0-9_-]{1,400}$/;
 
 /** Codes the database raises for rejected input (errcode 22023, message "CODE: detail"). */
-const INPUT_ERRORS = new Set(['INVALID_CURSOR', 'INVALID_FILTER', 'INVALID_LIMIT', 'INVALID_SORT']);
+const INPUT_ERRORS = new Set(['INVALID_CURSOR', 'INVALID_FILTER', 'INVALID_LIMIT', 'INVALID_SORT', 'INVALID_RANGE']);
 
 export function validIds(...ids: string[]): boolean {
   return ids.every((id) => uuidSchema.safeParse(id).success);

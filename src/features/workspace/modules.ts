@@ -10,19 +10,9 @@ export type UnavailableModule = {
 };
 
 export type UnavailableModuleId =
-  | 'seo' | 'aeo' | 'geo' | 'ai-visibility' | 'content' | 'action-plan' | 'reports';
+  | 'aeo' | 'geo' | 'ai-visibility' | 'content' | 'action-plan' | 'reports';
 
 export const UNAVAILABLE_MODULES: Record<UnavailableModuleId, UnavailableModule> = {
-  seo: {
-    title: 'SEO Intelligence',
-    description: 'Search performance and on-page SEO findings for this website.',
-    willShow: [
-      'Measured clicks, impressions and positions from Google Search Console, once connected',
-      'On-page SEO findings from saved analysis runs',
-      'Measured data kept separate from any estimates',
-    ],
-    action: { label: 'View integrations', section: 'settings', settingsTab: 'integrations' },
-  },
   aeo: {
     title: 'AEO Intelligence',
     description: 'How clearly your pages answer the questions your audience asks.',

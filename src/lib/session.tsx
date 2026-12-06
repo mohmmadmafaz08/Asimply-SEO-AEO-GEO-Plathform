@@ -152,7 +152,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const activeOrgId = activeOrg?.id ?? null;
   const previousOrgId = useRef(activeOrgId);
   useEffect(() => {
-    if (previousOrgId.current !== activeOrgId) queryClient.removeQueries({ queryKey: queryKeys.audit() });
+    if (previousOrgId.current !== activeOrgId) {
+      queryClient.removeQueries({ queryKey: queryKeys.audit() });
+      queryClient.removeQueries({ queryKey: queryKeys.seo() });
+    }
     previousOrgId.current = activeOrgId;
   }, [activeOrgId, queryClient]);
 

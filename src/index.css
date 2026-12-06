@@ -15,6 +15,10 @@
   --accent-soft: #EEEEFB;
   --accent-lavender-end: #D9D7FA;
   --accent-foreground: #FFFFFF;
+  /* Charts (validated with the dataviz palette checks; light orange needs the table view or labels). */
+  --chart-current: #5B5BD6;
+  --chart-previous: #F47230;
+  --chart-grid: #EEEFF2;
 
   --critical: #D92D20;
   --critical-soft: #FEF3F2;
@@ -46,6 +50,9 @@
   --accent-soft: rgba(110, 110, 229, 0.16);
   --accent-lavender-end: rgba(110, 110, 229, 0.28);
   --accent-foreground: #FFFFFF;
+  --chart-current: #7B7BEA;
+  --chart-previous: #E76624;
+  --chart-grid: #1F2430;
 
   --critical: #F97066;
   --critical-soft: rgba(217, 45, 32, 0.14);

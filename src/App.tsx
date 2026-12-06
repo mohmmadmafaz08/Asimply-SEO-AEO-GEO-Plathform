@@ -27,9 +27,11 @@ const CompetitorsPage = lazy(() => import('@/src/app-routes/CompetitorsPage'));
 const SettingsPage = lazy(() => import('@/src/app-routes/SettingsPage'));
 const ModulePage = lazy(() => import('@/src/app-routes/ModulePage'));
 const AuditPage = lazy(() => import('@/src/app-routes/AuditPage'));
+const SeoPage = lazy(() => import('@/src/app-routes/SeoPage'));
+const GoogleCallbackPage = lazy(() => import('@/src/app-routes/GoogleCallbackPage'));
 
 const UNAVAILABLE_ROUTES: UnavailableModuleId[] = [
-  'seo', 'aeo', 'geo', 'ai-visibility', 'content', 'action-plan', 'reports',
+  'aeo', 'geo', 'ai-visibility', 'content', 'action-plan', 'reports',
 ];
 
 const queryClient = new QueryClient({
@@ -85,6 +87,8 @@ export default function App() {
                   <Route path="competitors" element={<CompetitorsPage />} />
                   <Route path="audit" element={<AuditPage />} />
                   <Route path="audit/:tab" element={<AuditPage />} />
+                  <Route path="seo" element={<SeoPage />} />
+                  <Route path="seo/:tab" element={<SeoPage />} />
                   {UNAVAILABLE_ROUTES.map((moduleId) => (
                     <Route key={moduleId} path={moduleId} element={<ModulePage moduleId={moduleId} />} />
                   ))}
@@ -92,6 +96,8 @@ export default function App() {
                   <Route path="settings/:tab" element={<SettingsPage />} />
                   <Route path="*" element={<ProjectHomeRedirect />} />
                 </Route>
+                {/* Google OAuth returns here (authenticated, outside any project); the state names the project. */}
+                <Route path="integrations/google/callback" element={<GoogleCallbackPage />} />
                 {/* URLs from before project-scoped routing, e.g. /app/overview or /app/team */}
                 <Route path=":legacySection" element={<WorkspaceEntry />} />
                 <Route path="*" element={<Navigate to="/app" replace />} />

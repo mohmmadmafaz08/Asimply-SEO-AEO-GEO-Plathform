@@ -1,0 +1,75 @@
+import { Link } from 'react-router-dom';
+import { formatDateTime } from '@/src/lib/utils';
+import { auditPath } from '@/src/features/audit/auditParams';
+import { errorMessage } from '@/src/features/audit/useAudit';
+import { DetailRow, DetailSection } from '@/src/features/audit/components/primitives';
+import { InlineError, InlineLoading } from '@/src/features/audit/components/states';
+import { formatRange } from '../dateRange';
+import { EVIDENCE_SOURCE_LABELS, RECOMMENDATION_LABELS } from '../format';
+import { useSeoRecommendation } from '../useSeo';
+import type { SeoView } from '../view';
+import { PriorityPill } from '../components/primitives';
+import { evidenceRows } from './evidence';
+import { DetailSheet } from './shared';
+
+/** One recommendation with everything it is based on: evidence, sources, period, priority basis and limitations. */
+export function RecommendationDetail({ view }: { view: SeoView }) {
+  const id = view.search.rec;
+  const result = useSeoRecommendation(view.projectId, id);
+  const item = result.data ?? null;
+  return (
+    <DetailSheet open={id !== null} onClose={() => view.update({ rec: null })}
+      title={item ? item.title : result.isPending ? 'Opportunity' : 'Opportunity not found'}
+      subtitle={item && <span className="inline-flex flex-wrap items-center gap-2"><PriorityPill priority={item.priority} />{RECOMMENDATION_LABELS[item.type]}
+        {item.status === 'no_longer_detected' && <span>· No longer detected</span>}</span>}>
+      {result.isPending ? <InlineLoading label="Loading opportunity" />
+        : result.isError ? <InlineError message={errorMessage(result.error, 'Could not load the opportunity.')} onRetry={() => void result.refetch()} />
+        : !item ? <p className="text-[13px] text-[var(--text-secondary)]">This opportunity does not exist for this project, or it was removed when the data changed.</p>
+        : (
+          <>
+            <DetailSection title="Why">
+              <p className="text-[13px] leading-5 text-[var(--text-primary)]">{item.explanation}</p>
+            </DetailSection>
+            <DetailSection title="Suggested next step">
+              <p className="text-[13px] leading-5 text-[var(--text-primary)]">{item.next_action}</p>
+              <p className="text-[12px] text-[var(--text-secondary)]">Review the suggestion before changing the site. No change is applied automatically.</p>
+            </DetailSection>
+            <DetailSection title="Evidence">
+              <dl>{evidenceRows(item.evidence).map((row) => <DetailRow key={row.key} label={row.label}>{row.value}</DetailRow>)}</dl>
+            </DetailSection>
+            <DetailSection title="Basis">
+              <dl>
+                <DetailRow label="Sources">{item.sources.map((source) => EVIDENCE_SOURCE_LABELS[source]).join(', ')}</DetailRow>
+                <DetailRow label="Period">{item.period_start && item.period_end ? formatRange(item.period_start, item.period_end) : 'Not period-based'}</DetailRow>
+                {item.compare_start && item.compare_end && <DetailRow label="Compared with">{formatRange(item.compare_start, item.compare_end)}</DetailRow>}
+                <DetailRow label="Priority basis">{item.priority_basis}</DetailRow>
+                {item.subject_query && <DetailRow label="Query">{item.subject_query}</DetailRow>}
+                {item.subject_topic && <DetailRow label="Topic">{item.subject_topic}</DetailRow>}
+                {item.subject_page && <DetailRow label="Page"><span className="break-all font-mono text-[12px]">{item.subject_page}</span></DetailRow>}
+                <DetailRow label="First detected">{formatDateTime(item.first_detected_at)}</DetailRow>
+                <DetailRow label="Last detected">{formatDateTime(item.last_detected_at)}</DetailRow>
+                <DetailRow label="Rule engine">{item.engine_version}</DetailRow>
+                <DetailRow label="Stable ID"><span className="break-all font-mono text-[11px]">{item.fingerprint}</span></DetailRow>
+              </dl>
+            </DetailSection>
+            {item.limitations.length > 0 && (
+              <DetailSection title="Limitations">
+                <ul className="list-disc space-y-1 pl-5 text-[13px] text-[var(--text-secondary)]">{item.limitations.map((text) => <li key={text}>{text}</li>)}</ul>
+              </DetailSection>
+            )}
+            <div className="flex flex-wrap gap-3 text-[12px] font-medium">
+              {item.page_key && (
+                <button type="button" className="text-[var(--accent)] hover:underline" onClick={() => view.update({ rec: null, page: item.page_key })}>Inspect the page</button>
+              )}
+              {item.audit_page_id && view.status.insights?.audit_run_id && (
+                <Link className="text-[var(--accent)] hover:underline"
+                  to={auditPath(view.projectId, 'pages', { runId: view.status.insights.audit_run_id, pageId: item.audit_page_id })}>
+                  Open in Website Audit
+                </Link>
+              )}
+            </div>
+          </>
+        )}
+    </DetailSheet>
+  );
+}

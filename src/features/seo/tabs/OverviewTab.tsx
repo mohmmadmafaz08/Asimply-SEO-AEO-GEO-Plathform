@@ -1,0 +1,64 @@
+import type { SeoScope } from '@/src/lib/api/seoApi';
+import { Skeleton } from '@/src/components/ui/skeleton';
+import { ErrorState } from '@/src/components/shared/States';
+import { errorMessage } from '@/src/features/audit/useAudit';
+import { InlineError, InlineLoading } from '@/src/features/audit/components/states';
+import { useSeoPerformance, useSeoRows } from '../useSeo';
+import type { SeoView } from '../view';
+import { KpiTiles } from '../components/KpiTiles';
+import { Panel } from '../components/Panel';
+import { MeasuredLabel } from '../components/primitives';
+import { RowTable } from '../components/RowTable';
+import { SearchDataState } from '../components/SearchDataState';
+import { TopOpportunities } from '../components/TopOpportunities';
+import { TrendChart } from '../components/TrendChart';
+
+function SearchSummary({ view, scope }: { view: SeoView; scope: SeoScope }) {
+  const performance = useSeoPerformance(view.projectId, scope);
+  if (performance.isPending) {
+    return <div className="space-y-3" role="status" aria-label="Loading search performance"><Skeleton className="h-24 w-full" /><Skeleton className="h-64 w-full" /></div>;
+  }
+  if (performance.isError || !performance.data) {
+    return <ErrorState title="Could not load search performance" message={errorMessage(performance.error, 'Search performance could not be loaded.')}
+      onRetry={() => void performance.refetch()} />;
+  }
+  return (
+    <Panel title="Search performance" label={<MeasuredLabel />} moreHref={view.href('performance')} moreLabel="Search Performance">
+      <KpiTiles performance={performance.data} />
+      <TrendChart performance={performance.data} />
+    </Panel>
+  );
+}
+
+function TopRows({ view, scope, dimension }: { view: SeoView; scope: SeoScope; dimension: 'query' | 'page' }) {
+  const rows = useSeoRows(view.projectId, scope, { dimension, filters: {}, sort: 'clicks', cursor: null, limit: 5 });
+  const title = dimension === 'query' ? 'Top queries' : 'Top pages';
+  return (
+    <Panel title={title} label={<MeasuredLabel>Measured · by clicks</MeasuredLabel>} moreHref={view.href(dimension === 'query' ? 'keywords' : 'pages')}>
+      {rows.isPending ? <InlineLoading label={`Loading ${title.toLowerCase()}`} />
+        : rows.isError || !rows.data ? <InlineError message={errorMessage(rows.error, 'Could not load Search Console rows.')} onRetry={() => void rows.refetch()} />
+        : rows.data.items.length === 0 ? <p className="text-[13px] text-[var(--text-secondary)]">No {dimension === 'query' ? 'queries' : 'pages'} with impressions in this range.</p>
+        : (
+          <RowTable items={rows.data.items} keyLabel={dimension === 'query' ? 'Query' : 'Page'} caption={title} comparing={false}
+            renderKey={dimension === 'page' ? (item) => <span className="font-mono text-[12px]">{item.key}</span> : undefined}
+            onOpen={(item) => (dimension === 'query' ? view.update({ query: item.key_hash }) : item.page_key && view.update({ page: item.page_key }))} />
+        )}
+    </Panel>
+  );
+}
+
+export function OverviewTab({ view }: { view: SeoView }) {
+  const scope = view.webScope;
+  return (
+    <div className="space-y-5">
+      {scope ? <SearchSummary view={view} scope={scope} /> : <SearchDataState view={view} />}
+      <TopOpportunities view={view} />
+      {scope && (
+        <div className="grid gap-5 xl:grid-cols-2">
+          <TopRows view={view} scope={scope} dimension="query" />
+          <TopRows view={view} scope={scope} dimension="page" />
+        </div>
+      )}
+    </div>
+  );
+}
