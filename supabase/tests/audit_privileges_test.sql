@@ -95,15 +95,17 @@ INSERT INTO expected_reads VALUES
   ('gsc_dimension_daily', 'id,project_id,organization_id,search_type,dimension,date,key_hash,key2_hash,page_key_hash,key_display,key2_display,clicks,impressions,position,fetched_at'),
   ('gsc_fetched_days', 'project_id,organization_id,search_type,dimension_set,date,rows,truncated,fetched_at'),
   ('gsc_sync_runs', 'id,project_id,organization_id,connection_id,trigger,status,range_start,range_end,requests_made,rows_written,error_code,error_message,created_at,started_at,heartbeat_at,finished_at'),
+  ('gsc_url_inspections', 'id,project_id,organization_id,page_key,property_url,page_url_display,verdict,coverage_state,indexing_state,robots_txt_state,page_fetch_state,crawled_as,last_crawl_time,google_canonical_display,user_canonical_display,canonical_match,inspected_at,last_error_code,last_error_at'),
   ('organization_members', 'organization_id,user_id,role,created_at'),
   ('organization_usage_limits', 'organization_id,max_analysis_runs_per_day,max_firecrawl_requests_per_30_days,updated_at,max_site_runs_per_day,max_pages_per_site_run'),
   ('organizations', 'id,name,company_type,plan_id,created_by,created_at'),
   ('projects', 'id,organization_id,name,domain,normalized_url,verification_status,verification_method,verified_at,last_crawl_at,pages_analysed,archived,created_at'),
   ('seo_content_candidates', 'id,project_id,organization_id,run_id,phrase,phrase_hash,page_count,occurrences,page_ids,business_terms,relevance,extractor_version,created_at'),
-  ('seo_insight_state', 'project_id,organization_id,engine_version,classifier_version,extractor_version,generated_at,audit_run_id,search_console_included,period_start,period_end,compare_start,compare_end,recommendations_open,candidates'),
+  ('seo_insight_state', 'project_id,organization_id,engine_version,classifier_version,extractor_version,generated_at,audit_run_id,search_console_included,period_start,period_end,compare_start,compare_end,recommendations_open,candidates,thresholds'),
   ('seo_keyword_intents', 'project_id,organization_id,keyword,keyword_hash,intent,signals,classifier_version,classified_at'),
-  ('seo_recommendations', 'id,project_id,organization_id,fingerprint,type,engine_version,status,priority,priority_basis,subject_kind,subject_query,subject_topic,subject_page_key_hash,subject_page_display,audit_page_id,title,explanation,next_action,limitations,evidence_display,sources,period_start,period_end,compare_start,compare_end,first_detected_at,last_detected_at'),
+  ('seo_recommendations', 'id,project_id,organization_id,fingerprint,type,engine_version,status,priority,priority_basis,subject_kind,subject_query,subject_topic,subject_page_key_hash,subject_page_display,audit_page_id,title,explanation,next_action,limitations,evidence_display,sources,period_start,period_end,compare_start,compare_end,first_detected_at,last_detected_at,effort,validation,related'),
   ('seo_saved_keywords', 'id,project_id,organization_id,keyword,keyword_hash,source,tags,created_by,created_at,updated_at'),
+  ('seo_settings', 'project_id,organization_id,thresholds,updated_at'),
   ('site_verifications', 'id,project_id,method,status,attempts,last_error,last_checked_at,verified_at,expires_at,created_at'),
   ('verification_audit_log', 'id,project_id,organization_id,action,actor_user_id,verification_id,details,created_at');
 
@@ -147,7 +149,8 @@ SELECT is((SELECT string_agg(c.relname || '.' || a.attname, ', ' ORDER BY c.reln
              AND a.attname IN ('url', 'normalized_url', 'final_url', 'canonical_url', 'redirect_chain', 'hreflang', 'social', 'head_source',
                'evidence', 'description', 'recommendation', 'observations', 'to_url', 'anchor_text', 'src', 'value', 'body', 'sitemaps',
                'lease_key', 'idempotency_key', 'token', 'verification_token', 'business_context', 'key', 'key2', 'subject_page',
-               'refresh_token_ciphertext', 'refresh_token_nonce', 'key_version', 'granted_scope', 'code_verifier', 'state_hash')
+               'refresh_token_ciphertext', 'refresh_token_nonce', 'key_version', 'granted_scope', 'code_verifier', 'state_hash',
+               'page_url', 'google_canonical', 'user_canonical')
              AND (c.relname, a.attname) <> ('projects', 'normalized_url')), NULL,
   'no sensitive original is readable (projects.normalized_url is the verified site address the member entered)');
 
@@ -159,7 +162,7 @@ SELECT is(
   || 'audit_finding_facets(uuid,uuid,jsonb), audit_finding_pages(uuid,uuid,uuid,jsonb,text,integer), audit_findings(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_history(uuid,jsonb,text,integer), audit_link_referrers(uuid,uuid,bigint,text,integer), audit_link_target(uuid,uuid,bigint), audit_link_targets(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text), '
-  || 'seo_candidates(uuid,jsonb,text,text,integer), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
+  || 'seo_candidates(uuid,jsonb,text,text,integer), seo_changes(uuid,text,text,text,date,date,date,date,integer,text,integer), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
   || 'seo_performance(uuid,text,date,date,date,date), seo_query(uuid,text,text,date,date,date,date), seo_recommendation(uuid,uuid), seo_recommendation_list(uuid,jsonb,text,integer), '
   || 'seo_rows(uuid,text,text,date,date,date,date,jsonb,text,text,integer), seo_saved_keywords_list(uuid,text,date,date,date,date,jsonb,text,integer), seo_status(uuid)',
   'authenticated executes only the audit and SEO reads, organization creation and the RLS membership helper');

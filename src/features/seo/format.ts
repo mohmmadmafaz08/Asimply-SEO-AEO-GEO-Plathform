@@ -1,4 +1,4 @@
-import type { Intent, PageSource, Priority, RecommendationSource, RecommendationType, Relevance } from '@/src/lib/api/seoSchemas';
+import type { Effort, Intent, PageSource, Priority, RecommendationSource, RecommendationType, Relevance } from '@/src/lib/api/seoSchemas';
 
 // Display rules: unavailable values read "—" with an explanation nearby, never 0. CTR = clicks ÷ impressions.
 // Position is Google's impression-weighted average position (lower is better), never a live rank.
@@ -65,7 +65,24 @@ export const RECOMMENDATION_LABELS: Record<RecommendationType, string> = {
   technical_issue_with_demand: 'Technical issue with demand',
   intent_mismatch: 'Intent mismatch',
   topic_coverage: 'Topic coverage',
+  emerging_query: 'Emerging query',
+  declining_query: 'Declining query',
+  content_gap: 'Content gap',
+  internal_link: 'Internal linking',
+  indexing_conflict: 'Google indexing',
 };
+
+/** Opportunity categories (filter shortcuts over the types). */
+export const RECOMMENDATION_CATEGORIES: { label: string; types: RecommendationType[] }[] = [
+  { label: 'Keyword opportunities', types: ['low_ctr', 'near_first_page', 'emerging_query', 'metadata_alignment', 'intent_mismatch'] },
+  { label: 'Content gaps', types: ['content_gap', 'topic_coverage'] },
+  { label: 'Cannibalization', types: ['possible_overlap'] },
+  { label: 'Performance changes', types: ['declining_performance', 'declining_query'] },
+  { label: 'Internal linking', types: ['internal_link'] },
+  { label: 'Technical and indexing', types: ['technical_issue_with_demand', 'weak_metadata', 'indexing_conflict'] },
+];
+
+export const EFFORT_LABELS: Record<Effort, string> = { low: 'Low effort', medium: 'Medium effort', high: 'High effort' };
 
 export const EVIDENCE_SOURCE_LABELS: Record<RecommendationSource, string> = {
   search_console: 'Search Console (measured)',
@@ -73,6 +90,8 @@ export const EVIDENCE_SOURCE_LABELS: Record<RecommendationSource, string> = {
   business_context: 'Business context',
   intent_inference: 'Intent inference (rules)',
   content_candidates: 'Content candidates',
+  url_inspection: 'Google URL Inspection',
+  site_links: 'Internal links (latest audit)',
 };
 
 export const PRIORITY_LABELS: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' };
@@ -90,4 +109,6 @@ export const GSC_ERROR_TEXT: Record<string, string> = {
   DISPATCH_FAILED: 'The synchronization could not be queued.',
   DISCONNECTED: 'Search Console was disconnected during the synchronization.',
   PROPERTY_CHANGED: 'The property was changed during the synchronization.',
+  INSPECTION_FAILED: 'The URL inspection failed.',
+  GOOGLE_INVALID_RESPONSE: 'Google returned a result Asimply could not read.',
 };

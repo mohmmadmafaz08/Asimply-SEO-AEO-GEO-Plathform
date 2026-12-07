@@ -114,9 +114,15 @@ const RECOMMENDATIONS = [
     evidence: { clicks: 12, impressions: 1620, position: 11.4, position_range: '10–20' } },
   { type: 'topic_coverage', priority: 'low', title: 'No page title or heading mentions “trail running”', subject_kind: 'topic', subject_query: null,
     evidence: { offering: 'trail running', pages_checked: 5, in_search_queries: true } },
+  { type: 'content_gap', priority: 'medium', title: 'No page focuses on “waterproof hiking boots”', subject_kind: 'query', subject_query: 'waterproof hiking boots',
+    evidence: { query_impressions: 640, clicks: 4, position: 18.2, coverage: 'none', pages_checked: 5, demand_basis: 'Search Console impressions (observed)',
+      threshold_min_impressions: 100 },
+    effort: 'high', validation: 'Run a new Website Audit to confirm the page covers the topic, then watch the query’s impressions and position over the next period.',
+    related: [{ type: 'metadata_alignment', title: 'Landing page does not mention “waterproof hiking boots”', relation: 'merged' }] },
 ].map((item, index) => ({
   id: index === 0 ? RECOMMENDATION_ID : uuid(902 + index), fingerprint: hex(item.title), engine_version: 'seo-v1', status: 'open',
   priority_basis: index === 0 ? 'About 290 additional clicks if CTR reached the bucket median' : 'Impressions in the period',
+  effort: null, validation: null, related: [],
   subject_topic: item.type === 'topic_coverage' ? 'trail running' : null, subject_page: item.type === 'low_ctr' ? PAGES[1] : null,
   page_key: item.type === 'low_ctr' ? hex(PAGES[1]) : null, audit_page_id: item.type === 'low_ctr' ? uuid(601) : null,
   explanation: 'The rule compared this item with the measured data for the period and found the condition described in the title.',
@@ -152,7 +158,30 @@ function pageDetail(args: Args) {
       headings: [{ level: 1, text: 'Running shoes' }, { level: 2, text: 'Road running' }, { level: 2, text: 'Trail running' }],
       findings: [{ id: uuid(650), rule_id: 'metadata.description.missing', title: 'Meta description is missing', severity: 'medium', category: 'metadata' }],
       candidates: [{ phrase: 'running shoes', relevance: 'business_match' }] },
+    inspection: { url: PAGES[1], property_url: 'sc-domain:shop.example', verdict: 'PASS', coverage_state: 'Submitted and indexed',
+      indexing_state: 'INDEXING_ALLOWED', robots_txt_state: 'ALLOWED', page_fetch_state: 'SUCCESSFUL', crawled_as: 'MOBILE',
+      last_crawl_time: '2026-12-01T08:00:00Z', google_canonical: PAGES[1], user_canonical: PAGES[1], canonical_match: true,
+      inspected_at: '2026-12-05T09:00:00Z', last_error_code: null, last_error_at: null },
     recommendations: [{ id: RECOMMENDATION_ID, type: 'low_ctr', priority: 'high', title: RECOMMENDATIONS[0].title }] };
+}
+
+const CHANGES: Record<string, { key: string; current: number[] | null; previous: number[] | null }[]> = {
+  losses: [{ key: 'running shoes', current: [168, 4200, 3.2], previous: [240, 4300, 2.6] }],
+  gains: [{ key: 'buy trail running shoes', current: [60, 900, 4.1], previous: [31, 700, 5.2] }],
+  new: [{ key: 'waterproof hiking boots', current: [4, 640, 18.2], previous: null }],
+  lost: [],
+};
+
+function changes(args: Args) {
+  const kind = String(args.p_kind);
+  const items = (CHANGES[kind] ?? []).map((row) => ({ key: row.key, key_hash: hex(row.key), page_key: null, kind,
+    current: row.current ? metrics(row.current[0], row.current[1], row.current[2]) : null,
+    previous: row.previous ? metrics(row.previous[0], row.previous[1], row.previous[2]) : null }));
+  return { status: 'ok', dimension: args.p_dimension, kind, min_impressions: args.p_min_impressions ?? 10, coverage, previous_coverage: coverage,
+    comparable: true, property: totals(String(args.p_start), String(args.p_end), 1),
+    property_previous: totals(String(args.p_compare_start), String(args.p_compare_end), 1),
+    row_sums: { current_clicks: 232, current_impressions: 5740, previous_clicks: 271, previous_impressions: 5000 },
+    counts: { gains: 1, losses: 1, new: 1, lost: 0, unchanged: 4 }, ...list(items) };
 }
 
 function queryDetail(args: Args) {
@@ -189,6 +218,7 @@ export function seoRpc(fn: string, args: Args, scenario: SeoScenario): unknown {
     case 'seo_query': return queryDetail(args);
     case 'seo_pages': return pages(scenario, args);
     case 'seo_page': return pageDetail(args);
+    case 'seo_changes': return changes(args);
     case 'seo_candidates': return { status: 'ok', ...list(scenario === 'connected' ? CANDIDATES : []) };
     case 'seo_saved_keywords_list':
       return { status: 'ok', tags: scenario === 'connected' ? ['core'] : [], ...list(scenario === 'connected' ? [{ id: uuid(500), keyword: 'running shoes',

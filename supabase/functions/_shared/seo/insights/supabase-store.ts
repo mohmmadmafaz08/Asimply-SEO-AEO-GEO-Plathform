@@ -48,6 +48,11 @@ export function createSupabaseInsightsStore(): InsightsStore {
       fail('load saved keywords', error);
       return z.array(z.object({ keyword: z.string() })).parse(data ?? []).map((row) => row.keyword);
     },
+    async thresholdOverrides(projectId) {
+      const { data, error } = await db.from('seo_settings').select('thresholds').eq('project_id', projectId).maybeSingle();
+      fail('load seo settings', error);
+      return z.object({ thresholds: z.record(z.string(), z.unknown()) }).nullable().parse(data)?.thresholds ?? {};
+    },
     async store(projectId, payload) {
       const { data, error } = await db.rpc('seo_store_insights', { p_project_id: projectId, p_payload: payload });
       fail('store insights', error);

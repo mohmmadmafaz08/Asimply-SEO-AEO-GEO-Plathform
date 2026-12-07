@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { googleConfig, GSC_SCOPE } from '../supabase/functions/_shared/seo/google/config.ts';
-import { GoogleApiError } from '../supabase/functions/_shared/seo/google/http.ts';
+import { GoogleApiError, type GoogleErrorCode } from '../supabase/functions/_shared/seo/google/http.ts';
 import { sha256Bytes } from '../supabase/functions/_shared/seo/google/oauth.ts';
 import { decryptToken, encryptToken, fromPgBytea, importTokenKey, tokenContext, toPgBytea } from '../supabase/functions/_shared/seo/token-crypto.ts';
 import { handleSearchConsole } from '../supabase/functions/search-console/handler.ts';
-import type { ConnectionRecord, ConsumedState, Role, SearchConsoleDeps, StateRecord } from '../supabase/functions/search-console/types.ts';
+import type { ConnectionRecord, ConsumedState, DbResult, Role, SearchConsoleDeps, StateRecord } from '../supabase/functions/search-console/types.ts';
 
 const KEY = Buffer.alloc(32, 5).toString('base64');
 const PROJECT = '11111111-1111-4111-8111-111111111111';
@@ -20,11 +20,12 @@ const SITES = [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' 
 
 async function sealedConnection(status: ConnectionRecord['status'] = 'active', propertyUrl: string | null = 'sc-domain:example.com') {
   const sealed = await encryptToken(await importTokenKey(KEY), 'stored-refresh', tokenContext(CONN, PROJECT));
-  return { id: CONN, status, propertyUrl, ciphertext: toPgBytea(sealed.ciphertext), nonce: toPgBytea(sealed.nonce), keyVersion: 1 };
+  return { id: CONN, status, propertyUrl, scope: GSC_SCOPE as string | null, ciphertext: toPgBytea(sealed.ciphertext), nonce: toPgBytea(sealed.nonce), keyVersion: 1 };
 }
 
 function harness(options: { role?: Role | null; connection?: ConnectionRecord | null; consumed?: ConsumedState; configured?: boolean;
-  tokens?: { access_token: string; refresh_token?: string; scope?: string }; syncCode?: string; dispatchFails?: boolean } = {}) {
+  tokens?: { access_token: string; refresh_token?: string; scope?: string }; syncCode?: string; dispatchFails?: boolean;
+  pages?: Record<string, string>; reserve?: DbResult<{ reserved: boolean; inspectedAt: string | null }>; inspectFails?: GoogleErrorCode } = {}) {
   const calls: Record<string, unknown[]> = {};
   const record = (name: string, value: unknown) => { (calls[name] ??= []).push(value); };
   let connection = options.connection === undefined ? null : options.connection;
@@ -44,7 +45,7 @@ function harness(options: { role?: Role | null; connection?: ConnectionRecord | 
       return { ok: true, value: options.consumed ?? { status: 'unknown' } }; },
     saveAuthorization: async (input) => {
       record('saveAuthorization', input);
-      connection = { id: input.connectionId, status: 'authorized', propertyUrl: connection?.propertyUrl ?? null,
+      connection = { id: input.connectionId, status: 'authorized', propertyUrl: connection?.propertyUrl ?? null, scope: input.scope,
         ciphertext: toPgBytea(input.ciphertext), nonce: toPgBytea(input.nonce), keyVersion: input.keyVersion };
       return { ok: true, value: null };
     },
@@ -63,6 +64,22 @@ function harness(options: { role?: Role | null; connection?: ConnectionRecord | 
     refreshAccessToken: async (_config, token) => { record('refreshAccessToken', token); return 'access-2'; },
     revokeToken: async (_config, token) => { record('revokeToken', token); return true; },
     listSites: async () => SITES,
+    resolvePageUrl: async (_projectId, pageKey) => ({ ok: true, value: options.pages?.[pageKey] ?? null }),
+    reserveInspection: async (_projectId, pageKey, force) => {
+      record('reserveInspection', { pageKey, force });
+      return options.reserve ?? { ok: true, value: { reserved: true, inspectedAt: null } };
+    },
+    storeInspection: async (_projectId, pageKey, subject, result) => { record('storeInspection', { pageKey, subject, result });
+      return { ok: true, value: null }; },
+    inspectionFailed: async (_projectId, pageKey, code) => { record('inspectionFailed', code); },
+    saveSettings: async (_projectId, thresholds) => { record('saveSettings', thresholds); return { ok: true, value: null }; },
+    inspectUrl: async (_config, accessToken, siteUrl, pageUrl) => {
+      record('inspectUrl', { accessToken, siteUrl, pageUrl });
+      if (options.inspectFails) throw new GoogleApiError(options.inspectFails, 'failed', 429);
+      return { page_url: pageUrl, verdict: 'PASS', coverage_state: 'Submitted and indexed', robots_txt_state: 'ALLOWED',
+        indexing_state: 'INDEXING_ALLOWED', page_fetch_state: 'SUCCESSFUL', crawled_as: 'MOBILE', last_crawl_time: '2026-12-01T10:00:00Z',
+        google_canonical: pageUrl, user_canonical: pageUrl, canonical_match: true };
+    },
   };
   const call = async (body: unknown, auth = 'Bearer good') => {
     const response = await handleSearchConsole(new Request('http://localhost/functions/v1/search-console', {
@@ -212,6 +229,68 @@ test('disconnect: revokes at Google, keeps data unless an owner or admin asks to
   const owner = harness({ role: 'owner', connection: await sealedConnection() });
   assert.equal((await owner.call({ action: 'disconnect', projectId: PROJECT, deleteData: true })).json.dataDeleted, true);
   assert.deepEqual(owner.calls.refreshInsights, [true]);
+});
+
+const PAGE_KEY = 'a'.repeat(64);
+const OUTSIDE_KEY = 'b'.repeat(64);
+const PAGES = { [PAGE_KEY]: 'https://www.example.com/services', [OUTSIDE_KEY]: 'https://elsewhere.org/page' };
+
+test('inspect: validates the key, the property, the scope and the page before any Google request', async () => {
+  const { call, calls } = harness({ connection: await sealedConnection(), pages: PAGES });
+  assert.equal((await call({ action: 'inspect', projectId: PROJECT, pageKey: 'XYZ' })).status, 400);
+  assert.equal((await call({ action: 'inspect', projectId: PROJECT, pageKey: 'c'.repeat(64) })).json.error?.code, 'PAGE_NOT_FOUND');
+  assert.equal((await call({ action: 'inspect', projectId: PROJECT, pageKey: OUTSIDE_KEY })).json.error?.code, 'URL_NOT_IN_PROPERTY');
+  assert.equal(calls.inspectUrl, undefined);
+  assert.equal(calls.reserveInspection, undefined, 'nothing is counted against the quota');
+
+  const noProperty = harness({ connection: await sealedConnection('authorized', null), pages: PAGES });
+  assert.equal((await noProperty.call({ action: 'inspect', projectId: PROJECT, pageKey: PAGE_KEY })).json.error?.code, 'GSC_NO_PROPERTY');
+  const narrow = harness({ connection: { ...(await sealedConnection()), scope: 'openid email' }, pages: PAGES });
+  assert.equal((await narrow.call({ action: 'inspect', projectId: PROJECT, pageKey: PAGE_KEY })).json.error?.code, 'GSC_SCOPE_INSUFFICIENT');
+  assert.equal((await harness({ role: 'viewer', connection: await sealedConnection(), pages: PAGES })
+    .call({ action: 'inspect', projectId: PROJECT, pageKey: PAGE_KEY })).status, 403);
+});
+
+test('inspect: one request with the stored property; the result is stored and never returned raw', async () => {
+  const { call, calls } = harness({ connection: await sealedConnection(), pages: PAGES });
+  const response = await call({ action: 'inspect', projectId: PROJECT, pageKey: PAGE_KEY, force: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.json, { success: true, cached: false, verdict: 'PASS' });
+  assert.deepEqual(calls.reserveInspection, [{ pageKey: PAGE_KEY, force: true }]);
+  assert.deepEqual(calls.inspectUrl, [{ accessToken: 'access-2', siteUrl: 'sc-domain:example.com', pageUrl: 'https://www.example.com/services' }]);
+  assert.equal((calls.storeInspection[0] as { subject: string }).subject, 'user_1');
+  assert.ok(!response.text.includes('https://www.example.com/services'));
+});
+
+test('inspect: cache hits, quota and Google failures', async () => {
+  const cached = harness({ connection: await sealedConnection(), pages: PAGES,
+    reserve: { ok: true, value: { reserved: false, inspectedAt: '2026-12-06T11:00:00Z' } } });
+  const hit = await cached.call({ action: 'inspect', projectId: PROJECT, pageKey: PAGE_KEY });
+  assert.deepEqual(hit.json, { success: true, cached: true, inspectedAt: '2026-12-06T11:00:00Z' });
+  assert.equal(cached.calls.inspectUrl, undefined);
+
+  const limited = harness({ connection: await sealedConnection(), pages: PAGES, reserve: { ok: false, code: 'IQ001' } });
+  const refused = await limited.call({ action: 'inspect', projectId: PROJECT, pageKey: PAGE_KEY });
+  assert.equal(refused.status, 429);
+  assert.equal(refused.json.error?.code, 'INSPECTION_LIMIT_REACHED');
+
+  const failing = harness({ connection: await sealedConnection(), pages: PAGES, inspectFails: 'GSC_QUOTA_EXCEEDED' });
+  const failed = await failing.call({ action: 'inspect', projectId: PROJECT, pageKey: PAGE_KEY });
+  assert.ok(failed.status >= 400);
+  assert.deepEqual(failing.calls.inspectionFailed, ['GSC_QUOTA_EXCEEDED']);
+  assert.equal(failing.calls.storeInspection, undefined);
+});
+
+test('settings: only known thresholds within their bounds are saved', async () => {
+  const { call, calls } = harness();
+  assert.equal((await call({ action: 'settings', projectId: PROJECT, thresholds: { min_query_impressions: 5 } })).status, 400);
+  assert.equal((await call({ action: 'settings', projectId: PROJECT, thresholds: { unknown_key: 50 } })).status, 400);
+  assert.equal((await call({ action: 'settings', projectId: PROJECT, thresholds: { change_drop_ratio: 1.5 } })).status, 400);
+  assert.equal(calls.saveSettings, undefined);
+  const saved = await call({ action: 'settings', projectId: PROJECT, thresholds: { min_query_impressions: 40, change_drop_ratio: 0.5 } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(calls.saveSettings, [{ min_query_impressions: 40, change_drop_ratio: 0.5 }]);
+  assert.equal((await harness({ role: 'viewer' }).call({ action: 'settings', projectId: PROJECT, thresholds: {} })).status, 403);
 });
 
 test('refresh_insights is rate limited per project', async () => {

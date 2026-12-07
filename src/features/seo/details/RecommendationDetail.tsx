@@ -5,7 +5,8 @@ import { errorMessage } from '@/src/features/audit/useAudit';
 import { DetailRow, DetailSection } from '@/src/features/audit/components/primitives';
 import { InlineError, InlineLoading } from '@/src/features/audit/components/states';
 import { formatRange } from '../dateRange';
-import { EVIDENCE_SOURCE_LABELS, RECOMMENDATION_LABELS } from '../format';
+import { EFFORT_LABELS, EVIDENCE_SOURCE_LABELS, RECOMMENDATION_LABELS } from '../format';
+import type { RecommendationType } from '@/src/lib/api/seoSchemas';
 import { useSeoRecommendation } from '../useSeo';
 import type { SeoView } from '../view';
 import { PriorityPill } from '../components/primitives';
@@ -34,6 +35,29 @@ export function RecommendationDetail({ view }: { view: SeoView }) {
               <p className="text-[13px] leading-5 text-[var(--text-primary)]">{item.next_action}</p>
               <p className="text-[12px] text-[var(--text-secondary)]">Review the suggestion before changing the site. No change is applied automatically.</p>
             </DetailSection>
+            {(item.effort || item.validation) && (
+              <DetailSection title="Effort and validation">
+                <dl>
+                  {item.effort && <DetailRow label="Estimated effort">{EFFORT_LABELS[item.effort]} (the size of the change, not a time estimate)</DetailRow>}
+                  {item.validation && <DetailRow label="How to validate">{item.validation}</DetailRow>}
+                </dl>
+              </DetailSection>
+            )}
+            {item.related.length > 0 && (
+              <DetailSection title="Related">
+                <ul className="space-y-1 text-[13px] text-[var(--text-primary)]">
+                  {item.related.map((related) => (
+                    <li key={`${related.type}:${related.title}`}>
+                      {related.title}{' '}
+                      <span className="text-[12px] text-[var(--text-secondary)]">
+                        ({RECOMMENDATION_LABELS[related.type as RecommendationType] ?? related.type} · {related.relation === 'merged'
+                          ? 'merged into this item' : 'same page'})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </DetailSection>
+            )}
             <DetailSection title="Evidence">
               <dl>{evidenceRows(item.evidence).map((row) => <DetailRow key={row.key} label={row.label}>{row.value}</DetailRow>)}</dl>
             </DetailSection>

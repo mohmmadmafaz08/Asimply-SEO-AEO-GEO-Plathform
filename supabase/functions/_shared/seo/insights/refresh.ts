@@ -14,6 +14,8 @@ export type InsightsStore = {
   auditInputs(projectId: string): Promise<unknown>;
   searchInputs(projectId: string, period: Period): Promise<unknown>;
   savedKeywords(projectId: string): Promise<string[]>;
+  /** The project's saved threshold overrides ({} when none). */
+  thresholdOverrides(projectId: string): Promise<unknown>;
   store(projectId: string, payload: InsightPayload): Promise<unknown>;
 };
 
@@ -38,14 +40,15 @@ function parse<T>(schema: { safeParse: (value: unknown) => { success: true; data
 export async function refreshInsights(store: InsightsStore, projectId: string) {
   const project = await store.loadProject(projectId);
   if (!project) throw new InsightsError('PROJECT_NOT_FOUND', 'The project does not exist.');
-  const [business, lastFinal, auditRaw, savedKeywords] = await Promise.all([
+  const [business, lastFinal, auditRaw, savedKeywords, thresholdOverrides] = await Promise.all([
     store.loadBusiness(projectId), store.lastFinalWebDate(projectId), store.auditInputs(projectId), store.savedKeywords(projectId),
+    store.thresholdOverrides(projectId),
   ]);
   const period = lastFinal ? insightPeriod(lastFinal) : null;
   const search = period ? parse(searchInputsSchema, await store.searchInputs(projectId, period), 'Search Console') : null;
   const payload = await generateInsights({
     projectDomain: project.domain, projectName: project.name, business, audit: parse(auditInputsSchema, auditRaw, 'audit'),
-    search, period, savedKeywords,
+    search, period, savedKeywords, thresholdOverrides,
   });
   await store.store(projectId, payload);
   return { recommendations: payload.recommendations.length, candidates: payload.candidates.length, intents: payload.intents.length,

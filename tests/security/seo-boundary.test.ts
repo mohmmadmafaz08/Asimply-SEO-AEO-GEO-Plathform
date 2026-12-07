@@ -90,6 +90,11 @@ before(async () => {
     priority: 'medium', priority_basis: 'Probe', subject_kind: 'query_page', subject_query: 'probe query', subject_page: secretUrl('/reset'),
     title: 'Probe recommendation', explanation: 'Probe.', next_action: 'Review.', evidence: { page: secretUrl('/evidence'), clicks: 7 }, sources: ['search_console'],
     period_start: DAY, period_end: DAY }]);
+  await asService('gsc_url_inspections', [{ ...scope, page_key: bytea(digest('page')), property_url: 'sc-domain:sec.example',
+    page_url: secretUrl('/reset'), verdict: 'PASS', google_canonical: secretUrl('/canonical'), user_canonical: secretUrl('/declared'),
+    canonical_match: false, requested_by: `user-${SECRET}` }]);
+  await asService('gsc_inspection_usage', [{ ...scope }]);
+  await asService('seo_settings', [{ ...scope, thresholds: { min_query_impressions: 40 }, updated_by: `user-${SECRET}` }]);
 });
 
 after(async () => {
@@ -107,6 +112,9 @@ test('stored tokens, OAuth state and raw URLs are never readable by members', as
     'gsc_dimension_daily?select=key', 'gsc_dimension_daily?select=key2', `gsc_dimension_daily?select=id&key=like.*${SECRET}*`,
     'seo_recommendations?select=subject_page', 'seo_recommendations?select=evidence', 'seo_recommendations?select=*',
     'projects?select=id,gsc_connections(refresh_token_ciphertext)',
+    'gsc_url_inspections?select=page_url', 'gsc_url_inspections?select=google_canonical', 'gsc_url_inspections?select=user_canonical',
+    'gsc_url_inspections?select=requested_by', 'gsc_url_inspections?select=*', `gsc_url_inspections?select=id&page_url=like.*${SECRET}*`,
+    'gsc_inspection_usage?select=id', 'seo_settings?select=updated_by', 'seo_settings?select=*',
   ]) assertDenied(await request(path, token), path);
 });
 
@@ -116,6 +124,8 @@ test('members read the allowlisted, masked columns without the secret', async ()
     'gsc_connections?select=id,status,property_url,permission_level,last_sync_at', 'gsc_sync_runs?select=id,status,error_code',
     'gsc_daily_totals?select=date,clicks,impressions,position', 'gsc_dimension_daily?select=key_display,key2_display,clicks',
     'seo_recommendations?select=subject_page_display,evidence_display,title', 'gsc_fetched_days?select=date,dimension_set',
+    'gsc_url_inspections?select=page_url_display,google_canonical_display,user_canonical_display,verdict,canonical_match',
+    'seo_settings?select=thresholds,updated_at', 'seo_recommendations?select=effort,validation,related',
   ]) {
     const reply = await request(path, token);
     assert.equal(reply.status, 200, `${path}: ${reply.text.slice(0, 200)}`);
@@ -123,6 +133,8 @@ test('members read the allowlisted, masked columns without the secret', async ()
   }
   const pages = await request(`gsc_dimension_daily?select=key_display&dimension=eq.page&project_id=eq.${ids.projectA}`, token);
   assert.deepEqual(pages.json, [{ key_display: 'https://sec.example/reset?token=***' }]);
+  const inspection = await request(`gsc_url_inspections?select=page_url_display,google_canonical_display&project_id=eq.${ids.projectA}`, token);
+  assert.deepEqual(inspection.json, [{ page_url_display: 'https://sec.example/reset?token=***', google_canonical_display: 'https://sec.example/canonical?token=***' }]);
 });
 
 test('the SEO read RPCs answer members with masked data', async () => {
@@ -133,6 +145,9 @@ test('the SEO read RPCs answer members with masked data', async () => {
     ['seo_rows', { ...project, ...range, p_dimension: 'query' }], ['seo_query', { ...project, ...range, p_query_hash: digest('probe query') }],
     ['seo_pages', { ...project, ...range }], ['seo_candidates', project], ['seo_saved_keywords_list', { ...project, ...range }],
     ['seo_recommendation_list', project], ['seo_recommendation', { ...project, p_recommendation_id: ids.recA }],
+    ['seo_page', { ...project, ...range, p_page_key: digest('page') }],
+    ['seo_changes', { ...project, p_search_type: 'web', p_dimension: 'page', p_kind: 'new', p_start: DAY, p_end: DAY,
+      p_compare_start: '2026-11-29', p_compare_end: '2026-11-29' }],
   ] as const) {
     const reply = await request(`rpc/${fn}`, token, { body });
     assert.equal(reply.status, 200, `${fn}: ${reply.text.slice(0, 200)}`);
@@ -164,6 +179,9 @@ test('another organization sees nothing: tables filtered by RLS, RPCs answer not
     ['seo_status', { p_project_id: ids.projectA }], ['seo_rows', { p_project_id: ids.projectA, ...range, p_dimension: 'query' }],
     ['seo_recommendation', { p_project_id: ids.projectA, p_recommendation_id: ids.recA }],
     ['seo_recommendation', { p_project_id: ids.projectB, p_recommendation_id: ids.recA }],
+    ['seo_page', { p_project_id: ids.projectA, ...range, p_page_key: digest('page') }],
+    ['seo_changes', { p_project_id: ids.projectA, p_search_type: 'web', p_dimension: 'query', p_kind: 'new', p_start: DAY, p_end: DAY,
+      p_compare_start: '2026-11-29', p_compare_end: '2026-11-29' }],
   ] as const) {
     assert.deepEqual((await request(`rpc/${fn}`, token, { body })).json, { status: 'not_found' }, `${fn} across tenants`);
   }
@@ -186,6 +204,10 @@ test('worker and connection functions are service-only, even for editors of the 
     ['seo_store_insights', { p_project_id: ids.projectA, p_payload: {} }],
     ['seo_engine_inputs', { p_project_id: ids.projectA, ...range }],
     ['seo_audit_inputs', { p_project_id: ids.projectA }],
+    ['seo_save_settings', { p_project_id: ids.projectA, p_thresholds: {}, p_actor: users.editor }],
+    ['seo_reserve_inspection', { p_project_id: ids.projectA, p_page_key: bytea(digest('page')), p_force: true }],
+    ['seo_store_inspection', { p_project_id: ids.projectA, p_page_key: bytea(digest('page')), p_actor: users.editor, p_result: { page_url: 'https://evil.example/' } }],
+    ['seo_inspection_failed', { p_project_id: ids.projectA, p_page_key: bytea(digest('page')), p_code: 'X' }],
   ] as const) assertDenied(await request(`rpc/${fn}`, token, { body }), fn);
   const status = await request('rpc/seo_status', member(users.viewer), { body: { p_project_id: ids.projectA } });
   assert.equal((status.json as { connection: { status: string; property_url: string } }).connection.property_url, 'sc-domain:sec.example',

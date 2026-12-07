@@ -1,12 +1,18 @@
 // One deterministic insight generation: the same inputs always give the same payload. The payload is what
 // public.seo_store_insights stores atomically.
+import { ACTION_PLAN, consolidate, linkSamePage } from './action-plan.ts';
 import { type Candidate, EXTRACTOR_VERSION, extractCandidates } from './candidates.ts';
 import { buildContext } from './context.ts';
 import type { EngineInputs } from './inputs.ts';
 import { CLASSIFIER_VERSION, type IntentSignal } from './intent.ts';
 import { type Draft, ENGINE_VERSION, finalize, type Recommendation } from './recommendation.ts';
+import { changeRules } from './rules-changes.ts';
+import { contentGapRules } from './rules-content.ts';
+import { indexingRules } from './rules-indexing.ts';
+import { internalLinkRules } from './rules-links.ts';
 import { pageRules } from './rules-pages.ts';
 import { queryRules } from './rules-queries.ts';
+import type { Thresholds } from './thresholds.ts';
 
 export const MAX_PER_TYPE = 50;
 export const MAX_RECOMMENDATIONS = 500;
@@ -19,6 +25,7 @@ export type InsightPayload = {
   audit_run_id: string | null;
   search_console_included: boolean;
   period: { start: string; end: string; compare_start: string; compare_end: string } | null;
+  thresholds: Thresholds;
   candidates: Candidate[];
   intents: { keyword: string; intent: string; signals: IntentSignal[] }[];
   recommendations: Recommendation[];
@@ -50,12 +57,16 @@ function select(drafts: Draft[]): Draft[] {
 }
 
 export async function generateInsights(inputs: EngineInputs): Promise<InsightPayload> {
-  const context = buildContext(inputs);
   const searchIncluded = Boolean(inputs.search && inputs.period && (inputs.search.current.days_fetched ?? 0) > 0);
-  const drafts = [...(searchIncluded ? queryRules(context) : []), ...pageRules(searchIncluded ? context : { ...context, search: null,
-    landingPages: new Map(), comparablePages: false })];
-  const recommendations = await Promise.all(select(drafts).map((draft) => finalize(draft, searchIncluded ? inputs.period : null)));
-  const brandTerms = context.intentContext.brandTerms;
+  // Without usable Search Console data the search-based rules see no search inputs at all.
+  const context = buildContext(searchIncluded ? inputs : { ...inputs, search: null });
+  const drafts = consolidate([
+    ...queryRules(context), ...changeRules(context), ...contentGapRules(context), ...internalLinkRules(context),
+    ...pageRules(context), ...indexingRules(context),
+  ]);
+  const chosen = select(drafts);
+  linkSamePage(chosen);
+  const recommendations = await Promise.all(chosen.map((draft) => finalize(draft, searchIncluded ? inputs.period : null, ACTION_PLAN[draft.type])));
   return {
     engine_version: ENGINE_VERSION,
     classifier_version: CLASSIFIER_VERSION,
@@ -64,7 +75,8 @@ export async function generateInsights(inputs: EngineInputs): Promise<InsightPay
     search_console_included: searchIncluded,
     period: searchIncluded && inputs.period ? { start: inputs.period.start, end: inputs.period.end,
       compare_start: inputs.period.compareStart, compare_end: inputs.period.compareEnd } : null,
-    candidates: extractCandidates(inputs.audit.pages, inputs.business, brandTerms),
+    thresholds: context.thresholds,
+    candidates: extractCandidates(inputs.audit.pages, inputs.business, context.intentContext.brandTerms),
     intents: [...context.intents].filter(([keyword]) => keyword.length <= 500).slice(0, MAX_INTENTS).map(([keyword, result]) => ({ keyword, intent: result.intent, signals: result.signals })),
     recommendations,
   };

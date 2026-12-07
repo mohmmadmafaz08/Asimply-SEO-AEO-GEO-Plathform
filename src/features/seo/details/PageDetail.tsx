@@ -9,6 +9,7 @@ import { formatCount, formatPosition, RELEVANCE_LABELS, SOURCE_LABELS } from '..
 import { useSeoPage } from '../useSeo';
 import { listScope, searchDataReason, type SeoView } from '../view';
 import { CoverageNote, MeasuredLabel } from '../components/primitives';
+import { GoogleIndexing } from './GoogleIndexing';
 import { DetailSheet, MetricGrid, RecommendationRefs } from './shared';
 
 const notReported = (value: string | number | null | undefined) => (value === null || value === undefined || value === '' ? 'Not reported' : String(value));
@@ -95,6 +96,7 @@ export function PageDetail({ view }: { view: SeoView }) {
                 </div>
               )}
             </DetailSection>
+            <GoogleIndexing view={view} pageKey={data.page_key} inspection={data.inspection} />
             {data.audit ? <AuditSection projectId={view.projectId} audit={data.audit} />
               : <DetailSection title="Website Audit"><p className="text-[13px] text-[var(--text-secondary)]">This URL is not in the latest Website Audit (or no audit has completed).</p></DetailSection>}
             <DetailSection title="Opportunities for this page">

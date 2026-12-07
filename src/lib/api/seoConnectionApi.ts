@@ -92,8 +92,24 @@ export async function refreshSeoInsights(projectId: string) {
   return invoke(projectBody('refresh_insights', projectId), z.object({ success: z.literal(true) }), 'Could not refresh the insights.');
 }
 
-// Saved keywords ---------------------------------------------------------------------------------------------------
+const DIGEST = /^[0-9a-f]{64}$/;
 
+/** Asks Google's URL Inspection API about one page (editors; cached 24 h, at most 100 requests per project a day). */
+export async function inspectPage(projectId: string, pageKey: string, force: boolean) {
+  if (!uuidSchema.safeParse(projectId).success || !DIGEST.test(pageKey)) return apiErr<never>('INVALID_FILTER', 'The page is invalid.', false);
+  const schema = z.object({ success: z.literal(true), cached: z.boolean(), verdict: z.string().nullable().optional(),
+    inspectedAt: z.string().nullable().optional() });
+  return invoke(projectBody('inspect', projectId, { pageKey, force }), schema, 'Could not inspect the URL in Google.');
+}
+
+/** Saves the project's evidence thresholds (validated again on the server; an empty object restores the defaults). */
+export async function saveSeoSettings(projectId: string, thresholds: Record<string, number>) {
+  if (!uuidSchema.safeParse(projectId).success) return badProject<never>();
+  const schema = z.object({ success: z.literal(true), thresholds: z.record(z.string(), z.number()) });
+  return invoke(projectBody('settings', projectId, { thresholds }), schema, 'Could not save the thresholds.');
+}
+
+// Saved keywords ---------------------------------------------------------------------------------------------------
 
 export async function saveKeyword(input: { projectId: string; organizationId: string; keyword: string;
   source: 'search_console' | 'content' | 'manual'; tags?: string[] }): Promise<ApiResult<{ id: string }>> {

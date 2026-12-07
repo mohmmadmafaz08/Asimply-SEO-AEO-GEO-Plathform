@@ -244,8 +244,8 @@ integration works. The first live check needs a Google Cloud OAuth client (§8) 
   rows do not sum to totals. Days that hit the 25,000-row limit can miss low-volume rows; they are marked truncated.
 - **Intent and candidates.** Intent is a rule-based inference from wording. Candidates come from titles and headings
   only, because page bodies are not stored.
-- **Recommendations.** They are heuristics for review and predict no outcome. Thresholds are fixed in `seo-v1`;
-  changing them means a new engine version.
+- **Recommendations.** They are heuristics for review and predict no outcome. Since `seo-v2` a project can override
+  the evidence thresholds within fixed bounds (§12.3); changing a default still means a new engine version.
 - **Matching.** Page matching is exact on normalized URLs. Redirected or parameterized variants are not merged.
 - **Timing.** Data is final only after Google's 2–3 day delay. Synchronization is manual (button), with an initial
   run after property selection. There is no schedule.
@@ -255,8 +255,115 @@ integration works. The first live check needs a Google Cloud OAuth client (§8) 
 1. A live validation with a real Google OAuth client and property (connect, select, sync, refresh after token
    expiry, revoke at Google, reconnect, disconnect with and without deletion).
 2. A Google OAuth consent screen verification for external users.
-3. Hosted migrations (four M5 migrations, after the 24 M4 ones) and the `search-console` and `inngest` deploys,
+3. Hosted migrations (seven M5 migrations, after the 24 M4 ones) and the `search-console` and `inngest` deploys,
    with secrets in the hosting secret store.
 4. Encryption key management: a production key, a rotation procedure (`key_version`) and a backup policy.
 5. A scheduled synchronization (for example daily) with quota monitoring, if wanted.
 6. Monitoring with scrubbing of codes and tokens (Sentry), as for M4.
+
+## 12. seo-v2: advanced SEO intelligence (2026-12-07)
+
+Migrations `20261218090000` (schema and writers), `20261218090100` (engine inputs and storage) and
+`20261218090200` (reads). Engine `seo-v2`; `intent-v1` and `content-v1` are unchanged. No paid API, no Firecrawl
+request, no new Google scope.
+
+### 12.1 Rules
+
+All rules read stored data only. Thresholds are the defaults below unless the project overrides them (§12.3).
+
+| Type | Fires when | Effort | Validation |
+|---|---|---|---|
+| `low_ctr` | ≥ `min_query_impressions` (100) and CTR < half the median of its position bucket | low | CTR at a similar position over the next equal period |
+| `near_first_page` | ≥ `striking_min_impressions` (50), position > 10 and ≤ `striking_max_position` (20) | medium | position and clicks over the next period |
+| `emerging_query` | no impressions in the previous period, ≥ `emerging_min_impressions` (50), not a brand query | low | impressions continue over the next period |
+| `declining_query` | ≥ `change_min_clicks` (20) previous clicks and ≤ `change_drop_ratio` (0.6) of them now, including queries no longer shown; states the signal (not shown, position ≥ 3 places, impressions ≤ 60%, otherwise CTR) | medium | clicks, impressions, position over the next period |
+| `declining_performance` | the page version of the same thresholds | medium | page clicks and impressions |
+| `content_gap` | ≥ `min_query_impressions`; no audited page names every query word in title, description or H1. "Expand" when only subheadings (outside nav/footer) do; otherwise "new page". Observed demand (impressions) and the inferred gap are separate sentences; an offering match raises low to medium | medium / high | audit confirms coverage, then impressions and position |
+| `possible_overlap` | two or more pages share a query; persistence (`persistent`, `new`, `not_comparable`) from the previous period's query+page rows; a new split lowers priority one step. Called "possible cannibalization", an investigation signal | medium | one page takes most impressions |
+| `internal_link` | an audited, indexable page with position > 3 and ≤ striking distance; up to 3 audited, indexable pages that share at least two of its top queries' words (title, H1, H2/H3) and do not link to it yet in the latest crawl | low | a new audit shows the links |
+| `indexing_conflict` | a stored URL Inspection result conflicts with the audit (Google not indexed while the audit found it indexable or it has impressions; Google indexed while the audit found it not indexable) or Google chose another canonical | medium | inspect again after a recrawl |
+| `metadata_alignment`, `intent_mismatch`, `weak_metadata`, `technical_issue_with_demand`, `topic_coverage` | as in seo-v1 (§5), with the query thresholds configurable | low / high | see `action-plan.ts` |
+
+Change rules run only when every day of both query periods was fetched and none was truncated.
+
+### 12.2 Action plan and deduplication
+
+Every recommendation has `effort` (size of the change, not a time) and `validation` (how to confirm it with data
+Asimply measures). No traffic, revenue or ranking forecast is made. Overlaps are consolidated:
+- metadata alignment → content gap (same query);
+- topic coverage → content gap (the offering's words are in the query);
+- emerging query → near first page, low CTR or content gap (same query).
+
+The dropped item is listed in the kept item's `related` as `merged`. Items about the same page reference each other as
+`same_page`. Nothing disappears silently.
+
+### 12.3 Thresholds
+
+`seo_settings.thresholds` holds overrides only. They are written through the `settings` action of `search-console`
+(editors and up; zod) and `seo_save_settings` (service role; `seo_internal.valid_thresholds`, also a table check).
+Unknown keys, non-numbers and values out of bounds are refused. Bounds: query and striking impressions 10–100,000
+(whole), striking position 11–50, emerging impressions 10–100,000 (whole), previous clicks 5–100,000 (whole), drop ratio
+0.1–0.9. Stored overrides that fail validation are ignored as a whole. The thresholds used are stored in
+`seo_insight_state.thresholds` and in each item's evidence.
+
+### 12.4 Change detection (`seo_changes`)
+
+Gains, losses, new and lost rows for queries or pages between the range and a comparison range of equal length.
+Final days only, because ranges end at the last final day. Clicks and impressions are summed; CTR comes from the
+totals; position is impression-weighted.
+- **Row filter.** A row counts when it reached the minimum impressions (default 10) in either period.
+- **Ordering.** By change size; keyset cursors are bound to every argument.
+- **`comparable`.** False when either period has a missing or truncated day; the UI then warns that new and lost may
+  be artefacts.
+- **Unattributed clicks.** The property totals are returned beside the row sums. The difference (anonymized queries
+  and rows beyond Google's limits) is shown as "queries Google does not list".
+
+### 12.5 URL Inspection
+
+`inspect` action: editors and up. The flow, in order:
+1. **Page.** The page key must belong to the project (latest audit page by `url_key_hash`, else a Search Console page
+   row), and its raw URL must belong to the selected property.
+2. **Scope.** The granted scope must include `webmasters.readonly` or `webmasters`.
+3. **Reservation.** `seo_reserve_inspection` either serves the cache (24 h, 1 h when forced) or counts one request
+   (100 per project per rolling 24 h; IQ001 → 429). The quota is well below Google's own 2,000/day and 600/minute per
+   property.
+4. **Request.** One request, with no retry. The response is validated with zod, and only the index status is kept.
+   - **Stored.** Verdict, coverage, indexing, robots.txt and fetch states, crawled as, last crawl, both canonicals and
+     whether they match.
+   - **Failure.** The last result is kept and an error code is recorded.
+
+Browsers read masked URLs only. The page drawer shows Google's report in its own section, above the audit.
+
+### 12.6 UI
+
+- **Overview.** A compact "What changed" panel.
+- **Search Performance.** The full panel: queries or pages, four kinds with counts, pager, coverage and unattributed
+  notes.
+- **Keywords.** A fourth view, "Keyword opportunities": query-level types only, with a note that no volume or
+  difficulty is used.
+- **Opportunities.** Category shortcuts and a "Rules and evidence thresholds" panel (read-only for viewers); effort is
+  shown in the list.
+- **Recommendation drawer.** Adds effort, validation and related items.
+- **Page drawer.** Adds the Google indexing section with Inspect (editors).
+
+All new state is in the URL (`change`, `cdim`, `view=opportunities`, `rtype`).
+
+### 12.7 Validation (2026-12-07)
+
+| Check | Result |
+|---|---|
+| Unit | 644/644 (10 new rule tests, 4 new handler tests, 2 new frontend tests) |
+| pgTAP | 1037/1037, 23 files (new `seo_intelligence_v2_test.sql`: 71) |
+| HTTP probes | 17/17 (SEO probes extended to inspections, settings, quota table, `seo_changes`, new writers) |
+| E2E | 194/194 (4 new SEO tests on desktop, tablet and mobile: what changed, keyword opportunities, opportunities v2, Google indexing drawer) |
+
+All of it runs on fixtures and the local stack. URL Inspection has **not** been called against Google.
+
+### 12.8 Limitations
+
+- **Content gaps.** Content gaps compare titles, descriptions and headings only, because page bodies are not stored.
+- **Internal-link relevance.** Relevance is shared wording, and navigation links count as links.
+- **Change detection.** Change detection compares adjacent periods and models no seasonality.
+- **Engine inputs.** Engine inputs are bounded: 500 lost queries, 5,000 previous query+page rows and 20,000 links. Beyond
+  that, rules see a subset.
+- **URL Inspection.** URL Inspection is manual per page, with no bulk inspection.

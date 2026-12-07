@@ -1,16 +1,15 @@
-// Query rules (seo-v1): low CTR for the position, near the first page, metadata alignment and intent mismatch.
-// Every threshold is listed here and repeated in the recommendation evidence.
-import { auditPageFor, type EngineContext, h1Of } from './context.ts';
+// Query rules (seo-v2): low CTR for the position, near the first page (striking distance), metadata alignment and
+// intent mismatch. Every threshold is listed here or in thresholds.ts and repeated in the recommendation evidence.
+import { auditPageFor, type EngineContext, h1Of, isBrandQuery } from './context.ts';
 import { pageIntentHint } from './intent.ts';
 import { demandPriority, type Draft, formatCount, formatPercent, formatPosition, type Priority, quoted, ratio,
   SEARCH_CONSOLE_LIMITATIONS, urlPath } from './recommendation.ts';
 import { significantStems, stemSet } from './text.ts';
 
+// Fixed parts of the rules; the minimum impressions and the striking-distance range are project thresholds (thresholds.ts).
 export const QUERY_RULES = {
-  lowCtr: { minImpressions: 100, maxPosition: 10, medianMinImpressions: 20, minBucketSize: 5, factor: 0.5 },
-  nearFirstPage: { minPosition: 10, maxPosition: 20, minImpressions: 50 },
-  alignment: { minImpressions: 100 },
-  intentMismatch: { minImpressions: 100 },
+  lowCtr: { maxPosition: 10, medianMinImpressions: 20, minBucketSize: 5, factor: 0.5 },
+  nearFirstPage: { minPosition: 10 },
 } as const;
 
 type QueryRow = NonNullable<EngineContext['search']>['queries'][number];
@@ -29,9 +28,7 @@ function landing(context: EngineContext, query: string) {
   return { row, page: row ? auditPageFor(context, row.page_key_hash) : null };
 }
 
-function isBrand(context: EngineContext, query: string): boolean {
-  return context.intents.get(query)?.signals.some((signal) => signal.kind === 'brand') ?? false;
-}
+const isBrand = isBrandQuery;
 
 function lowCtr(context: EngineContext, queries: QueryRow[]): Draft[] {
   const rule = QUERY_RULES.lowCtr;
@@ -44,7 +41,7 @@ function lowCtr(context: EngineContext, queries: QueryRow[]): Draft[] {
   const medians = samples.map((values) => (values.length >= rule.minBucketSize ? median(values) : null));
   const drafts: Draft[] = [];
   for (const row of queries) {
-    if (row.position === null || row.impressions < rule.minImpressions || row.position > rule.maxPosition) continue;
+    if (row.position === null || row.impressions < context.thresholds.min_query_impressions || row.position > rule.maxPosition) continue;
     const bucket = bucketOf(row.position);
     const reference = bucket >= 0 ? medians[bucket] : null;
     const ctr = row.clicks / row.impressions;
@@ -65,7 +62,8 @@ function lowCtr(context: EngineContext, queries: QueryRow[]): Draft[] {
       limitations: [SEARCH_CONSOLE_LIMITATIONS.position, 'CTR also depends on result features (ads, snippets, maps) that Search Console does not report.',
         'The comparison is with this site’s own queries, not an industry benchmark.'],
       evidence: { clicks: row.clicks, impressions: row.impressions, ctr, position: row.position, position_bucket: BUCKETS[bucket].label,
-        bucket_median_ctr: reference, bucket_queries: samples[bucket].length, threshold_factor: rule.factor },
+        bucket_median_ctr: reference, bucket_queries: samples[bucket].length, threshold_factor: rule.factor,
+        threshold_min_impressions: context.thresholds.min_query_impressions },
       sources: ['search_console'], usesPeriod: true,
     });
   }
@@ -73,9 +71,10 @@ function lowCtr(context: EngineContext, queries: QueryRow[]): Draft[] {
 }
 
 function nearFirstPage(context: EngineContext, queries: QueryRow[]): Draft[] {
-  const rule = QUERY_RULES.nearFirstPage;
-  return queries.filter((row) => row.position !== null && row.position > rule.minPosition && row.position <= rule.maxPosition
-    && row.impressions >= rule.minImpressions && !isBrand(context, row.query)).map((row) => {
+  const minPosition = QUERY_RULES.nearFirstPage.minPosition;
+  const { striking_max_position: maxPosition, striking_min_impressions: minImpressions } = context.thresholds;
+  return queries.filter((row) => row.position !== null && row.position > minPosition && row.position <= maxPosition
+    && row.impressions >= minImpressions && !isBrand(context, row.query)).map((row) => {
     const target = landing(context, row.query);
     const demand = demandPriority(row.impressions);
     return {
@@ -87,7 +86,8 @@ function nearFirstPage(context: EngineContext, queries: QueryRow[]): Draft[] {
         + 'just past the first page of results. Pages in this range are often the closest to gaining clicks.',
       next_action: 'Check that the landing page answers this query directly and that related pages link to it with descriptive anchor text.',
       limitations: [SEARCH_CONSOLE_LIMITATIONS.position, SEARCH_CONSOLE_LIMITATIONS.impressions, 'Moving up is not guaranteed by any change.'],
-      evidence: { clicks: row.clicks, impressions: row.impressions, position: row.position, position_range: `${rule.minPosition}–${rule.maxPosition}` },
+      evidence: { clicks: row.clicks, impressions: row.impressions, position: row.position, position_range: `${minPosition}–${maxPosition}`,
+        threshold_min_impressions: minImpressions },
       sources: ['search_console'], usesPeriod: true,
     } satisfies Draft;
   });
@@ -96,7 +96,7 @@ function nearFirstPage(context: EngineContext, queries: QueryRow[]): Draft[] {
 function metadataAlignment(context: EngineContext, queries: QueryRow[]): Draft[] {
   const drafts: Draft[] = [];
   for (const row of queries) {
-    if (row.impressions < QUERY_RULES.alignment.minImpressions || isBrand(context, row.query)) continue;
+    if (row.impressions < context.thresholds.min_query_impressions || isBrand(context, row.query)) continue;
     const wanted = significantStems(row.query);
     const target = landing(context, row.query);
     if (wanted.length === 0 || !target.row || !target.page || !target.page.title) continue;
@@ -124,7 +124,7 @@ function metadataAlignment(context: EngineContext, queries: QueryRow[]): Draft[]
 function intentMismatch(context: EngineContext, queries: QueryRow[]): Draft[] {
   const drafts: Draft[] = [];
   for (const row of queries) {
-    if (row.impressions < QUERY_RULES.intentMismatch.minImpressions || isBrand(context, row.query)) continue;
+    if (row.impressions < context.thresholds.min_query_impressions || isBrand(context, row.query)) continue;
     const intent = context.intents.get(row.query);
     if (!intent || intent.signals.some((signal) => signal.kind === 'landing_page')) continue;
     if (intent.intent !== 'informational' && intent.intent !== 'transactional') continue;

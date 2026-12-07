@@ -22,6 +22,9 @@ const savedRefSchema = z.object({ id: z.string().uuid(), tags: z.array(z.string(
 export const connectionStatusSchema = z.enum(['authorized', 'active', 'reauth_required', 'disconnected']);
 export const searchTypeSchema = z.enum(['web', 'image', 'video', 'news']);
 
+/** Evidence thresholds as stored (validated again on save); unknown keys are ignored by the UI. */
+const thresholdRecordSchema = z.record(z.string(), num).nullable().optional().catch(null).transform((value) => value ?? {});
+
 export const statusSchema = z.object({
   status: z.literal('ok'),
   connection: z.object({
@@ -40,7 +43,11 @@ export const statusSchema = z.object({
     generated_at: z.string(), engine_version: z.string(), classifier_version: z.string(), extractor_version: z.string(),
     audit_run_id: z.string().uuid().nullable(), search_console_included: z.boolean(), period_start: date.nullable(),
     period_end: date.nullable(), compare_start: date.nullable(), compare_end: date.nullable(), recommendations_open: num, candidates: num,
+    thresholds: thresholdRecordSchema,
   }).nullable(),
+  settings: z.object({ thresholds: thresholdRecordSchema, updated_at: z.string() }).nullable().optional().transform((value) => value ?? null),
+  inspections: z.object({ total: num, by_verdict: z.record(z.string(), num), last_inspected_at: z.string().nullable() }).nullable().optional()
+    .transform((value) => value ?? null),
   audit: z.object({ run_id: z.string().uuid(), scope: z.string(), finished_at: z.string().nullable(), pages: num }).nullable(),
 });
 
@@ -90,6 +97,13 @@ export const pagesSchema = z.object({
 });
 
 const headingSchema = z.object({ level: num, text: z.string() }).passthrough();
+export const inspectionSchema = z.object({
+  url: z.string().nullable(), property_url: z.string(), verdict: z.string().nullable(), coverage_state: z.string().nullable(),
+  indexing_state: z.string().nullable(), robots_txt_state: z.string().nullable(), page_fetch_state: z.string().nullable(),
+  crawled_as: z.string().nullable(), last_crawl_time: z.string().nullable(), google_canonical: z.string().nullable(),
+  user_canonical: z.string().nullable(), canonical_match: z.boolean().nullable(), inspected_at: z.string(),
+  last_error_code: z.string().nullable(), last_error_at: z.string().nullable(),
+});
 export const pageDetailSchema = z.object({
   status: z.literal('ok'), page_key: z.string(), url: z.string(), source: pageSourceSchema, current: metricsSchema.nullable(),
   previous: metricsSchema.nullable(), coverage: coverageSchema,
@@ -103,6 +117,8 @@ export const pageDetailSchema = z.object({
     findings: z.array(z.object({ id: z.string().uuid(), rule_id: z.string(), title: z.string(), severity: z.string(), category: z.string() })),
     candidates: z.array(z.object({ phrase: z.string(), relevance: z.string() })),
   }).nullable(),
+  // Google URL Inspection (Google-reported, stored per page for the current property); separate from the audit.
+  inspection: inspectionSchema.nullable().optional().transform((value) => value ?? null),
   recommendations: z.array(recommendationRefSchema),
 });
 
@@ -124,8 +140,12 @@ export const savedKeywordSchema = z.object({
 export const savedKeywordsSchema = z.object({ status: z.literal('ok'), tags: z.array(z.string()), items: z.array(savedKeywordSchema), ...listFields });
 
 export const recommendationTypeSchema = z.enum(['low_ctr', 'near_first_page', 'declining_performance', 'metadata_alignment',
-  'possible_overlap', 'weak_metadata', 'technical_issue_with_demand', 'intent_mismatch', 'topic_coverage']);
-export const recommendationSourceSchema = z.enum(['search_console', 'website_audit', 'business_context', 'intent_inference', 'content_candidates']);
+  'possible_overlap', 'weak_metadata', 'technical_issue_with_demand', 'intent_mismatch', 'topic_coverage', 'emerging_query', 'declining_query',
+  'content_gap', 'internal_link', 'indexing_conflict']);
+export const recommendationSourceSchema = z.enum(['search_console', 'website_audit', 'business_context', 'intent_inference', 'content_candidates',
+  'url_inspection', 'site_links']);
+export const effortSchema = z.enum(['low', 'medium', 'high']);
+const relatedSchema = z.object({ type: z.string(), title: z.string(), relation: z.enum(['merged', 'same_page']) });
 export const prioritySchema = z.enum(['high', 'medium', 'low']);
 export const recommendationSchema = z.object({
   id: z.string().uuid(), fingerprint: z.string(), type: recommendationTypeSchema, engine_version: z.string(),
@@ -135,6 +155,10 @@ export const recommendationSchema = z.object({
   explanation: z.string(), next_action: z.string(), limitations: z.array(z.string()), evidence: z.record(z.string(), z.unknown()),
   sources: z.array(recommendationSourceSchema), period_start: date.nullable(), period_end: date.nullable(), compare_start: date.nullable(),
   compare_end: date.nullable(), first_detected_at: z.string(), last_detected_at: z.string(),
+  // seo-v1 rows have no effort or validation (null); related is always a list.
+  effort: effortSchema.nullable().optional().transform((value) => value ?? null),
+  validation: z.string().nullable().optional().transform((value) => value ?? null),
+  related: z.array(relatedSchema).nullable().optional().transform((value) => value ?? []),
 });
 export const recommendationListSchema = z.object({
   status: z.literal('ok'),
@@ -146,7 +170,22 @@ export const recommendationListSchema = z.object({
 });
 export const recommendationDetailSchema = z.object({ status: z.literal('ok'), recommendation: recommendationSchema });
 
+export const changeKindSchema = z.enum(['gains', 'losses', 'new', 'lost']);
+export const changesSchema = z.object({
+  status: z.literal('ok'), dimension: z.enum(['query', 'page']), kind: changeKindSchema, min_impressions: num,
+  coverage: coverageSchema, previous_coverage: coverageSchema, comparable: z.boolean(), property: totalsSchema, property_previous: totalsSchema,
+  row_sums: z.object({ current_clicks: num, current_impressions: num, previous_clicks: num, previous_impressions: num }),
+  counts: z.object({ gains: num, losses: num, new: num, lost: num, unchanged: num }),
+  items: z.array(z.object({ key: z.string(), key_hash: z.string().nullable(), page_key: z.string().nullable(), kind: z.string(),
+    current: metricsSchema.nullable(), previous: metricsSchema.nullable() })),
+  ...listFields,
+});
+
 export type SeoStatus = z.infer<typeof statusSchema>;
+export type SeoChanges = z.infer<typeof changesSchema>;
+export type ChangeKind = z.infer<typeof changeKindSchema>;
+export type SeoInspection = z.infer<typeof inspectionSchema>;
+export type Effort = z.infer<typeof effortSchema>;
 export type SeoPerformance = z.infer<typeof performanceSchema>;
 export type SeoRows = z.infer<typeof rowsSchema>;
 export type SeoRowItem = z.infer<typeof rowItemSchema>;

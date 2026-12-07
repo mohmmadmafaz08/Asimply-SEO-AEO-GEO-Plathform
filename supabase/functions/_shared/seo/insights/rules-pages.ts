@@ -1,4 +1,4 @@
-// Page and site rules (seo-v1): declining performance, possible overlap, weak metadata, technical issues on pages
+// Page and site rules (seo-v2): declining performance, possible overlap, weak metadata, technical issues on pages
 // with search demand, and topic coverage of the business context.
 import type { EngineContext } from './context.ts';
 import { auditPageFor, h1Of } from './context.ts';
@@ -6,8 +6,8 @@ import type { AuditFinding, AuditPage } from './inputs.ts';
 import { demandPriority, type Draft, formatCount, formatPercent, type Priority, quoted, SEARCH_CONSOLE_LIMITATIONS } from './recommendation.ts';
 import { stemSet, significantStems } from './text.ts';
 
+// Fixed parts; the decline thresholds are project thresholds (change_min_clicks, change_drop_ratio in thresholds.ts).
 export const PAGE_RULES = {
-  declining: { minPreviousClicks: 20, maxRatio: 0.6 },
   overlap: { minQueryImpressions: 50, minPageImpressions: 10, minShare: 0.1 },
   technical: { severities: ['critical', 'high'], prefixes: ['availability.', 'indexability.', 'canonical.'] },
 } as const;
@@ -16,7 +16,7 @@ const PAGE_LIMITATION = 'Search Console page addresses are matched to audited pa
 
 function declining(context: EngineContext): Draft[] {
   if (!context.comparablePages) return [];
-  const rule = PAGE_RULES.declining;
+  const rule = { minPreviousClicks: context.thresholds.change_min_clicks, maxRatio: context.thresholds.change_drop_ratio };
   return (context.search?.pages ?? []).filter((row) => row.prev_clicks !== null && row.prev_clicks >= rule.minPreviousClicks
     && row.clicks <= rule.maxRatio * row.prev_clicks).map((row) => {
     const previous = row.prev_clicks ?? 0;
@@ -35,34 +35,63 @@ function declining(context: EngineContext): Draft[] {
       limitations: ['Seasonality and changes in demand can explain a decline; this compares two adjacent periods only.',
         SEARCH_CONSOLE_LIMITATIONS.sampled],
       evidence: { clicks: row.clicks, previous_clicks: previous, impressions: row.impressions, previous_impressions: row.prev_impressions,
-        position: row.position, previous_position: row.prev_position, threshold_ratio: rule.maxRatio },
+        position: row.position, previous_position: row.prev_position, threshold_ratio: rule.maxRatio,
+        threshold_min_previous_clicks: rule.minPreviousClicks },
       sources: ['search_console'], usesPeriod: true,
     } satisfies Draft;
   });
 }
 
+type Competing = { page: string; page_key_hash: string | null; impressions: number; clicks: number; position: number | null };
+
+function competingPages(rows: Competing[]): { total: number; competing: Competing[] } {
+  const rule = PAGE_RULES.overlap;
+  const total = rows.reduce((sum, row) => sum + row.impressions, 0);
+  if (total < rule.minQueryImpressions) return { total, competing: [] };
+  return { total, competing: rows.filter((row) => row.impressions >= rule.minPageImpressions && row.impressions / total >= rule.minShare) };
+}
+
+/** Whether the split was already there in the previous period: an investigation signal, not proof of a problem. */
+function persistence(context: EngineContext, query: string, competing: Competing[]): 'persistent' | 'new' | 'not_comparable' {
+  if (!context.comparableQueryPages) return 'not_comparable';
+  const before = competingPages(context.previousLandingPages.get(query) ?? []).competing;
+  const keys = new Set(before.map((row) => row.page_key_hash ?? row.page));
+  return competing.filter((row) => keys.has(row.page_key_hash ?? row.page)).length >= 2 ? 'persistent' : 'new';
+}
+
+const PERSISTENCE_TEXT = {
+  persistent: 'The same pages already shared this query in the previous period of equal length.',
+  new: 'In the previous period of equal length, these pages did not share this query.',
+  not_comparable: 'The previous period was not fully collected, so it is unknown whether this split is new.',
+} as const;
+
 function overlap(context: EngineContext): Draft[] {
   const rule = PAGE_RULES.overlap;
   const drafts: Draft[] = [];
   for (const [query, rows] of context.landingPages) {
-    const total = rows.reduce((sum, row) => sum + row.impressions, 0);
-    if (total < rule.minQueryImpressions) continue;
-    const competing = rows.filter((row) => row.impressions >= rule.minPageImpressions && row.impressions / total >= rule.minShare);
+    const { total, competing } = competingPages(rows);
     if (competing.length < 2) continue;
+    const seen = persistence(context, query, competing);
     const demand = demandPriority(total);
+    // A split that appeared only in the current period may be Google testing pages: one priority step lower.
+    const priority: Priority = seen === 'new' && demand.priority !== 'low' ? (demand.priority === 'high' ? 'medium' : 'low') : demand.priority;
+    const clickTotal = competing.reduce((sum, row) => sum + row.clicks, 0);
     drafts.push({
-      type: 'possible_overlap', subjectKey: query, priority: demand.priority, priority_basis: demand.basis, subject_kind: 'query',
+      type: 'possible_overlap', subjectKey: query, priority,
+      priority_basis: `${demand.basis}${seen === 'new' ? ' Lowered one step: the split is new in this period.' : ''}`, subject_kind: 'query',
       subject_query: query, subject_topic: null, subject_page: competing[0].page, subject_page_key_hash: competing[0].page_key_hash,
       audit_page_id: auditPageFor(context, competing[0].page_key_hash)?.id ?? null,
-      title: `${competing.length} pages share impressions for ${quoted(query)}`,
+      title: `Possible cannibalization: ${competing.length} pages share ${quoted(query)}`,
       explanation: `Google showed ${competing.length} different pages for this query, each with at least ${formatPercent(rule.minShare)} of its `
-        + `${formatCount(total)} impressions. That can be intended, or a sign the pages compete for the same topic.`,
-      next_action: 'Compare the pages: if they cover the same topic, decide which should be the main page and make the others clearly distinct or link to it.',
+        + `${formatCount(total)} impressions (${formatCount(clickTotal)} clicks between them). ${PERSISTENCE_TEXT[seen]} `
+        + 'Several ranking pages are a signal to investigate, not a confirmed problem.',
+      next_action: 'Compare the pages: if they answer the same need, decide which should be the main page and make the others clearly distinct or link to it.',
       limitations: ['Several pages for one query is often normal (for example, a category and a product).', SEARCH_CONSOLE_LIMITATIONS.sampled,
         'No page is merged or removed automatically.'],
-      evidence: { query_impressions: total, pages: competing.slice(0, 5).map((row) => ({ page: row.page, impressions: row.impressions,
-        clicks: row.clicks, share: row.impressions / total, position: row.position })) },
-      sources: ['search_console'], usesPeriod: true,
+      evidence: { query_impressions: total, query_clicks: clickTotal, persistence: seen,
+        pages: competing.slice(0, 5).map((row) => ({ page: row.page, impressions: row.impressions, clicks: row.clicks,
+          share: row.impressions / total, position: row.position })) },
+      sources: ['search_console'], usesPeriod: true, usesComparison: seen !== 'not_comparable',
     });
   }
   return drafts;

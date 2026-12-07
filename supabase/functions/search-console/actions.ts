@@ -1,6 +1,7 @@
 // The action table of the search-console function.
 import type { ActionContext, ProjectContext } from './access.ts';
 import { callbackAction, propertiesAction, selectAction, startAction } from './actions-connect.ts';
+import { inspectAction, settingsAction } from './actions-intel.ts';
 import { disconnectAction, refreshInsightsAction, syncAction } from './actions-manage.ts';
 import type { SearchConsoleRequest } from './handler.ts';
 
@@ -20,6 +21,10 @@ export function runProjectAction(context: ProjectContext, body: ProjectRequest):
       return disconnectAction(context, body.deleteData);
     case 'refresh_insights':
       return refreshInsightsAction(context);
+    case 'inspect':
+      return inspectAction(context, body.pageKey, body.force ?? false);
+    case 'settings':
+      return settingsAction(context, body.thresholds);
   }
 }
 

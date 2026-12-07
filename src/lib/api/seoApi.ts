@@ -2,8 +2,8 @@ import type { ApiResult } from '@/src/lib/types';
 import { apiErr } from './client';
 import { callAudit, compactFilters, type PageRequest, pageArgs, pageRequestError, type RpcOptions, validIds } from './auditRpc';
 import {
-  candidatesSchema, pageDetailSchema, pagesSchema, performanceSchema, queryDetailSchema, recommendationDetailSchema,
-  recommendationListSchema, rowsSchema, savedKeywordsSchema, type SearchType, type SeoCandidates, type SeoPageDetail, type SeoPages,
+  candidatesSchema, type ChangeKind, changesSchema, pageDetailSchema, pagesSchema, performanceSchema, queryDetailSchema, recommendationDetailSchema,
+  recommendationListSchema, rowsSchema, savedKeywordsSchema, type SearchType, type SeoCandidates, type SeoChanges, type SeoPageDetail, type SeoPages,
   type SeoPerformance, type SeoQueryDetail, type SeoRecommendation, type SeoRecommendationList, type SeoRows, type SeoSavedKeywords,
   type SeoStatus, statusSchema,
 } from './seoSchemas';
@@ -111,4 +111,18 @@ export async function getSeoRecommendation(projectId: string, id: string, option
   const result = await callAudit('seo_recommendation', { p_project_id: projectId, p_recommendation_id: id }, recommendationDetailSchema, options);
   if (!result.ok) return result as ApiResult<SeoRecommendation | null>;
   return { ok: true, data: result.data?.recommendation ?? null };
+}
+
+export type ChangeInput = { dimension: 'query' | 'page'; kind: ChangeKind; minImpressions: number } & PageRequest;
+
+/** Gains, losses, new and lost rows between the range and its comparison range (both required, equal length). */
+export function getSeoChanges(projectId: string, scope: SeoScope, input: ChangeInput, options: RpcOptions = {}): Promise<ApiResult<SeoChanges | null>> {
+  const problem = !validIds(projectId) ? 'INVALID_PROJECT_ID' : !scope.range.compareStart || !scope.range.compareEnd ? 'INVALID_RANGE'
+    : rangeError(scope) ?? pageRequestError(input);
+  if (problem) return Promise.resolve(invalid(problem));
+  if (!Number.isInteger(input.minImpressions) || input.minImpressions < 0 || input.minImpressions > 100_000) {
+    return Promise.resolve(invalid('INVALID_FILTER'));
+  }
+  return callAudit('seo_changes', { p_project_id: projectId, ...scopeArgs(scope), p_dimension: input.dimension, p_kind: input.kind,
+    p_min_impressions: input.minImpressions, ...pageArgs(input) }, changesSchema, options);
 }

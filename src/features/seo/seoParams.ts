@@ -17,7 +17,9 @@ export const isSeoTab = (value: string | undefined): value is SeoTabId => SEO_TA
 export const RANGE_PRESETS = [7, 28, 90, 180, 365] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
 export const SEARCH_TYPES: SearchType[] = ['web', 'image', 'video', 'news'];
-export const KEYWORD_VIEWS = ['queries', 'content', 'saved'] as const;
+export const KEYWORD_VIEWS = ['queries', 'opportunities', 'content', 'saved'] as const;
+export const CHANGE_KINDS = ['losses', 'gains', 'new', 'lost'] as const;
+export type ChangeKindParam = (typeof CHANGE_KINDS)[number];
 export type KeywordView = (typeof KEYWORD_VIEWS)[number];
 
 export type SeoSearch = {
@@ -39,6 +41,8 @@ export type SeoSearch = {
   query: string | null;
   page: string | null;
   rec: string | null;
+  change: ChangeKindParam;
+  cdim: 'query' | 'page';
 };
 
 const DIGEST = /^[0-9a-f]{64}$/;
@@ -50,7 +54,8 @@ export const INTENTS = ['informational', 'navigational', 'commercial', 'transact
 export const RELEVANCES = ['business_match', 'repeated_theme', 'single_page'] as const;
 export const PAGE_FLAGS = ['issues', 'opportunities', 'declining'] as const;
 export const RECOMMENDATION_TYPES = ['low_ctr', 'near_first_page', 'declining_performance', 'metadata_alignment', 'possible_overlap',
-  'weak_metadata', 'technical_issue_with_demand', 'intent_mismatch', 'topic_coverage'] as const;
+  'weak_metadata', 'technical_issue_with_demand', 'intent_mismatch', 'topic_coverage', 'emerging_query', 'declining_query', 'content_gap',
+  'internal_link', 'indexing_conflict'] as const;
 export const PRIORITIES = ['high', 'medium', 'low'] as const;
 
 export function parseSeoSearch(params: URLSearchParams): SeoSearch {
@@ -80,13 +85,16 @@ export function parseSeoSearch(params: URLSearchParams): SeoSearch {
     query: query && DIGEST.test(query) ? query : null,
     page: page && DIGEST.test(page) ? page : null,
     rec: rec && UUID.test(rec) ? rec : null,
+    change: (CHANGE_KINDS as readonly string[]).includes(params.get('change') ?? '') ? (params.get('change') as ChangeKindParam) : 'losses',
+    cdim: params.get('cdim') === 'page' ? 'page' : 'query',
   };
 }
 
 export type SeoSearchChange = Partial<Record<keyof SeoSearch, string | string[] | number | boolean | null>>;
 
 const PARAM_NAMES: Partial<Record<keyof SeoSearch, string>> = { recType: 'rtype' };
-const DEFAULTS: Partial<Record<string, string>> = { days: '28', compare: 'previous', type: 'web', view: 'queries', status: 'open' };
+const DEFAULTS: Partial<Record<string, string>> = { days: '28', compare: 'previous', type: 'web', view: 'queries', status: 'open',
+  change: 'losses', cdim: 'query' };
 
 function encode(key: keyof SeoSearch, value: SeoSearchChange[keyof SeoSearch]): string | null {
   if (value === null || value === undefined || value === '') return null;

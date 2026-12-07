@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 import {
-  type CandidateFilters, getSeoCandidates, getSeoPage, getSeoPages, getSeoPerformance, getSeoQuery, getSeoRecommendation,
+  type CandidateFilters, type ChangeInput, getSeoCandidates, getSeoChanges, getSeoPage, getSeoPages, getSeoPerformance, getSeoQuery, getSeoRecommendation,
   getSeoRecommendations, getSeoRows, getSeoSavedKeywords, getSeoStatus, type RecommendationFilters, type RowDimension, type RowFilters,
   type RowSort, type SavedFilters, type SeoPageFilters, type SeoPageSort, type SeoScope,
 } from '@/src/lib/api/seoApi';
 import {
-  disconnectGsc, getGscConfigured, listGscProperties, refreshSeoInsights, removeKeyword, saveKeyword, selectGscProperty, syncGsc,
+  disconnectGsc, getGscConfigured, inspectPage, listGscProperties, refreshSeoInsights, removeKeyword, saveKeyword, saveSeoSettings,
+  selectGscProperty, syncGsc,
   updateKeywordTags,
 } from '@/src/lib/api/seoConnectionApi';
 import { AuditQueryError, unwrap } from '@/src/features/audit/useAudit';
@@ -89,6 +90,11 @@ export function useSeoPage(projectId: string, scope: SeoScope | null, pageKey: s
     async (signal) => unwrap(await getSeoPage(projectId, scope as SeoScope, pageKey ?? '', { signal }), 'Could not load the page.'), 'This page');
 }
 
+export function useSeoChanges(projectId: string, scope: SeoScope | null, input: ChangeInput, enabled = true) {
+  return useProjectData(projectId, 'changes', { scope, input }, Boolean(scope?.range.compareStart) && enabled,
+    async (signal) => unwrap(await getSeoChanges(projectId, scope as SeoScope, input, { signal }), 'Could not load the changes.'), 'Changes');
+}
+
 export function useSeoCandidates(projectId: string, input: { filters: CandidateFilters; sort: 'pages' | 'phrase'; cursor: string | null }) {
   return useProjectData(projectId, 'candidates', input, true,
     async (signal) => unwrap(await getSeoCandidates(projectId, input, { signal }), 'Could not load content candidates.'), 'Content candidates');
@@ -136,3 +142,9 @@ export const useUpdateKeywordTags = (projectId: string) =>
   useSeoMutation(projectId, async (input: { id: string; tags: string[] }) => unwrap(await updateKeywordTags(input.id, input.tags), 'Could not save the tags.'));
 export const useRemoveKeyword = (projectId: string) =>
   useSeoMutation(projectId, async (id: string) => unwrap(await removeKeyword(id), 'Could not remove the keyword.'));
+export const useInspectPage = (projectId: string) =>
+  useSeoMutation(projectId, async (input: { pageKey: string; force: boolean }) =>
+    unwrap(await inspectPage(projectId, input.pageKey, input.force), 'Could not inspect the URL in Google.'));
+export const useSaveSeoSettings = (projectId: string) =>
+  useSeoMutation(projectId, async (thresholds: Record<string, number>) =>
+    unwrap(await saveSeoSettings(projectId, thresholds), 'Could not save the thresholds.'));

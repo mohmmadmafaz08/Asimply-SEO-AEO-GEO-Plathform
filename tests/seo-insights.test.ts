@@ -123,15 +123,20 @@ test('engine: each rule fires on its evidence with the documented thresholds', a
   assert.deepEqual(by('low_ctr').map((item) => item.subject_query), ['web design agency']);
   assert.equal(by('low_ctr')[0].priority, 'high');
   assert.deepEqual(by('near_first_page').map((item) => item.subject_query), ['seo audit checklist']);
-  assert.deepEqual(by('metadata_alignment').map((item) => item.subject_query), ['logo branding']);
+  // seo-v2: no audited page covers "logo branding", so the alignment item is merged into the content gap.
+  assert.deepEqual(by('metadata_alignment').map((item) => item.subject_query), []);
+  const logo = by('content_gap').find((item) => item.subject_query === 'logo branding');
+  assert.ok(logo?.related.some((item) => item.type === 'metadata_alignment' && item.relation === 'merged'));
+  assert.ok(logo?.related.some((item) => item.type === 'topic_coverage' && item.relation === 'merged'));
   assert.deepEqual(by('intent_mismatch').map((item) => item.subject_query), ['how to plan a website']);
   assert.deepEqual(by('possible_overlap').map((item) => item.subject_query), ['web design agency']);
   assert.deepEqual(by('declining_performance').map((item) => item.subject_page), ['https://www.acme.com/p1']);
   assert.deepEqual(by('weak_metadata').map((item) => item.audit_page_id), [uuid(4)]);
   assert.equal(by('weak_metadata')[0].priority, 'low', 'no search demand matched to that page');
   assert.deepEqual(by('technical_issue_with_demand').map((item) => item.audit_page_id), [uuid(1)]);
-  assert.deepEqual(by('topic_coverage').map((item) => item.subject_topic), ['logo branding', 'mobile apps']);
-  assert.equal(by('topic_coverage')[0].priority, 'medium', 'also searched for');
+  assert.deepEqual(by('topic_coverage').map((item) => item.subject_topic), ['mobile apps']);
+  assert.equal(by('topic_coverage')[0].priority, 'low', 'not searched for in the period');
+  assert.equal(by('emerging_query').length, 0, 'every new query here is already covered by a more specific item');
   assert.equal(payload.search_console_included, true);
   assert.deepEqual(payload.period, { start: '2026-11-05', end: '2026-12-02', compare_start: '2026-10-08', compare_end: '2026-11-04' });
 });
@@ -183,6 +188,7 @@ test('refresh: 28-day period ending at the last final day; stored once; invalid 
     auditInputs: async () => base.audit,
     searchInputs: async (_id, period) => { assert.equal(period.end, '2026-12-02'); return base.search; },
     savedKeywords: async () => base.savedKeywords,
+    thresholdOverrides: async () => ({}),
     store: async (_id, payload) => { stored.push(payload); },
   };
   const summary = await refreshInsights(store, 'project-1');

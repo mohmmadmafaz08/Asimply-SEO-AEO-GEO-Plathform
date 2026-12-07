@@ -15,7 +15,7 @@ const PROJECT = '11111111-1111-4111-8111-111111111111';
 const HASH = 'a'.repeat(64);
 
 function status(overrides: Partial<SeoStatus> = {}): SeoStatus {
-  return { status: 'ok', connection: null, sync: null, data: [], insights: null, audit: null, ...overrides };
+  return { status: 'ok', connection: null, sync: null, data: [], insights: null, settings: null, inspections: null, audit: null, ...overrides };
 }
 
 function view(overrides: Partial<SeoView> = {}): SeoView {
@@ -180,4 +180,55 @@ test('SEO responses that do not match the schema are rejected, not shown', async
     insights: null, audit: null });
   const result = await getSeoStatus(PROJECT, { client });
   assert.equal(result.ok, false);
+});
+
+test('seo-v2: change URL state, v1 rows without effort, and the new response shapes', async () => {
+  const { recommendationSchema, changesSchema, pageDetailSchema } = await import('../src/lib/api/seoSchemas.ts');
+  const parsed = parseSeoSearch(new URLSearchParams('change=lost&cdim=page&view=opportunities&rtype=content_gap,indexing_conflict,bogus'));
+  assert.equal(parsed.change, 'lost');
+  assert.equal(parsed.cdim, 'page');
+  assert.equal(parsed.view, 'opportunities');
+  assert.deepEqual(parsed.recType, ['content_gap', 'indexing_conflict']);
+  assert.equal(parseSeoSearch(new URLSearchParams('change=everything&cdim=x')).change, 'losses');
+  assert.equal(applySeoChange(new URLSearchParams(), { change: 'losses', cdim: 'query' }).toString(), '', 'defaults are not written');
+
+  const v1 = { id: '00000000-0000-4000-8000-000000000001', fingerprint: HASH, type: 'low_ctr', engine_version: 'seo-v1', status: 'open',
+    priority: 'high', priority_basis: 'x', subject_kind: 'query', subject_query: 'q', subject_topic: null, subject_page: null, page_key: null,
+    audit_page_id: null, title: 't', explanation: 'e', next_action: 'n', limitations: [], evidence: {}, sources: ['search_console'],
+    period_start: null, period_end: null, compare_start: null, compare_end: null, first_detected_at: 'x', last_detected_at: 'x' };
+  const old = recommendationSchema.parse(v1);
+  assert.equal(old.effort, null);
+  assert.equal(old.validation, null);
+  assert.deepEqual(old.related, []);
+  const v2 = recommendationSchema.parse({ ...v1, type: 'internal_link', sources: ['site_links', 'url_inspection'], effort: 'low',
+    validation: 'v', related: [{ type: 'content_gap', title: 'g', relation: 'same_page' }] });
+  assert.equal(v2.effort, 'low');
+  assert.ok(!recommendationSchema.safeParse({ ...v1, effort: 'tiny' }).success);
+
+  const coverage = { days_in_range: 28, days_fetched: 28, days_truncated: 0 };
+  const totals = { start: '2026-11-05', end: '2026-12-02', days_in_range: 28, days_fetched: 28, clicks: 100, impressions: 1000 };
+  const changes = changesSchema.parse({ status: 'ok', dimension: 'query', kind: 'losses', min_impressions: 10, coverage, previous_coverage: coverage,
+    comparable: true, property: totals, property_previous: totals,
+    row_sums: { current_clicks: 60, current_impressions: 900, previous_clicks: 80, previous_impressions: 950 },
+    counts: { gains: 1, losses: 2, new: 0, lost: 1, unchanged: 3 }, items: [], total: 2, has_more: false, next_cursor: null, limit: 25, returned: 0 });
+  const { unattributedShare } = await import('../src/features/seo/components/ChangesPanel.tsx');
+  assert.equal(unattributedShare(changes), 0.4, '40% of clicks belong to queries Google does not list');
+  assert.equal(unattributedShare({ ...changes, dimension: 'page' }), null);
+  assert.equal(unattributedShare({ ...changes, property: { ...totals, clicks: null } }), null, 'no totals, no share');
+
+  const page = pageDetailSchema.safeParse({ status: 'ok', page_key: HASH, url: 'https://example.com/', source: 'audit', current: null, previous: null,
+    coverage, series: [], queries: [], audit: null, recommendations: [] });
+  assert.ok(page.success && page.data.inspection === null, 'pages without an inspection read as not inspected');
+});
+
+test('seo-v2: threshold form keeps empty fields as defaults and refuses values out of bounds', async () => {
+  const { thresholdOverrides } = await import('../src/features/seo/components/ThresholdSettings.tsx');
+  assert.deepEqual(thresholdOverrides({ min_query_impressions: '40', change_drop_ratio: '0.5', striking_max_position: '' }),
+    { overrides: { min_query_impressions: 40, change_drop_ratio: 0.5 }, invalid: [] });
+  assert.equal(thresholdOverrides({ min_query_impressions: '5' }).invalid.length, 1);
+  assert.equal(thresholdOverrides({ min_query_impressions: '40.5' }).invalid.length, 1, 'counts are whole numbers');
+  assert.equal(thresholdOverrides({ change_drop_ratio: 'abc' }).invalid.length, 1);
+  const { googleState } = await import('../src/features/seo/details/GoogleIndexing.tsx');
+  assert.equal(googleState('INDEXING_ALLOWED'), 'Indexing allowed');
+  assert.equal(googleState(null), 'Not reported');
 });

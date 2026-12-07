@@ -49,3 +49,21 @@ columns (ADR 0005).
 - **Consent screen.** Leaving Testing status for external users requires Google's OAuth app verification.
 - **Masking limits.** Masking of page URLs is heuristic, as in ADR 0005: it is display minimization, not a guarantee
   that URLs contain no secrets.
+
+## Addendum (2026-12-07): seo-v2
+
+1. **Thresholds per project.** Minimum-evidence thresholds can be overridden per project (`seo_settings`), within fixed
+   bounds that the Edge Function (zod) and the database (`seo_internal.valid_thresholds`, a table check) both enforce.
+   A changed default is still a rule change and still needs a new engine version. The thresholds a generation used
+   are stored with it and repeated in each recommendation's evidence.
+2. **URL Inspection.** The existing connection and the `webmasters.readonly` scope are reused; no new scope is
+   requested. Results are cached per page for 24 hours (1 hour on a forced refresh), and requests are capped at 100
+   per project per rolling 24 hours (`gsc_inspection_usage`, service-only). Only the index-status part of Google's
+   response is kept. Raw URLs (inspected page and both canonicals) are service-only; members read masked
+   `*_display` columns.
+3. **Google and Asimply are kept apart.** Google's report (verdict, coverage, canonicals) is stored and shown
+   separately from the Website Audit's indexability. A difference between them becomes an `indexing_conflict`
+   recommendation that names both sources; it is never merged into an audit finding.
+4. **Google-derived data.** A property change or a disconnect with deletion also deletes inspections and the
+   recommendations built on `search_console` or `url_inspection` sources (`seo_internal.delete_google_data`).
+   Thresholds are project settings and stay.

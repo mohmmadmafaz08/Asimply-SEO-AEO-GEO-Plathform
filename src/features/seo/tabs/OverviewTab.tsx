@@ -5,6 +5,7 @@ import { errorMessage } from '@/src/features/audit/useAudit';
 import { InlineError, InlineLoading } from '@/src/features/audit/components/states';
 import { useSeoPerformance, useSeoRows } from '../useSeo';
 import type { SeoView } from '../view';
+import { ChangesPanel } from '../components/ChangesPanel';
 import { KpiTiles } from '../components/KpiTiles';
 import { Panel } from '../components/Panel';
 import { MeasuredLabel } from '../components/primitives';
@@ -53,6 +54,7 @@ export function OverviewTab({ view }: { view: SeoView }) {
     <div className="space-y-5">
       {scope ? <SearchSummary view={view} scope={scope} /> : <SearchDataState view={view} />}
       <TopOpportunities view={view} />
+      {scope && scope.range.compareStart && <ChangesPanel view={view} scope={scope} compact />}
       {scope && (
         <div className="grid gap-5 2xl:grid-cols-2">
           <TopRows view={view} scope={scope} dimension="query" />

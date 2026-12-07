@@ -2,6 +2,7 @@
 // token; every project action re-checks the caller's membership and role on the server. Responses never contain
 // tokens, authorization codes or verifiers.
 import { z } from 'zod';
+import { thresholdOverridesSchema } from '../_shared/seo/insights/thresholds.ts';
 import { authorizeProject, EDITOR_ROLES } from './access.ts';
 import { runCallback, runProjectAction } from './actions.ts';
 import { CORS_HEADERS, failure, jsonResponse } from './responses.ts';
@@ -23,6 +24,8 @@ export const requestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('sync'), projectId }).strict(),
   z.object({ action: z.literal('disconnect'), projectId, deleteData: z.boolean() }).strict(),
   z.object({ action: z.literal('refresh_insights'), projectId }).strict(),
+  z.object({ action: z.literal('inspect'), projectId, pageKey: z.string().regex(/^[0-9a-f]{64}$/), force: z.boolean().optional() }).strict(),
+  z.object({ action: z.literal('settings'), projectId, thresholds: thresholdOverridesSchema }).strict(),
 ]);
 export type SearchConsoleRequest = z.infer<typeof requestSchema>;
 

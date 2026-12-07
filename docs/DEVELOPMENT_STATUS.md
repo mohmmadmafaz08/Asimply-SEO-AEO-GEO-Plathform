@@ -1,9 +1,39 @@
 # Development status
 
-Last updated: 2026-12-06. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-07. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
 ## Current milestone
+
+**M5 seo-v2 (advanced SEO intelligence) built for local development (2026-12-07). M5 is NOT fully validated.**
+Details: architecture `m5-seo-intelligence.md` §12, ADR 0006 addendum.
+
+**What it adds:**
+- keyword opportunities, emerging and declining queries;
+- content gaps, kept apart from observed demand;
+- possible cannibalization with persistence across periods;
+- change detection between equal final periods (`seo_changes`);
+- internal-link suggestions from stored crawl links;
+- Google URL Inspection with a cache, a quota and manual refresh, kept apart from the audit;
+- effort, validation and deduplication on every recommendation;
+- per-project evidence thresholds.
+
+**Live Google validation, done on the local stack (2026-12-07, earlier in the session):**
+- **Property.** The URL-prefix property `https://mafazstudios.netlify.app/` was verified in Search Console and
+  selected in Asimply. The connection was `active` with `webmasters.readonly`.
+- **Syncs.** Three real syncs succeeded. The last one, manual, made 18 requests and wrote 4 rows; Google reports zero
+  clicks and impressions for this new property.
+
+**Still open (needs the user's browser):**
+- reconnect;
+- revoking access at Google, then the `reauth_required` handling;
+- disconnect, with and without deletion;
+- a first live URL Inspection.
+
+**Local data lost.** `supabase db reset --local` (run to prove the migrations) also deleted the local organization,
+project, connection, syncs and the 4-page audit used for that validation. The E2E snapshot was reloaded. Repeating the
+live checks means re-adding and re-verifying the site and reconnecting Google. A new audit spends Firecrawl credits
+and needs approval.
 
 **M5 SEO Intelligence built for local development (2026-12-06), validated with fixtures only.** Details:
 `docs/architecture/m5-seo-intelligence.md`, ADR 0006.
@@ -16,6 +46,28 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 **M4 complete for local development (2026-12-05)**, architecture §15.11. **Not production-ready:** see "Production
 release gates" below. Full-site analysis stays disabled everywhere except a local stack with both switches set
 (`docs/testing/live-site-workflow.md`).
+
+## Test results (2026-12-07, M5 seo-v2)
+
+All runs are local. No Google, Firecrawl or DataForSEO request was made by any test.
+
+| Check | Result |
+|---|---|
+| Typecheck (`npm run lint`) | clean |
+| Unit (`npm test`) | 644/644 |
+| Build | OK |
+| `supabase db reset --local` | all migrations applied, including the three seo-v2 ones |
+| pgTAP (`npm run test:db`) | 1037/1037, 23 files |
+| HTTP probes (`npm run test:security`) | 17/17 |
+| E2E (`npm run test:e2e`) | 194/194 on a clean run |
+| Deno check | 6 functions pass |
+| Secret scan (tracked files) | clean |
+
+**Earlier E2E run.** A first full E2E run, made while unit tests ran at the same time on this 7.4 GB machine, had 2
+desktop timeouts. Both specs passed alone, and the clean full run passed.
+
+**Unit timing test.** A crawl timing unit test also exceeded its budget under that load. It passes without the extra
+load.
 
 ## M5 SEO Intelligence as built (2026-12-06)
 
@@ -1223,16 +1275,26 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Pending approvals
 
-1. M5 release gates (`m5-seo-intelligence.md` §11): a Google Cloud OAuth client for a live validation, the consent
-   screen verification, a production encryption key, and hosted migrations and deploys. Each needs explicit
-   approval.
-2. The DataForSEO part of the M5 brief: an account and a spend cap.
-3. Any production release gate above (each needs explicit approval: deployment, hosted migrations, production auth).
-4. Optional: bring the hosted development project to M4 and M5 (24 + 4 migrations, plus function deploys including
-   `search-console`). Local development does not need it.
+1. **M5 release gates** (`m5-seo-intelligence.md` §11): the consent-screen verification, a production encryption
+   key, hosted migrations (now 4 + 3 M5 migrations) and the `search-console` and `inngest` deploys. Each needs
+   explicit approval.
+2. **DataForSEO** (the brief's part): an account and a spend cap. Not used by seo-v2.
+3. **Production release gates** listed above: each needs explicit approval (deployment, hosted migrations,
+   production auth).
+4. **Optional:** bring the hosted development project to M4 and M5. Local development does not need it.
+5. **A new 4-page audit** of `mafazstudios.netlify.app` to restore the local validation data. It spends Firecrawl
+   credits, so it needs approval.
 
 ## Exact next actionable step
 
-Create a free Google Cloud OAuth client (architecture `m5-seo-intelligence.md` §8) and put its values in
-`supabase/functions/.env`. Then run the live validation in §11.1 against a property the team owns. Record the
-result here. Do not start M6 until M5 is reviewed.
+Finish the live M5 checks in the browser on the local stack, then record the results here.
+1. Re-add and verify the site.
+2. Connect Search Console and select `https://mafazstudios.netlify.app/`.
+3. Inspect one page in Google from the Pages drawer.
+4. Reconnect.
+5. Revoke Asimply's access at https://myaccount.google.com/permissions, then sync, and expect "needs to be
+   reconnected".
+6. Reconnect again.
+7. Disconnect: first keeping data, then deleting it.
+
+Do not start M6 until M5 is reviewed.

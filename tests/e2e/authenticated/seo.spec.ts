@@ -111,6 +111,63 @@ test('search performance: breakdowns, another search type, and an honest empty s
   await expect(page.getByText('No video search data collected')).toBeVisible();
 });
 
+test('what changed: losses, gains and new queries between equal periods, kind and rows in the URL', async ({ page }) => {
+  const fixtures = await open(page, 'connected', '/performance');
+  const changes = page.getByRole('region', { name: 'What changed' });
+  await expect(changes).toContainText('running shoes');
+  await expect(changes).toContainText(/Rows with at least 10 impressions in either period/);
+  await expect(changes).toContainText(/belong to queries Google does not list/);
+  await changes.getByRole('group', { name: 'Change' }).getByRole('button', { name: /^Gains/ }).click();
+  await expect(page).toHaveURL(/change=gains/);
+  await expect(changes).toContainText('buy trail running shoes');
+  await changes.getByRole('group', { name: 'Change' }).getByRole('button', { name: /^No longer shown/ }).click();
+  await expect(changes).toContainText('Nothing that was shown in the previous period disappeared.');
+  await changes.getByRole('group', { name: 'Rows' }).getByRole('button', { name: 'Pages' }).click();
+  await expect(page).toHaveURL(/cdim=page/);
+  await page.goto(seo('?compare=none'));
+  await expect(page.getByRole('region', { name: 'What changed' })).toHaveCount(0);
+  expect(fixtures.refused).toEqual([]);
+});
+
+test('keyword opportunities: measured queries only, typed filters, no volume or difficulty', async ({ page }) => {
+  await open(page, 'connected', '/keywords');
+  await page.getByRole('tab', { name: 'Keyword opportunities' }).click();
+  await expect(page).toHaveURL(/view=opportunities/);
+  await expect(page.getByText(/no search volume, keyword difficulty or traffic estimates/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /No page focuses on “waterproof hiking boots”/ })).toBeVisible();
+  await page.getByRole('group', { name: 'Type' }).getByRole('button', { name: /^Content gap/ }).click();
+  await expect(page).toHaveURL(/rtype=content_gap/);
+  await expect(page.getByRole('button', { name: /No page focuses on “waterproof hiking boots”/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Low click-through rate for/ })).toHaveCount(0);
+});
+
+test('opportunities v2: categories, effort, validation and merged items; thresholds are read-only for viewers', async ({ page }) => {
+  await open(page, 'connected', '/opportunities');
+  await page.getByRole('group', { name: 'Category' }).getByRole('button', { name: 'Content gaps' }).click();
+  await expect(page).toHaveURL(/rtype=content_gap%2Ctopic_coverage|rtype=content_gap,topic_coverage/);
+  await expect(page.getByText('2 open · highest priority first')).toBeVisible();
+  await page.getByRole('button', { name: /No page focuses on “waterproof hiking boots”/ }).click();
+  await expect(dialog(page)).toContainText('High effort');
+  await expect(dialog(page)).toContainText('How to validate');
+  await expect(dialog(page)).toContainText('merged into this item');
+  await expect(dialog(page)).toContainText('Search Console impressions (observed)');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Rules and evidence thresholds' }).click();
+  await expect(page.getByText('An owner, admin or editor can change the thresholds.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save thresholds' })).toHaveCount(0);
+});
+
+test('page detail: Google URL Inspection is shown apart from the audit; viewers cannot request one', async ({ page }) => {
+  await open(page, 'connected', '/pages');
+  await page.getByRole('list', { name: 'Pages' }).getByRole('button', { name: /example\/running-shoes/ }).click();
+  await expect(dialog(page)).toContainText('Google indexing (URL Inspection)');
+  await expect(dialog(page)).toContainText('Indexed (Google reports the URL is on Google)');
+  await expect(dialog(page)).toContainText('Submitted and indexed');
+  await expect(dialog(page)).toContainText('An owner, admin or editor can request an inspection.');
+  await expect(dialog(page).getByRole('button', { name: /Inspect/ })).toHaveCount(0);
+  await expect(dialog(page)).toContainText('Website Audit (latest analysis)');
+});
+
 test('not connected, not configured, reconnect and no data yet each explain the state without zeros', async ({ page }) => {
   const disconnected = await open(page, 'disconnected');
   await expect(page.getByText('Search Console is not connected').first()).toBeVisible();

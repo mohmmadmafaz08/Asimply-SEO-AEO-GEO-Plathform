@@ -1,6 +1,6 @@
 import type { SeoRecommendation } from '@/src/lib/api/seoSchemas';
 import { formatDateTime } from '@/src/lib/utils';
-import { RECOMMENDATION_LABELS } from '../format';
+import { EFFORT_LABELS, RECOMMENDATION_LABELS } from '../format';
 import { PriorityPill } from './primitives';
 
 /** Recommendations as a list of buttons that open the detail panel. The title and next action are the engine's text. */
@@ -18,6 +18,7 @@ export function RecommendationItems({ items, onOpen }: { items: SeoRecommendatio
             </span>
             <span className="shrink-0 text-[11px] text-[var(--text-secondary)] sm:text-right">
               {RECOMMENDATION_LABELS[item.type]}
+              {item.effort && <span className="block">{EFFORT_LABELS[item.effort]}</span>}
               {item.status === 'no_longer_detected' && <span className="block">Not detected since {formatDateTime(item.last_detected_at)}</span>}
             </span>
           </button>

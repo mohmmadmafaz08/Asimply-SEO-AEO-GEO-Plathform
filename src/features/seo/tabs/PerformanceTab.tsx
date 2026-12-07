@@ -5,6 +5,7 @@ import { errorMessage } from '@/src/features/audit/useAudit';
 import { InlineError, InlineLoading } from '@/src/features/audit/components/states';
 import { useSeoPerformance, useSeoRows } from '../useSeo';
 import type { SeoView } from '../view';
+import { ChangesPanel } from '../components/ChangesPanel';
 import { KpiTiles } from '../components/KpiTiles';
 import { Panel } from '../components/Panel';
 import { CoverageNote, MeasuredLabel } from '../components/primitives';
@@ -62,6 +63,7 @@ export function PerformanceTab({ view }: { view: SeoView }) {
       <Panel title="Daily trend" label={<MeasuredLabel>Measured · final days only</MeasuredLabel>}>
         <TrendChart performance={performance.data} />
       </Panel>
+      <ChangesPanel view={view} scope={scope} />
       <div className="grid gap-5 2xl:grid-cols-2">
         <Breakdown view={view} scope={scope} dimension="device" />
         <Breakdown view={view} scope={scope} dimension="country" />

@@ -5,6 +5,7 @@ import { getServiceSupabase } from '../_shared/supabase.ts';
 import { googleConfig } from '../_shared/seo/google/config.ts';
 import { exchangeCode, refreshAccessToken, revokeToken } from '../_shared/seo/google/oauth.ts';
 import { SearchConsoleClient } from '../_shared/seo/google/search-console.ts';
+import { inspectUrl } from '../_shared/seo/google/url-inspection.ts';
 import { refreshInsights } from '../_shared/seo/insights/refresh.ts';
 import { createSupabaseInsightsStore } from '../_shared/seo/insights/supabase-store.ts';
 import { gscSyncEvent } from '../_shared/seo/sync/events.ts';
@@ -18,13 +19,20 @@ const http = { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(in
 const projectSchema = z.object({ id: z.string().uuid(), organization_id: z.string().uuid(), normalized_url: z.string().url(),
   verification_status: z.string(), archived: z.boolean() });
 const connectionSchema = z.object({ id: z.string().uuid(), status: z.enum(['authorized', 'active', 'reauth_required', 'disconnected']),
-  property_url: z.string().nullable(), refresh_token_ciphertext: z.string().nullable(), refresh_token_nonce: z.string().nullable(),
+  property_url: z.string().nullable(), granted_scope: z.string().nullable(), refresh_token_ciphertext: z.string().nullable(), refresh_token_nonce: z.string().nullable(),
   key_version: z.number().int().nullable() });
 const consumedSchema = z.union([
   z.object({ status: z.enum(['unknown', 'expired', 'other_user']) }),
   z.object({ status: z.literal('ok'), project_id: z.string().uuid(), organization_id: z.string().uuid(), code_verifier: z.string(),
     redirect_uri: z.string() }),
 ]);
+
+const urlRow = z.object({ url: z.string().url() }).nullable();
+
+/** A lowercase hex digest (validated by the handler) as a PostgREST bytea literal. */
+function hexBytea(hex: string): string {
+  return `\\x${hex}`;
+}
 
 function log(event: string, details: Record<string, string | number | boolean>) {
   console.log(JSON.stringify({ function: 'search-console', event, ...details }));
@@ -62,13 +70,14 @@ function deps(): SearchConsoleDeps {
     },
     loadConnection: async (projectId) => {
       const { data, error } = await db.from('gsc_connections')
-        .select('id,status,property_url,refresh_token_ciphertext,refresh_token_nonce,key_version').eq('project_id', projectId).maybeSingle();
+        .select('id,status,property_url,granted_scope,refresh_token_ciphertext,refresh_token_nonce,key_version').eq('project_id', projectId)
+        .maybeSingle();
       if (error) return { ok: false };
       if (!data) return { ok: true, value: null };
       const row = connectionSchema.safeParse(data);
       if (!row.success) return { ok: false };
       const value: ConnectionRecord = { id: row.data.id, status: row.data.status, propertyUrl: row.data.property_url,
-        ciphertext: row.data.refresh_token_ciphertext, nonce: row.data.refresh_token_nonce, keyVersion: row.data.key_version };
+        scope: row.data.granted_scope, ciphertext: row.data.refresh_token_ciphertext, nonce: row.data.refresh_token_nonce, keyVersion: row.data.key_version };
       return { ok: true, value };
     },
     saveState: async (state) => {
@@ -128,10 +137,45 @@ function deps(): SearchConsoleDeps {
       return z.object({ generated_at: z.string() }).nullable().catch(null).parse(data)?.generated_at ?? null;
     },
     refreshInsights: (projectId) => refreshInsights(createSupabaseInsightsStore(), projectId),
+    resolvePageUrl: async (projectId, pageKey) => {
+      const key = hexBytea(pageKey);
+      const audit = await db.from('analysis_pages').select('url').eq('project_id', projectId).eq('url_key_hash', key)
+        .order('fetched_at', { ascending: false }).limit(1).maybeSingle();
+      if (audit.error) return { ok: false };
+      const auditUrl = urlRow.safeParse(audit.data);
+      if (auditUrl.success && auditUrl.data) return { ok: true, value: auditUrl.data.url };
+      for (const column of ['page_key_hash', 'key_hash'] as const) {
+        const search = await db.from('gsc_dimension_daily').select('key').eq('project_id', projectId).eq('dimension', 'page')
+          .eq(column, key).limit(1).maybeSingle();
+        if (search.error) return { ok: false };
+        const row = z.object({ key: z.string().url() }).nullable().safeParse(search.data);
+        if (row.success && row.data) return { ok: true, value: row.data.key };
+      }
+      return { ok: true, value: null };
+    },
+    reserveInspection: async (projectId, pageKey, force) => {
+      const { data, error } = await db.rpc('seo_reserve_inspection', { p_project_id: projectId, p_page_key: hexBytea(pageKey), p_force: force });
+      const row = z.object({ reserved: z.boolean(), inspected_at: z.string().nullable().optional() }).safeParse(data);
+      if (error || !row.success) return { ok: false, code: error?.code ?? null };
+      return { ok: true, value: { reserved: row.data.reserved, inspectedAt: row.data.inspected_at ?? null } };
+    },
+    storeInspection: async (projectId, pageKey, subject, result) => {
+      const { error } = await db.rpc('seo_store_inspection', { p_project_id: projectId, p_page_key: hexBytea(pageKey), p_actor: subject,
+        p_result: result });
+      return error ? { ok: false, code: error.code ?? null } : { ok: true, value: null };
+    },
+    inspectionFailed: async (projectId, pageKey, code) => {
+      await db.rpc('seo_inspection_failed', { p_project_id: projectId, p_page_key: hexBytea(pageKey), p_code: code });
+    },
+    saveSettings: async (projectId, thresholds, subject) => {
+      const { error } = await db.rpc('seo_save_settings', { p_project_id: projectId, p_thresholds: thresholds, p_actor: subject });
+      return error ? { ok: false, code: error.code ?? null } : { ok: true, value: null };
+    },
     exchangeCode: (config, code, verifier, redirectUri) => exchangeCode(http, config, code, verifier, redirectUri),
     refreshAccessToken: (config, token) => refreshAccessToken(http, config, token),
     revokeToken: (config, token) => revokeToken(http, config, token),
     listSites: (config, accessToken) => new SearchConsoleClient(http, config.endpoints.api, accessToken).listSites(),
+    inspectUrl: (config, accessToken, siteUrl, pageUrl) => inspectUrl(http, config.endpoints.inspection, accessToken, siteUrl, pageUrl),
     log,
   };
 }

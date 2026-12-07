@@ -1,6 +1,8 @@
 // Dependencies of the search-console function, injected so the handler is tested without Google, Clerk or a database.
 import type { GoogleConfig } from '../_shared/seo/google/config.ts';
 import type { TokenResponse } from '../_shared/seo/google/oauth.ts';
+import type { InspectionResult } from '../_shared/seo/google/url-inspection.ts';
+import type { ThresholdOverrides } from '../_shared/seo/insights/thresholds.ts';
 import type { PermissionLevel, PropertyType } from '../_shared/seo/property-match.ts';
 
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
@@ -17,6 +19,8 @@ export type ConnectionRecord = {
   id: string;
   status: 'authorized' | 'active' | 'reauth_required' | 'disconnected';
   propertyUrl: string | null;
+  /** The scope Google granted (space-separated); checked before URL inspection. */
+  scope: string | null;
   ciphertext: string | null;
   nonce: string | null;
   keyVersion: number | null;
@@ -65,11 +69,20 @@ export type SearchConsoleDeps = {
   disconnect: (projectId: string, deleteData: boolean) => Promise<DbResult<{ status: string; rowsDeleted: number }>>;
   lastInsightsAt: (projectId: string) => Promise<string | null>;
   refreshInsights: (projectId: string) => Promise<unknown>;
+  /** The raw URL of a page key (audited page or Search Console page) of this project; service-side only. */
+  resolvePageUrl: (projectId: string, pageKey: string) => Promise<DbResult<string | null>>;
+  /** Serves a fresh cached result (reserved false) or counts one request against the quota (IQ001 when exhausted). */
+  reserveInspection: (projectId: string, pageKey: string, force: boolean) =>
+    Promise<DbResult<{ reserved: boolean; inspectedAt: string | null }>>;
+  storeInspection: (projectId: string, pageKey: string, subject: string, result: InspectionResult) => Promise<DbResult<null>>;
+  inspectionFailed: (projectId: string, pageKey: string, code: string) => Promise<void>;
+  saveSettings: (projectId: string, thresholds: ThresholdOverrides, subject: string) => Promise<DbResult<null>>;
 
   exchangeCode: (config: GoogleConfig, code: string, verifier: string, redirectUri: string) => Promise<TokenResponse>;
   refreshAccessToken: (config: GoogleConfig, refreshToken: string) => Promise<string>;
   revokeToken: (config: GoogleConfig, token: string) => Promise<boolean>;
   listSites: (config: GoogleConfig, accessToken: string) => Promise<{ siteUrl: string; permissionLevel: string }[]>;
+  inspectUrl: (config: GoogleConfig, accessToken: string, siteUrl: string, pageUrl: string) => Promise<InspectionResult>;
 
   log?: (event: string, details: Record<string, string | number | boolean>) => void;
 };

@@ -12,6 +12,8 @@ export type GoogleEndpoints = {
   token: string;
   revoke: string;
   api: string;
+  /** Search Console API v1 URL Inspection (index:inspect). */
+  inspection: string;
 };
 
 export type GoogleConfig = {
@@ -30,6 +32,7 @@ const PRODUCTION: GoogleEndpoints = {
   token: 'https://oauth2.googleapis.com/token',
   revoke: 'https://oauth2.googleapis.com/revoke',
   api: 'https://www.googleapis.com/webmasters/v3',
+  inspection: 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',
 };
 
 function isLocal(url: string | undefined): boolean {
@@ -56,6 +59,7 @@ export function googleEndpoints(env: (name: string) => string | undefined): Goog
     token: oauth ? `${oauth}/token` : PRODUCTION.token,
     revoke: oauth ? `${oauth}/revoke` : PRODUCTION.revoke,
     api: api ? `${api}/webmasters/v3` : PRODUCTION.api,
+    inspection: api ? `${api}/v1/urlInspection/index:inspect` : PRODUCTION.inspection,
   };
 }
 
