@@ -2,7 +2,7 @@
 //   node scripts/bench/audit-compare-bench.mjs [iterations=15] [out.json]
 // Each scenario's first call is reported as "first" (cold when the database was just restarted), then two warm-up calls
 // are discarded and `iterations` calls are measured. Concurrency runs N comparisons at once over the tenants that have a
-// 300 vs 300 pair. Refuses any non-local API URL. Run `supabase db reset --local` afterwards.
+// 300 vs 300 pair. Refuses any non-local API URL. Back up first (`npm run db:local -- backup`) and restore that backup afterwards.
 import { createHmac } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';

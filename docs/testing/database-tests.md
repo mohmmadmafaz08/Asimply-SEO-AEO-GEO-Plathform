@@ -17,14 +17,19 @@ supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,po
 # Run all suites (pg_prove in a container against the local database)
 npm run test:db          # = supabase test db
 
-# Re-apply migrations from scratch after changing them
-supabase db reset
+# Apply new migrations (keeps the development data)
+supabase migration up --local
 
-# Stop and free resources (add --no-backup to discard the local volume)
+# Rebuild from empty: only with a verified backup and the user's approval
+# (docs/runbook/local-database-safety.md). A raw reset is blocked.
+npm run db:local -- backup
+npm run db:local -- reset --backup <id> --user-approved --then-restore
+
+# Stop and free resources (never --no-backup: it deletes the local database volume)
 supabase stop
 ```
 
-`supabase db reset` and `supabase test db` without `--remote`/`--linked` target only the local stack.
+`supabase migration up --local` and `supabase test db` without `--remote`/`--linked` target only the local stack.
 The CLI prints `Target: local stack (127.0.0.1:54322)` to confirm this.
 
 ## Last result

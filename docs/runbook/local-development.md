@@ -41,7 +41,7 @@ project is not used for development; see "Hosted backend" below.
 `npm run dev` refuses to start, with a message that says what to do, when:
 - the local stack is not running, or its API URL is not local;
 - a migration file in `supabase/migrations` is not applied to the local database. The applied versions are read with
-  `psql` inside the database container as one JSON value. Fix: `supabase migration up`, or `supabase db reset`;
+  `psql` inside the database container as one JSON value. Fix: `supabase migration up` (keeps data; never a raw reset, see `docs/runbook/local-database-safety.md`);
 - the Clerk instance in `.env.local` differs from the one the local stack trusts;
 - the backend's API does not know one of the 13 `audit_*` functions the Website Audit needs. The probe calls each
   of them with the public key and null arguments. A 404 means the function is missing; the function itself never

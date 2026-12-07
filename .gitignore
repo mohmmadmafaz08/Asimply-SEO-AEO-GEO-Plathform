@@ -49,3 +49,5 @@ playwright/.cache/
 playwright/.clerk/
 # Local E2E database snapshot (copied development data). Never commit.
 playwright/.local/
+# Local database backups hold real data (npm run db:local). Never commit them.
+backups/

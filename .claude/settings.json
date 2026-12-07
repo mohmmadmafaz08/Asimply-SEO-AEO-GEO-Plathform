@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["scripts/guard-db-commands.mjs"],
+            "timeout": 10,
+            "onFailure": "block",
+            "statusMessage": "Checking database safety"
+          }
+        ]
+      }
+    ]
+  }
+}

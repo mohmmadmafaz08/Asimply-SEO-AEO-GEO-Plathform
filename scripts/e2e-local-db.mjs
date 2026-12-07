@@ -96,6 +96,14 @@ async function loadSnapshot() {
     target text;
     columns text;
   begin
+    -- The snapshot organization belongs to the tests. If anyone else uses it (a real member or a Google
+    -- connection), it holds development data: refuse instead of deleting it.
+    if exists (select 1 from public.organization_members where organization_id = '${orgId}'
+                 and user_id not in ('${LOCAL_OWNER}', '${userId}'))
+       or exists (select 1 from public.gsc_connections c join public.projects p on p.id = c.project_id
+                 where p.organization_id = '${orgId}') then
+      raise exception 'E2E snapshot organization ${orgId} is in use as a development workspace; refusing to replace it. Back up (npm run db:local -- backup) and move that work to its own organization.';
+    end if;
     delete from public.organizations where id = '${orgId}';
     insert into public.organizations select * from json_populate_record(null::public.organizations, snapshot -> 'organization');
     foreach target in array array[${TABLES.map((table) => `'${table}'`).join(', ')}] loop

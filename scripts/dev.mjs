@@ -25,7 +25,7 @@ function resolveLocal() {
     const missing = missingMigrations(readdirSync('supabase/migrations'), appliedMigrations(stack.dbContainer));
     if (missing.length) {
       stop(`The local database is missing ${missing.length} migration(s):\n  ${missing.join('\n  ')}\n`
-        + 'Apply them with `supabase migration up` (or `supabase db reset` for a clean database).');
+        + 'Apply them with `supabase migration up` (a clean rebuild needs the guarded `npm run db:local -- reset`; see CLAUDE.md "Data protection").');
     }
     return { url: stack.apiUrl, key: stack.publishableKey };
   } catch (error) {

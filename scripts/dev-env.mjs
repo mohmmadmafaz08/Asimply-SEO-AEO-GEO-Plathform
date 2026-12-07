@@ -67,7 +67,7 @@ export async function missingRpcs(apiUrl, publicKey, fetchImpl = fetch) {
 
 export function missingRpcsMessage(target, host, missing) {
   const fix = target === 'local'
-    ? 'Apply the repository migrations to the local stack: `supabase migration up` (or `supabase db reset` for a clean database).'
+    ? 'Apply the repository migrations to the local stack: `supabase migration up` (a clean rebuild needs the guarded `npm run db:local -- reset`; see CLAUDE.md "Data protection").'
     : 'Its migrations are behind the repository. Applying hosted migrations needs explicit approval; use `npm run dev` (local stack) meanwhile.';
   return [`The ${target} backend (${host}) is missing ${missing.length} database function(s) the app needs:`,
     `  ${missing.join(', ')}`, fix].join('\n');

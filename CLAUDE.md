@@ -98,6 +98,32 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 - Deleting pages or content is never automated.
 - The AI proposes; deterministic server code executes. Never let AI output run as code or trigger changes directly.
 
+## Data protection (never break)
+
+The local database holds real development data (organizations, verified projects, Google connections, audits) that
+cannot be recreated without re-verification, OAuth reconnects and paid crawls. On 2026-12-07 a raw
+`supabase db reset --local` destroyed all of it; nothing was recoverable.
+
+- Never reset, truncate, drop or destructively modify persistent development or hosted data without the user's
+  explicit authorization for that specific action. Approval for one reset does not cover the next.
+- Back up first: `npm run db:local -- backup` (full dump into git-ignored `backups/local/`, then restored into the
+  throwaway database `asimply_restore_check` and compared table by table; the active database is never touched).
+- Reset only through `npm run db:local -- reset --backup <id> --user-approved [--then-restore]`. It refuses unless the
+  backup is verified, under 30 minutes old and the data has not changed since. Pass `--user-approved` only after the
+  user approved this reset in the conversation.
+- Never run raw `supabase db reset`, `supabase stop --no-backup`, `docker volume rm|prune` or `drop database postgres`.
+  A Claude Code hook (`.claude/settings.json`, `scripts/guard-db-commands.mjs`) blocks them; do not disable or work
+  around it.
+- Apply new migrations with `supabase migration up --local`, which keeps data. Prove migrations from empty only with
+  the guarded reset.
+- Restore with `npm run db:local -- restore <id> --confirm-replace-local-data` (takes a verified pre-restore backup
+  first). `npm run db:local -- rehearse <id>` proves the restore procedure on the throwaway database.
+- Tests stay separate from development data: pgTAP runs in rolled-back transactions; HTTP probes create and delete
+  only their own random organizations; the E2E loader replaces only the snapshot organization and refuses if a real
+  member or a Google connection is in it. Keep the development workspace in its own organization, never the E2E one.
+- Backups contain real data and encrypted credentials: keep them on this machine; never commit, upload or paste them.
+- Hosted databases: read-only queries only (`--read-only`); any write, push or deploy needs explicit approval.
+
 ## Workflow rules
 
 - Plan before coding. List the files to change, tables affected, risks and tests, then wait for approval.
@@ -154,12 +180,16 @@ Backend-only code lives in `supabase/functions/_shared` (the "server" rules abov
 - Typecheck (the `lint` script runs `tsc --noEmit`): `npm run lint`
 - Unit tests: `npm test` (new test files must be added to the script's file list)
 - Build: `npm run build`
-- Database tests: `npm run test:db` (local stack; `supabase db reset --local` proves migrations from a clean database)
+- Database tests: `npm run test:db` (local stack, rolled-back transactions; new migrations: `supabase migration up --local`;
+  proving migrations from empty needs the guarded reset under "Data protection")
+- Local database backups: `npm run db:local -- backup | list | verify <id> | rehearse <id>`; restore and reset as
+  described under "Data protection"
 - HTTP security probes: `npm run test:security` (local PostgREST only; refuses any non-local endpoint)
 - End to end: `npm run test:e2e` (isolated local Supabase; reload data with `npm run test:e2e:db -- load`; 3 workers locally)
 - Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts` and `deno check --config search-console/deno.json search-console/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
 - Secret scan: `npm run check:secrets` (tracked files) and `npm run check:secrets:history`
-- Audit query benchmarks (local stack only; `supabase db reset --local` afterwards): seed with
+- Audit query benchmarks (local stack only; `npm run db:local -- backup` first, then afterwards restore that backup
+  with `npm run db:local -- restore <id> --confirm-replace-local-data` to remove the seed): seed with
   `Get-Content scripts/bench/audit-seed.sql -Raw | docker exec -i <db container> psql -U supabase_admin -d postgres`,
   then `node scripts/bench/audit-bench.mjs [iterations] [out.json]`; index candidates with `scripts/bench/audit-index-candidates.sql`.
   Indexes are added only when these measurements justify them.
