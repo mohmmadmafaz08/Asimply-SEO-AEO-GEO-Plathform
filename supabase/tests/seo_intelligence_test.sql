@@ -136,7 +136,7 @@ SELECT set_config('test.store1', public.seo_store_insights(current_setting('test
     jsonb_build_object('fingerprint', pg_temp.hx('topic_coverage|gadgets'), 'type', 'topic_coverage', 'priority', 'low', 'priority_basis', 'topic',
       'subject_kind', 'topic', 'subject_topic', 'gadgets', 'title', 'Limited coverage of "gadgets"', 'explanation', 'No page mentions it.',
       'next_action', 'Consider a page.', 'limitations', '[]'::jsonb, 'evidence', '{}'::jsonb, 'sources', '["business_context"]'::jsonb))))::text, true);
-SELECT set_config('test.rec_id', (SELECT id::text FROM public.seo_recommendations WHERE type = 'low_ctr'), true);
+SELECT set_config('test.rec_id', (SELECT id::text FROM public.seo_recommendations WHERE project_id = current_setting('test.project')::uuid AND type = 'low_ctr'), true);
 
 -- Member reads ----------------------------------------------------------------------------------------------------
 SET LOCAL ROLE authenticated;
@@ -273,9 +273,9 @@ SELECT public.seo_store_insights(current_setting('test.project')::uuid, jsonb_bu
   'recommendations', jsonb_build_array(jsonb_build_object('fingerprint', pg_temp.hx('low_ctr|buy widgets'), 'type', 'low_ctr', 'priority', 'medium',
     'priority_basis', 'b', 'subject_kind', 'query', 'subject_query', 'buy widgets', 'title', 'Low CTR', 'explanation', 'e', 'next_action', 'n',
     'limitations', '[]'::jsonb, 'evidence', '{}'::jsonb, 'sources', '["search_console"]'::jsonb))));
-SELECT is((SELECT id::text || '/' || priority FROM public.seo_recommendations WHERE type = 'low_ctr'), current_setting('test.rec_id') || '/medium',
+SELECT is((SELECT id::text || '/' || priority FROM public.seo_recommendations WHERE project_id = current_setting('test.project')::uuid AND type = 'low_ctr'), current_setting('test.rec_id') || '/medium',
   'a recommendation keeps its id across generations (stable fingerprint)');
-SELECT is((SELECT status FROM public.seo_recommendations WHERE type = 'topic_coverage'), 'no_longer_detected', 'missing ones are kept, marked no longer detected');
+SELECT is((SELECT status FROM public.seo_recommendations WHERE project_id = current_setting('test.project')::uuid AND type = 'topic_coverage'), 'no_longer_detected', 'missing ones are kept, marked no longer detected');
 SELECT is((SELECT count(*)::integer FROM public.seo_content_candidates WHERE project_id = current_setting('test.project')::uuid), 0, 'candidates replaced');
 SELECT is((SELECT count(*)::integer FROM public.seo_keyword_intents WHERE project_id = current_setting('test.project')::uuid), 2,
   'intents of earlier generations remain (upserted per keyword)');

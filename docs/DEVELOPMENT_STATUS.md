@@ -1,7 +1,112 @@
 # Development status
 
-Last updated: 2026-12-07. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-10. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
+
+## M5 acceptance review (2026-12-10): NOT accepted yet
+
+**Status: implemented for local development; connect, property selection and sync live validated; four live
+scenarios blocked on the user's browser.** M5 is not marked complete and is not production-ready. Matrix:
+`docs/architecture/m5-seo-intelligence.md` §13.
+
+**Acceptance criteria:**
+
+| Criterion | Result |
+|---|---|
+| Approved SEO Intelligence functionality implemented | met (seo-v1 + seo-v2, architecture §1–§12) |
+| No known critical security or data-integrity defect | met: none found (review below) |
+| Live Search Console synchronization | met (2026-12-09: initial 18 requests / 16 rows, incremental 0 / 0, both `succeeded`) |
+| Live URL Inspection | **blocked**: 0 inspections stored; needs the user's browser |
+| Reconnect and revoked-access handling | **blocked**: no reconnect or revocation has run live |
+| Both disconnect behaviours | **blocked**: not run; must come last, deleting removes the live data |
+| Regression tests pass | met (table below) |
+| Demonstration workspace usable | met (below) |
+| Verified database backup | met: `20261210T154950Z` |
+| Documentation accurate | met by this update |
+
+**Defect fixed (test isolation, not product code).** `supabase/tests/seo_intelligence_test.sql` read
+`seo_recommendations` as `service_role` filtered by `type` only (lines 139, 276, 278). With the real development
+workspace's 3 `topic_coverage` recommendations in the database, line 278's subquery returned more than one row and
+the file aborted after 56 of its tests. The three reads now also filter by the test project; no assertion changed.
+Rule added to CLAUDE.md.
+
+**Regression (2026-12-10, once, sequentially, local stack on the 553xx port remap; no Google, Firecrawl or
+DataForSEO request):**
+
+| Check | Result |
+|---|---|
+| Typecheck (`npm run lint`) | clean |
+| Unit (`npm test`) | 650/650 |
+| Build | OK |
+| pgTAP (`npm run test:db`, rolled-back transactions beside the development data) | first run FAIL (defect above); after the fix 1037/1037, 23 files |
+| HTTP probes (`npm run test:security`) | 17/17 |
+| Deno check | 6/6 functions |
+| E2E (`npm run test:e2e`, snapshot organization only, 3 workers) | 194/194 (6.9 min) |
+| Secret scan (tracked) | clean |
+
+No migration was applied or reset; the development organization's rows were compared before and after the run and
+are unchanged.
+
+**Security review (live database and code, 2026-12-10).**
+- No browser grant on a token, nonce, verifier, state hash or granted-scope column.
+- `gsc_oauth_states` is unreadable to browsers.
+- RLS is enabled on every `gsc_*` and `seo_*` table.
+- No `security definer` SEO function is executable by `anon` or `authenticated`, and `anon` can execute no SEO
+  function.
+- The only table-level browser grant is `DELETE` on `seo_saved_keywords`. Its RLS policy limits it to editors of
+  the row's organization, as documented (architecture §2).
+- Every log call in `search-console` writes IDs, counts and codes only. There is no `console.log` debug output, no
+  `any`, and no TODO in the M5 server or frontend code.
+- This was a targeted review of the security-relevant paths, not a line-by-line re-read of every M5 commit.
+
+**Demonstration workspace (development organization, read-only check 2026-12-10):**
+- One organization with one member, and the verified project `mafazstudios.netlify.app`.
+- Search Console connection `active`: property `https://mafazstudios.netlify.app/` (URL prefix, `siteOwner`), scope
+  `webmasters.readonly`, connected 2026-12-09 14:23 UTC.
+- Real data: daily totals 2026-12-05 to 2026-12-08 for web, image, video and news, all 0 clicks and 0 impressions
+  (new property); no dimension rows. The UI shows the honest empty and zero states.
+- A real Website Audit rebuilt on 2026-12-09: one homepage run and one 4-page site run (Firecrawl, 5 requests,
+  5 credits reported), 7 findings. Those credits were spent on 2026-12-09; this session spent none.
+- 3 open `topic_coverage` recommendations, 0 URL inspections.
+
+**Backups:** `20261210T153621Z` (before the tests) and `20261210T154950Z` (final), both verified by an isolated
+restore (42 tables, 1052 rows identical). Restore: `npm run db:local -- restore <id> --confirm-replace-local-data`
+(runbook `docs/runbook/local-database-safety.md`).
+
+**M6.** `docs/architecture/m6-wordpress-action-engine.md` is an unapproved proposal, committed separately as a
+document only. Nothing of M6 is implemented.
+
+## Local database safety (`9884980`, 2026-12-07; checked again 2026-12-09)
+
+**What was built after the reset of 2026-12-07** (runbook `docs/runbook/local-database-safety.md`):
+- **`npm run db:local`**: `backup` (pg_dump with per-table hashes, verified by restoring into the throwaway database
+  `asimply_restore_check`), `verify`, `rehearse`, `list`, `restore` (takes a pre-restore backup first), and a guarded
+  `reset`. The reset needs a verified backup under 30 minutes old, unchanged data and `--user-approved`.
+- **A Claude Code PreToolUse hook** (`scripts/guard-db-commands.mjs`) denies:
+  - a raw `supabase db reset`;
+  - `supabase stop --no-backup`;
+  - `supabase db push`;
+  - removing Docker volumes or the database container;
+  - dropping `postgres`.
+
+  It asks before the guarded reset or restore.
+- **The E2E loader** refuses to replace its snapshot organization when it holds a real member or a Search Console
+  connection.
+
+**Checked on 2026-12-09:**
+- The hook classifier gave the expected verdict for 13 commands: 8 denied, 2 asked, 3 allowed.
+- The live hook blocked a harmless command whose text matched the reset pattern.
+- `tests/db-safety.test.ts` passes 6/6.
+- Backup `20261209T092435Z-session-start` is verified (42 tables, 108 rows identical).
+- `rehearse` succeeded: the stray row was removed and every table was identical.
+
+**Recovery of the data lost on 2026-12-07 is not possible:**
+- The database volume was recreated by the reset at 15:30 UTC.
+- `archive_mode` was off (no WAL archive).
+- No other database volume exists.
+- The only older backup (`20261207T162543Z`) was taken after the reset and holds only the E2E snapshot.
+
+The development workspace is being recreated through the normal onboarding (see M5 live validation below).
 
 ## Current milestone
 
@@ -30,10 +135,11 @@ Details: architecture `m5-seo-intelligence.md` §12, ADR 0006 addendum.
 - disconnect, with and without deletion;
 - a first live URL Inspection.
 
-**Local data lost.** `supabase db reset --local` (run to prove the migrations) also deleted the local organization,
-project, connection, syncs and the 4-page audit used for that validation. The E2E snapshot was reloaded. Repeating the
-live checks means re-adding and re-verifying the site and reconnecting Google. A new audit spends Firecrawl credits
-and needs approval.
+**Local data lost, then rebuilt.** `supabase db reset --local` (run to prove the migrations) also deleted the local
+organization, project, connection, syncs and the 4-page audit used for that validation. On 2026-12-09 the workspace
+was rebuilt through the normal UI: site re-verified, a homepage and a 4-page site audit (5 Firecrawl credits),
+Search Console connected again from scratch (a first connection on the new project, not the reconnect flow) and
+synced twice. See "M5 acceptance review" above.
 
 **M5 SEO Intelligence built for local development (2026-12-06), validated with fixtures only.** Details:
 `docs/architecture/m5-seo-intelligence.md`, ADR 0006.
@@ -1272,6 +1378,10 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
   git-ignored folder is advisable.
 
 - Google Search Console and DataForSEO (M5, through 2026-12-06): zero requests, zero spend.
+- Firecrawl 2026-12-09 (workspace rebuild after the reset): 5 requests / 5 credits reported (`provider_usage`), one
+  homepage run and one 4-page site run of `mafazstudios.netlify.app`.
+- Google Search Console (free API, no spend): 2026-12-07 three syncs; 2026-12-09 two syncs, 18 requests in all.
+- 2026-12-10 acceptance session: zero requests to Google, Firecrawl or DataForSEO.
 
 ## Pending approvals
 
@@ -1282,19 +1392,21 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 3. **Production release gates** listed above: each needs explicit approval (deployment, hosted migrations,
    production auth).
 4. **Optional:** bring the hosted development project to M4 and M5. Local development does not need it.
-5. **A new 4-page audit** of `mafazstudios.netlify.app` to restore the local validation data. It spends Firecrawl
-   credits, so it needs approval.
+5. **M6 plan** (`docs/architecture/m6-wordpress-action-engine.md` §10): five decisions, not approved.
 
 ## Exact next actionable step
 
-Finish the live M5 checks in the browser on the local stack, then record the results here.
-1. Re-add and verify the site.
-2. Connect Search Console and select `https://mafazstudios.netlify.app/`.
-3. Inspect one page in Google from the Pages drawer.
-4. Reconnect.
-5. Revoke Asimply's access at https://myaccount.google.com/permissions, then sync, and expect "needs to be
-   reconnected".
-6. Reconnect again.
-7. Disconnect: first keeping data, then deleting it.
+Finish the four blocked live M5 checks in the browser on the local stack (`npm run dev` + `npm run dev:backend`),
+then record the results here and in architecture §13. Site verification, Search Console connection and property
+selection are already done (2026-12-09).
+1. `npm run db:local -- backup` first.
+2. Inspect one page in Google from the SEO Pages drawer (expect a stored inspection and one quota count).
+3. Reconnect.
+4. Revoke Asimply's access at https://myaccount.google.com/permissions, then Sync now, and expect "needs to be
+   reconnected" (`reauth_required`).
+5. Reconnect again and sync.
+6. Disconnect keeping data; reconnect; then disconnect deleting data (owner or admin). This removes the live
+   Search Console data: reconnect and sync afterwards to restore the demonstration workspace, then back up again.
 
-Do not start M6 until M5 is reviewed.
+Only then can M5 be marked complete for local development. Do not start M6 before that and before its plan is
+approved.

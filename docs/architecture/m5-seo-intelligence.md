@@ -1,7 +1,8 @@
 # M5: SEO Intelligence (Google Search Console, keywords, opportunities)
 
-Status: **built for local development (2026-12-06), validated with fixtures only.** No Google credentials were
-configured, so the live Google integration has not been exercised end to end. Not production-ready (see §11).
+Status (2026-12-10): **implemented for local development; connect, property selection and synchronization are
+live validated; URL Inspection, reconnect, revoked access and both disconnect paths are NOT live validated yet.**
+M5 is therefore not accepted as complete. Not production-ready (see §11). Acceptance matrix: §13.
 Decision record: `docs/adr/0006-search-console-integration.md`. The DataForSEO adapter from the brief
 (`m5-brief.md`) exists but is unused; no DataForSEO account, request or spend.
 
@@ -228,14 +229,14 @@ verification. The scope is "sensitive", not "restricted", and the verification h
 | E2E (`npm run test:e2e`) | 182/182 (32 SEO on desktop, tablet and mobile) | real signed-in app, SEO reads answered by synthetic fixtures; includes dark mode, overflow checks, screenshots, and the Website Audit regression |
 | Deno check (6 functions), typecheck, build, secret scan | pass | |
 
-**Not validated live.** None of the following has run against real Google:
-- the authorization, the token exchange and its refresh;
-- property listing;
-- the Search Analytics API;
-- revocation.
+**Live status (updated 2026-12-10).** A Google Cloud OAuth client was configured locally (git-ignored
+`supabase/functions/.env`) after this table was written. Live on the local stack (2026-12-07, and again on 2026-12-09 after the data loss): authorization,
+token exchange, property listing, selection of the URL-prefix property and the Search Analytics API (§13). Still not
+run against real Google: token refresh after expiry was not observed separately, URL Inspection, revocation,
+reconnect and disconnect.
 
-The contract tests use responses shaped after Google's documented formats. They do not prove that the live
-integration works. The first live check needs a Google Cloud OAuth client (§8) and a property the test account owns.
+The contract tests use responses shaped after Google's documented formats. They do not prove the parts of the live
+integration listed above as not run.
 
 ## 10. Limitations
 
@@ -252,8 +253,8 @@ integration works. The first live check needs a Google Cloud OAuth client (§8) 
 
 ## 11. Release gates (in addition to the M4 gates in `DEVELOPMENT_STATUS.md`)
 
-1. A live validation with a real Google OAuth client and property (connect, select, sync, refresh after token
-   expiry, revoke at Google, reconnect, disconnect with and without deletion).
+1. A live validation with a real Google OAuth client and property. Done: connect, select, sync. Open: URL
+   Inspection, refresh after token expiry, revoke at Google, reconnect, disconnect with and without deletion (§13).
 2. A Google OAuth consent screen verification for external users.
 3. Hosted migrations (seven M5 migrations, after the 24 M4 ones) and the `search-console` and `inngest` deploys,
    with secrets in the hosting secret store.
@@ -367,3 +368,26 @@ All of it runs on fixtures and the local stack. URL Inspection has **not** been 
 - **Engine inputs.** Engine inputs are bounded: 500 lost queries, 5,000 previous query+page rows and 20,000 links. Beyond
   that, rules see a subset.
 - **URL Inspection.** URL Inspection is manual per page, with no bulk inspection.
+
+## 13. Acceptance status (2026-12-10)
+
+Kinds: **implemented** (code in `main`), **fixture validated** (unit, pgTAP, HTTP probes, E2E with synthetic Google
+answers), **live validated** (real Google, local stack), **blocked** (needs a person or an approval),
+**production-ready** (nothing in M5 is).
+
+| Capability | Implemented | Fixture validated | Live validated | Open |
+|---|---|---|---|---|
+| OAuth connect (PKCE, hashed single-use state, read-only scope, encrypted refresh token) | yes | yes | yes (2026-12-07, 2026-12-09) | |
+| Property listing and selection (exact match only) | yes | yes | yes: `https://mafazstudios.netlify.app/`, URL prefix, `siteOwner` | |
+| Synchronization (initial 90 days, incremental, final days only, idempotent) | yes | yes | yes: initial 18 requests / 16 rows, incremental 0 / 0 (2026-12-09) | |
+| Dashboards on real data (Overview, Performance, Keywords, Pages, Opportunities) | yes | yes (E2E 3 viewports) | real data is all zero for this new property, so only the empty and zero paths are live | populated live charts need a property with impressions |
+| Recommendation engine `seo-v2` | yes | yes | 3 `topic_coverage` items from the real audit and business context; the Search Console rules had no demand to fire on | |
+| URL Inspection (cache, quota, drawer) | yes | yes | **no** (0 inspections stored) | blocked: needs the user's browser |
+| Reconnect | yes | yes | **no** | blocked: needs the user's browser |
+| Revoked access → `reauth_required` | yes | yes | **no** | blocked: needs a revocation at Google by the user |
+| Disconnect keeping data / deleting data | yes | yes | **no** | blocked: needs the user's browser; run last, it removes the live data |
+| RLS, column grants, service-only writers | yes | yes (pgTAP 1037, probes 17) | live database inspected 2026-12-10: no browser grant on a secret column, RLS on every `gsc_*`/`seo_*` table, no `security definer` SEO function callable by `anon`/`authenticated` | |
+| Local database safety (backup, guarded reset, hook) | yes | yes (`tests/db-safety.test.ts`) | backups verified 2026-12-10 | |
+
+M5 may be marked complete for local development only after the four blocked rows are live validated (steps in
+`docs/DEVELOPMENT_STATUS.md`, "Exact next actionable step"). Production readiness additionally needs §11 items 2–6.

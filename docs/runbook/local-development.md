@@ -12,8 +12,10 @@ project is not used for development; see "Hosted backend" below.
    `npm run dev` and `npm run dev:backend` need no overrides in later terminals. They read the port mappings of the
    running containers from Docker (`docker inspect` of the containers labelled with `project_id`), then run
    `supabase status -o json` with those ports. That gives the URL and the publishable key, and works with Supabase
-   CLI 3.2 and 3.5 alike. Other `supabase` commands, such as `db reset`, still need the overrides when the ports
-   differ from `config.toml`.
+   CLI 3.2 and 3.5 alike. Other `supabase` commands, such as `npm run test:db` (`supabase test db`) and
+   `supabase migration up --local`, still need the overrides when the ports differ from `config.toml`; without them
+   `test:db` fails with `ECONNREFUSED 127.0.0.1:54322`. Never use a raw `supabase db reset`
+   (`docs/runbook/local-database-safety.md`).
 2. `npm run dev:backend` (keep it running). It starts `supabase functions serve` and the Inngest Dev Server, then
    registers the worker. It sets these itself:
    - the Inngest settings, matched to the running stack;

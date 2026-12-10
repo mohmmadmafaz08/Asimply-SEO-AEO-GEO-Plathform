@@ -25,8 +25,10 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
   integration.
   - Google refresh tokens, nonces, granted scopes and OAuth states are `service_role` only. Never add a column
     grant or RPC that exposes them.
-  - SEO writes go through service-role functions, except saved keywords, which editors insert and whose tags they
-    change.
+  - SEO writes go through service-role functions, except saved keywords, which editors insert, delete and whose
+    tags they change.
+  - pgTAP runs beside real development data: every assertion that reads as `service_role` (no RLS) must filter by
+    the test's own project or organization.
   - Bump the engine version (`seo-v1`, `intent-v1`, `content-v1`) whenever a rule or threshold changes.
   - The DataForSEO part of `docs/architecture/m5-brief.md` waits for an account and a spend cap.
 - Full-site analysis is off by default. It runs only on a local stack with `ANALYSIS_SITE_SCOPE=local` (functions)
