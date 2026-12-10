@@ -3,11 +3,10 @@
 Last updated: 2026-12-10. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
-## M5 acceptance review (2026-12-10): NOT accepted yet
+## M5 acceptance (2026-12-10): COMPLETE FOR LOCAL DEVELOPMENT, LIVE VALIDATED
 
-**Status: implemented for local development; connect, property selection and sync live validated; four live
-scenarios blocked on the user's browser.** M5 is not marked complete and is not production-ready. Matrix:
-`docs/architecture/m5-seo-intelligence.md` §13.
+**Not production-ready**: the release gates (architecture §11 and "Production release gates" below) stay open.
+Live acceptance matrix with timestamps and evidence: `docs/architecture/m5-seo-intelligence.md` §13.
 
 **Acceptance criteria:**
 
@@ -15,14 +14,21 @@ scenarios blocked on the user's browser.** M5 is not marked complete and is not 
 |---|---|
 | Approved SEO Intelligence functionality implemented | met (seo-v1 + seo-v2, architecture §1–§12) |
 | No known critical security or data-integrity defect | met: none found (review below) |
-| Live Search Console synchronization | met (2026-12-09: initial 18 requests / 16 rows, incremental 0 / 0, both `succeeded`) |
-| Live URL Inspection | **blocked**: 0 inspections stored; needs the user's browser |
-| Reconnect and revoked-access handling | **blocked**: no reconnect or revocation has run live |
-| Both disconnect behaviours | **blocked**: not run; must come last, deleting removes the live data |
-| Regression tests pass | met (table below) |
-| Demonstration workspace usable | met (below) |
-| Verified database backup | met: `20261210T154950Z` |
+| Live Search Console synchronization | met (2026-12-09 and 2026-12-10; final restore sync 18 requests / 20 rows) |
+| Live URL Inspection and its cache | met (verdict `NEUTRAL`, cache reuse made no request) |
+| Access-token refresh after expiry | met (calls about 26 h after authorization) |
+| Reconnect and revoked-access handling | met (`reauth_required`, token cleared, data kept; reconnect with property kept) |
+| Both disconnect behaviours | met (keep: data kept; delete: exactly the documented rows, after a verified backup) |
+| Regression tests pass | met (table below; no product code changed afterwards) |
+| Demonstration workspace usable | met: connection active, data synced, homepage inspected again, audit intact |
+| Verified database backup | met: `20261210T173608Z-m5-final` (42 tables, 1066 rows) |
 | Documentation accurate | met by this update |
+
+**Live session facts (2026-12-10, user-driven in the browser, verified in the database after each step):**
+revocation is detected by the first Google call that needs a token; an up-to-date sync makes no Google request and
+therefore cannot detect it (architecture §13, note A). `seo_disconnect` reports `rows_deleted` for dimension rows only;
+internal value, never shown (note B). Google API requests in this session: syncs 18 + 18 requests, 2 URL
+inspections, property listings on each reconnect; all free. Firecrawl, DataForSEO: zero.
 
 **Defect fixed (test isolation, not product code).** `supabase/tests/seo_intelligence_test.sql` read
 `seo_recommendations` as `service_role` filtered by `type` only (lines 139, 276, 278). With the real development
@@ -69,8 +75,9 @@ are unchanged.
   5 credits reported), 7 findings. Those credits were spent on 2026-12-09; this session spent none.
 - 3 open `topic_coverage` recommendations, 0 URL inspections.
 
-**Backups:** `20261210T153621Z` (before the tests) and `20261210T154950Z` (final), both verified by an isolated
-restore (42 tables, 1052 rows identical). Restore: `npm run db:local -- restore <id> --confirm-replace-local-data`
+**Backups:** `20261210T153621Z` (before the regression), `20261210T154950Z` (after it),
+`20261210T171556Z-before-delete-test` and `20261210T173608Z-m5-final` (final, 1066 rows), each verified by an
+isolated restore. Restore: `npm run db:local -- restore <id> --confirm-replace-local-data`
 (runbook `docs/runbook/local-database-safety.md`).
 
 **M6.** `docs/architecture/m6-wordpress-action-engine.md` is an unapproved proposal, committed separately as a
@@ -110,7 +117,8 @@ The development workspace is being recreated through the normal onboarding (see 
 
 ## Current milestone
 
-**M5 seo-v2 (advanced SEO intelligence) built for local development (2026-12-07). M5 is NOT fully validated.**
+**M5 seo-v2 (advanced SEO intelligence) built for local development (2026-12-07). Live validated and complete for local
+development on 2026-12-10 (see "M5 acceptance" at the top).**
 Details: architecture `m5-seo-intelligence.md` §12, ADR 0006 addendum.
 
 **What it adds:**
@@ -1379,9 +1387,14 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 - Google Search Console and DataForSEO (M5, through 2026-12-06): zero requests, zero spend.
 - Firecrawl 2026-12-09 (workspace rebuild after the reset): 5 requests / 5 credits reported (`provider_usage`), one
-  homepage run and one 4-page site run of `mafazstudios.netlify.app`.
+  homepage run and one 4-page site run of `mafazstudios.netlify.app`, started by the user through the normal UI.
+  **Authorization history:** this document listed that audit under "Pending approvals" at the time; no written
+  approval was recorded before the spend. The user acknowledged the actual usage on 2026-12-10. That acknowledgement
+  is not an approval of any future Firecrawl request.
 - Google Search Console (free API, no spend): 2026-12-07 three syncs; 2026-12-09 two syncs, 18 requests in all.
-- 2026-12-10 acceptance session: zero requests to Google, Firecrawl or DataForSEO.
+- 2026-12-10: regression session, zero external requests. Live acceptance session (user in the browser): free Google
+  Search Console requests only (two 18-request syncs, 2 URL inspections, property listings). Firecrawl and
+  DataForSEO: zero. Spend: zero.
 
 ## Pending approvals
 
@@ -1396,17 +1409,5 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 
 ## Exact next actionable step
 
-Finish the four blocked live M5 checks in the browser on the local stack (`npm run dev` + `npm run dev:backend`),
-then record the results here and in architecture §13. Site verification, Search Console connection and property
-selection are already done (2026-12-09).
-1. `npm run db:local -- backup` first.
-2. Inspect one page in Google from the SEO Pages drawer (expect a stored inspection and one quota count).
-3. Reconnect.
-4. Revoke Asimply's access at https://myaccount.google.com/permissions, then Sync now, and expect "needs to be
-   reconnected" (`reauth_required`).
-5. Reconnect again and sync.
-6. Disconnect keeping data; reconnect; then disconnect deleting data (owner or admin). This removes the live
-   Search Console data: reconnect and sync afterwards to restore the demonstration workspace, then back up again.
-
-Only then can M5 be marked complete for local development. Do not start M6 before that and before its plan is
-approved.
+M5 is complete for local development. Next: the approved M5 AI Intelligence extension (Gemini free tier, local
+development only, Mafaz Studios demonstration data only). M6 stays a proposal until its plan is approved.

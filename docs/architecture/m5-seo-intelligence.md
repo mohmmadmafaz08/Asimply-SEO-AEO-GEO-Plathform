@@ -1,8 +1,7 @@
 # M5: SEO Intelligence (Google Search Console, keywords, opportunities)
 
-Status (2026-12-10): **implemented for local development; connect, property selection and synchronization are
-live validated; URL Inspection, reconnect, revoked access and both disconnect paths are NOT live validated yet.**
-M5 is therefore not accepted as complete. Not production-ready (see §11). Acceptance matrix: §13.
+Status (2026-12-10): **COMPLETE FOR LOCAL DEVELOPMENT, LIVE VALIDATED.** Every live acceptance check passed against
+real Google on the local stack (§13). **Not production-ready**: the release gates in §11 remain open.
 Decision record: `docs/adr/0006-search-console-integration.md`. The DataForSEO adapter from the brief
 (`m5-brief.md`) exists but is unused; no DataForSEO account, request or spend.
 
@@ -231,12 +230,9 @@ verification. The scope is "sensitive", not "restricted", and the verification h
 
 **Live status (updated 2026-12-10).** A Google Cloud OAuth client was configured locally (git-ignored
 `supabase/functions/.env`) after this table was written. Live on the local stack (2026-12-07, and again on 2026-12-09 after the data loss): authorization,
-token exchange, property listing, selection of the URL-prefix property and the Search Analytics API (§13). Still not
-run against real Google: token refresh after expiry was not observed separately, URL Inspection, revocation,
-reconnect and disconnect.
-
-The contract tests use responses shaped after Google's documented formats. They do not prove the parts of the live
-integration listed above as not run.
+token exchange, property listing, selection of the URL-prefix property and the Search Analytics API. On 2026-12-10
+also URL Inspection, its cache, refresh after access-token expiry, revocation, reconnect and both disconnect paths
+(§13).
 
 ## 10. Limitations
 
@@ -253,8 +249,8 @@ integration listed above as not run.
 
 ## 11. Release gates (in addition to the M4 gates in `DEVELOPMENT_STATUS.md`)
 
-1. A live validation with a real Google OAuth client and property. Done: connect, select, sync. Open: URL
-   Inspection, refresh after token expiry, revoke at Google, reconnect, disconnect with and without deletion (§13).
+1. ~~A live validation with a real Google OAuth client and property~~: done on the local stack on 2026-12-10 (§13).
+   Repeat it once on hosted infrastructure with the production OAuth client.
 2. A Google OAuth consent screen verification for external users.
 3. Hosted migrations (seven M5 migrations, after the 24 M4 ones) and the `search-console` and `inngest` deploys,
    with secrets in the hosting secret store.
@@ -382,12 +378,27 @@ answers), **live validated** (real Google, local stack), **blocked** (needs a pe
 | Synchronization (initial 90 days, incremental, final days only, idempotent) | yes | yes | yes: initial 18 requests / 16 rows, incremental 0 / 0 (2026-12-09) | |
 | Dashboards on real data (Overview, Performance, Keywords, Pages, Opportunities) | yes | yes (E2E 3 viewports) | real data is all zero for this new property, so only the empty and zero paths are live | populated live charts need a property with impressions |
 | Recommendation engine `seo-v2` | yes | yes | 3 `topic_coverage` items from the real audit and business context; the Search Console rules had no demand to fire on | |
-| URL Inspection (cache, quota, drawer) | yes | yes | **no** (0 inspections stored) | blocked: needs the user's browser |
-| Reconnect | yes | yes | **no** | blocked: needs the user's browser |
-| Revoked access → `reauth_required` | yes | yes | **no** | blocked: needs a revocation at Google by the user |
-| Disconnect keeping data / deleting data | yes | yes | **no** | blocked: needs the user's browser; run last, it removes the live data |
+| URL Inspection | yes | yes | yes: homepage, verdict `NEUTRAL`, "URL is unknown to Google", one quota count (16:09 UTC); restored after the deletion test (17:35 UTC) | |
+| Inspection cache | yes | yes | yes: second Inspect answered "A recent result was reused"; `inspected_at` and quota count unchanged; the cache branch returns before any token or Google call (`actions-intel.ts:43`) | |
+| Access-token refresh after expiry | yes | yes | yes: no access token is ever stored; a sync (18 requests) and the inspection succeeded about 26 h after the 2026-12-09 authorization, so through `grant_type=refresh_token` | |
+| Reconnect | yes | yes | yes: `gsc.oauth.connected` `reconnect: true`, property kept, sync started; after revocation (17:14 UTC) a new encrypted token, error cleared, and the callback's live property listing selected the previous property (`actions-connect.ts:51`) | |
+| Revoked access → `reauth_required` | yes | yes | yes: access removed at Google; the next Google call (property listing from the connection drawer) got `invalid_grant`; status `reauth_required`, `GOOGLE_AUTH_REVOKED`, token and nonce cleared, all data kept (17:10:59 UTC) | see note A |
+| Disconnect keeping data | yes | yes | yes: `data_deleted: false`, `revoked: true`; inspection and daily totals kept | |
+| Disconnect deleting data | yes | yes | yes, on the demonstration project after verified backup `20261210T171556Z-before-delete-test`: daily totals 20 → 0, fetched days 819 → 0, inspection 1 → 0, the `url_inspection` recommendation 1 → 0; organization, project, 2 verifications, business context, 2 audit runs, 7 findings, 3 business-context recommendations, 27 candidates, sync history and quota row unchanged; Google revocation confirmed | see note B |
+| Restoration | yes | yes | yes: connect, property re-selected, sync 18 requests / 20 rows (2026-12-05 to 2026-12-09, zero impressions), homepage inspected again (17:35 UTC) | |
 | RLS, column grants, service-only writers | yes | yes (pgTAP 1037, probes 17) | live database inspected 2026-12-10: no browser grant on a secret column, RLS on every `gsc_*`/`seo_*` table, no `security definer` SEO function callable by `anon`/`authenticated` | |
-| Local database safety (backup, guarded reset, hook) | yes | yes (`tests/db-safety.test.ts`) | backups verified 2026-12-10 | |
+| Local database safety (backup, guarded reset, hook) | yes | yes (`tests/db-safety.test.ts`) | final backup `20261210T173608Z-m5-final` verified (42 tables, 1066 rows) | |
 
-M5 may be marked complete for local development only after the four blocked rows are live validated (steps in
-`docs/DEVELOPMENT_STATUS.md`, "Exact next actionable step"). Production readiness additionally needs §11 items 2–6.
+**Note A, where revocation is detected.** Revocation is detected by the first Google call that needs a fresh access
+token. A synchronization whose window is already up to date makes zero Google requests (`worker.ts` 146–162) and
+finishes `succeeded` without contacting Google, so it cannot notice a revocation; the live run showed exactly that (sync
+at 17:10:50, 0 requests, `succeeded`; detection at 17:10:59 by the drawer's property listing through
+`withAccessToken`). The worker's own `invalid_grant` path (`recordFailure` → `requireReauthorization`) is covered by
+unit tests and was not triggered live.
+
+**Note B, deletion details.** `seo_disconnect(..., true)` deletes per project only (§2). The insight state is deleted
+and immediately rebuilt by the post-disconnect refresh from audit data alone (`search_console_included: false`); that
+is intended. `seo_disconnect` returns `rows_deleted`, which counts only `gsc_dimension_daily`; the value is internal
+(read in `index.ts`, never returned to the browser or logged), so it is documented, not changed.
+
+M5 is complete for local development. Production readiness needs §11 items 1 (on hosted) to 6.
