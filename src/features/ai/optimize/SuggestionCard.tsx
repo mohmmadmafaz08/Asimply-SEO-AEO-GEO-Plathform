@@ -34,48 +34,52 @@ export function SuggestionCard({ projectId, generationId, index, item, sources, 
   const current = item.kind === 'seo_title' || item.kind === 'meta_description' || item.kind === 'h1' ? (item.current ?? 'Not set') : null;
 
   const comparison = (
-    <div className="space-y-2">
+    <div className="space-y-3 rounded-lg bg-subtle p-4">
       {current !== null && (
-        <div>
-          <dt className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">Current</dt>
-          <dd className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{current}</dd>
+        <div className="space-y-0.5">
+          <p className="text-xs text-muted">Current</p>
+          <p className="text-sm text-secondary">{current}</p>
         </div>
       )}
       <div className="space-y-1">
-        <dt className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]"><label htmlFor={`proposed-${index}`}>Proposed (editable)</label></dt>
-        <dd className="space-y-1">
-          <Textarea id={`proposed-${index}`} value={proposed} onChange={(event) => setProposed(event.target.value)} maxLength={2000}
-            rows={item.kind === 'seo_title' || item.kind === 'h1' ? 2 : 5} disabled={!canEdit || saved} />
-          <LengthHint kind={item.kind} length={proposed.trim().length} />
-        </dd>
+        <label htmlFor={`proposed-${index}`} className="text-xs text-muted">Proposed (editable)</label>
+        <Textarea id={`proposed-${index}`} value={proposed} onChange={(event) => setProposed(event.target.value)} maxLength={2000}
+          rows={item.kind === 'seo_title' || item.kind === 'h1' ? 2 : 5} disabled={!canEdit || saved} />
+        <LengthHint kind={item.kind} length={proposed.trim().length} />
       </div>
       {item.alternatives.length > 0 && !saved && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-          <span className="text-[var(--text-secondary)]">Alternatives:</span>
-          {item.alternatives.map((alternative) => (
-            <button key={alternative} type="button" onClick={() => setProposed(alternative)} disabled={!canEdit}
-              className="rounded-[5px] border border-[var(--border)] px-1.5 py-0.5 text-left text-[var(--text-primary)] hover:border-[var(--accent)]">{alternative}</button>
-          ))}
+        <div className="space-y-1">
+          <p className="text-xs text-muted">Alternatives</p>
+          <ul className="divide-y divide-line border-y border-line">
+            {item.alternatives.map((alternative) => (
+              <li key={alternative} className="flex items-baseline justify-between gap-3 py-1.5 text-sm text-primary">
+                <span className="min-w-0">{alternative}</span>
+                {canEdit && (
+                  <button type="button" onClick={() => setProposed(alternative)} className="shrink-0 rounded-sm text-xs font-medium text-accent hover:underline">
+                    Use<span className="sr-only"> “{alternative}”</span>
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {snippet && (
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2">
           <SerpPreview label="Search result now (approximate)" url={item.page_url}
             title={item.kind === 'seo_title' ? item.current : null} description={item.kind === 'meta_description' ? item.current : null} />
           <SerpPreview label="With this change (approximate)" url={item.page_url}
             title={item.kind === 'seo_title' ? proposed : null} description={item.kind === 'meta_description' ? proposed : null} />
         </div>
       )}
-      {item.assumptions.length > 0 && (
-        <p className="text-[12px] text-[var(--text-secondary)]">Assumptions: {item.assumptions.join(' ')}</p>
-      )}
+      {item.assumptions.length > 0 && <p className="text-xs text-secondary">Assumptions: {item.assumptions.join(' ')}</p>}
     </div>
   );
 
   const actions = (
     <>
       <Button size="sm" variant="outline" onClick={() => void copyText(proposed.trim())}><Copy className="h-3.5 w-3.5" aria-hidden="true" />Copy</Button>
-      {canEdit && (saved ? <span className="inline-flex items-center gap-1 text-[12px] text-[var(--success)]"><Check className="h-3.5 w-3.5" aria-hidden="true" />Saved to suggestions</span>
+      {canEdit && (saved ? <span className="inline-flex items-center gap-1 text-sm text-success"><Check className="h-3.5 w-3.5" aria-hidden="true" />Saved to suggestions</span>
         : (
           <Button size="sm" disabled={save.isPending || proposed.trim().length === 0}
             onClick={() => save.mutate({ generationId, index, proposed: proposed.trim() !== item.proposed ? proposed.trim() : undefined },
@@ -84,13 +88,13 @@ export function SuggestionCard({ projectId, generationId, index, item, sources, 
           </Button>
         ))}
       {!saved && <Button size="sm" variant="ghost" onClick={onDismiss}><X className="h-3.5 w-3.5" aria-hidden="true" />Dismiss</Button>}
-      {save.isError && <p role="alert" className="w-full text-[12px] text-[var(--critical)]">{errorMessage(save.error, 'Could not save the suggestion.')}</p>}
+      {save.isError && <p role="alert" className="w-full text-xs text-critical">{errorMessage(save.error, 'Could not save the suggestion.')}</p>}
     </>
   );
 
   return (
-    <div className="space-y-1.5">
-      <p className="text-[12px] font-semibold text-[var(--text-primary)]">{KIND_LABELS[item.kind] ?? item.kind}</p>
+    <div className="pt-4">
+      <p className="-mb-3 text-xs text-muted">{KIND_LABELS[item.kind] ?? item.kind}</p>
       <RecommendationCard item={item} sources={sources} projectId={projectId} extra={comparison} actions={actions} />
     </div>
   );

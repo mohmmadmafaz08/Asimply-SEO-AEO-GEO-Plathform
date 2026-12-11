@@ -12,27 +12,18 @@ export function BrandMark({
   className?: string;
   textClassName?: string;
 }) {
-  const imgSize = size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
-  const textSize = size === 'sm' ? 'text-[15px]' : 'text-[17px]';
-
   return (
-    <span className={cn('inline-flex items-center gap-2 whitespace-nowrap shrink-0', className)}>
+    <span className={cn('inline-flex shrink-0 items-center gap-2 whitespace-nowrap', className)}>
+      {/* The logo file has a white ground, so it keeps a white tile in dark mode. */}
       <img
         src={APP_CONFIG.logoUrl}
         alt={`${APP_CONFIG.productName} logo`}
-        className={cn(
-          imgSize,
-          'rounded-[5px] bg-white object-contain p-0.5 border border-[var(--border)] shrink-0'
-        )}
+        width={28}
+        height={28}
+        className={cn(size === 'sm' ? 'h-5 w-5' : 'h-7 w-7', 'shrink-0 rounded-sm bg-white object-contain')}
       />
       {showName && (
-        <span
-          className={cn(
-            'font-display font-bold tracking-tight text-[var(--text-primary)]',
-            textSize,
-            textClassName
-          )}
-        >
+        <span className={cn('font-semibold tracking-tight text-primary', size === 'sm' ? 'text-base' : 'text-lg', textClassName)}>
           {APP_CONFIG.productName}
         </span>
       )}

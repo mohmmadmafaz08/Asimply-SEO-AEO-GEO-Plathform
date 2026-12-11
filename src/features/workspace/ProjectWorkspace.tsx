@@ -51,7 +51,7 @@ export function ProjectWorkspace() {
 
   if (!project || !organization || !role) {
     return (
-      <div className="mx-auto max-w-xl p-8">
+      <div className="mx-auto max-w-xl px-4 py-16">
         <EmptyState
           title="Website project not available"
           description="This project does not exist, has been archived, or belongs to an organization you are not a member of."

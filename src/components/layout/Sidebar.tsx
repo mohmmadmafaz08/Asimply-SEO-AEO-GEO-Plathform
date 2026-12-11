@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   BarChart3,
+  BotMessageSquare,
   Eye,
   FileText,
   HelpCircle,
@@ -12,7 +13,6 @@ import {
   ScanSearch,
   Search,
   Settings,
-  Sparkles,
   Waypoints,
   type LucideIcon,
 } from 'lucide-react';
@@ -20,6 +20,7 @@ import { APP_CONFIG } from '@/src/lib/config';
 import { BrandMark } from '@/src/components/shared/BrandMark';
 import { cn } from '@/src/lib/utils';
 import { useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
+import { UNAVAILABLE_MODULES } from '@/src/features/workspace/modules';
 import {
   projectPath,
   WORKSPACE_SECTIONS,
@@ -31,7 +32,7 @@ const SECTION_ICONS: Record<WorkspaceSectionId, LucideIcon> = {
   audit: ScanSearch,
   seo: Search,
   aeo: MessageSquareQuote,
-  geo: Sparkles,
+  geo: BotMessageSquare,
   'ai-visibility': Eye,
   competitors: Waypoints,
   content: FileText,
@@ -40,9 +41,15 @@ const SECTION_ICONS: Record<WorkspaceSectionId, LucideIcon> = {
   settings: Settings,
 };
 
+/** The section that opens each group. The order itself comes from WORKSPACE_SECTIONS. */
+const GROUP_STARTS: Partial<Record<WorkspaceSectionId, string>> = { audit: 'Analyse', 'action-plan': 'Act', settings: 'Manage' };
+
+const ITEM = 'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm font-medium transition-colors pointer-coarse:h-10';
+
 interface SidebarProps {
   collapsed: boolean;
-  onToggleCollapse: () => void;
+  /** Omitted in the mobile drawer, which has its own close button. */
+  onToggleCollapse?: () => void;
   onNavigate?: () => void;
 }
 
@@ -50,69 +57,53 @@ export function Sidebar({ collapsed, onToggleCollapse, onNavigate }: SidebarProp
   const { project } = useWorkspace();
 
   return (
-    <aside
-      className={cn(
-        'flex h-full flex-col border-r border-[var(--border)] bg-[var(--surface-subtle)] transition-[width] duration-150',
-        collapsed ? 'w-[64px]' : 'w-[244px]'
-      )}
-    >
-      <div className="flex h-14 items-center justify-between border-b border-[var(--border)] px-3.5">
-        <NavLink
-          to={projectPath(project.id)}
-          onClick={onNavigate}
-          aria-label={`${APP_CONFIG.productName} overview`}
-          className="whitespace-nowrap"
-        >
+    <aside className={cn('flex h-full flex-col bg-sidebar', collapsed ? 'w-14' : 'w-full lg:w-[224px]', onToggleCollapse && 'border-r border-line')}>
+      <div className={cn('flex h-12 shrink-0 items-center px-4', collapsed && 'justify-center px-0')}>
+        <NavLink to={projectPath(project.id)} onClick={onNavigate} aria-label={`${APP_CONFIG.productName} overview`}>
           <BrandMark size="sm" showName={!collapsed} />
         </NavLink>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="rounded-[6px] p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg)] hover:text-[var(--text-primary)] cursor-pointer"
-        >
-          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-        </button>
       </div>
 
-      <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 overflow-y-auto p-2">
-        {WORKSPACE_SECTIONS.map((section) => {
-          const Icon = SECTION_ICONS[section.id];
-          return (
-            <NavLink
-              key={section.id}
-              to={projectPath(project.id, section.id)}
-              onClick={onNavigate}
-              title={collapsed ? section.label : undefined}
-              aria-label={collapsed ? section.label : undefined}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-[13px] font-medium transition-colors duration-150',
-                  isActive
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg)] hover:text-[var(--text-primary)]'
-                )
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!collapsed && <span className="truncate whitespace-nowrap">{section.label}</span>}
-            </NavLink>
-          );
-        })}
+      <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-2 pb-3 pt-1">
+        {WORKSPACE_SECTIONS.map((section) => (
+          <div key={section.id}>
+            {GROUP_STARTS[section.id] && (collapsed
+              ? <div aria-hidden="true" className="mx-1.5 my-2 h-px bg-track" />
+              : <div aria-hidden="true" className="px-2 pb-1 pt-4 text-2xs font-medium text-muted">{GROUP_STARTS[section.id]}</div>)}
+            <SectionLink id={section.id} label={section.label} to={projectPath(project.id, section.id)} collapsed={collapsed} onNavigate={onNavigate} />
+          </div>
+        ))}
       </nav>
 
-      {!collapsed && (
-        <div className="border-t border-[var(--border)] p-3">
-          <NavLink
-            to="/how-it-works"
-            onClick={onNavigate}
-            className="flex items-center gap-2 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          >
-            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>How {APP_CONFIG.productName} works</span>
-          </NavLink>
-        </div>
-      )}
+      <div className={cn('flex shrink-0 items-center gap-1 border-t border-line p-2', collapsed && 'flex-col')}>
+        <NavLink to="/how-it-works" onClick={onNavigate} title={collapsed ? `How ${APP_CONFIG.productName} works` : undefined}
+          aria-label={`How ${APP_CONFIG.productName} works`} className={cn(ITEM, 'text-muted hover:bg-hover hover:text-primary', !collapsed && 'min-w-0 flex-1')}>
+          <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {!collapsed && <span className="truncate">How it works</span>}
+        </NavLink>
+        {onToggleCollapse && (
+          <button type="button" onClick={onToggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
+            className={cn(ITEM, 'text-muted hover:bg-hover hover:text-primary')}>
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          </button>
+        )}
+      </div>
     </aside>
+  );
+}
+
+function SectionLink({ id, label, to, collapsed, onNavigate }: {
+  id: WorkspaceSectionId; label: string; to: string; collapsed: boolean; onNavigate?: () => void;
+}) {
+  const Icon = SECTION_ICONS[id];
+  const unavailable = id in UNAVAILABLE_MODULES;
+  return (
+    <NavLink to={to} onClick={onNavigate} aria-label={collapsed ? label : undefined}
+      title={unavailable ? `${label} (not available yet)` : collapsed ? label : undefined}
+      className={({ isActive }) => cn(ITEM, 'mb-px', collapsed && 'justify-center px-0',
+        isActive ? 'bg-selected text-primary' : unavailable ? 'text-muted hover:bg-hover hover:text-primary' : 'text-secondary hover:bg-hover hover:text-primary')}>
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      {!collapsed && <span className="truncate">{label}</span>}
+    </NavLink>
   );
 }

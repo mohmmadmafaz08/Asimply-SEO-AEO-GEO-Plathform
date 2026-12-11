@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
-import { Label } from '@/src/components/ui/label';
 import { Textarea } from '@/src/components/ui/textarea';
+import { FormField } from '@/src/components/shared/FormField';
+import { Notice } from '@/src/components/shared/Notice';
 import { ErrorState } from '@/src/components/shared/States';
 import { authApi } from '@/src/lib/api/authApi';
 import type { BusinessContext } from '@/src/lib/types';
@@ -32,38 +33,6 @@ function toFormValues(context: BusinessContext | null): BusinessContextFormValue
     competitorUrls: context.competitorUrls.join('\n'),
     targetAudience: context.targetAudience,
   };
-}
-
-type FieldProps = {
-  id: string;
-  label: string;
-  placeholder: string;
-  error?: string;
-  disabled: boolean;
-  registration: UseFormRegisterReturn;
-  multiline?: boolean;
-  required?: boolean;
-};
-
-function Field({ id, label, placeholder, error, disabled, registration, multiline, required = true }: FieldProps) {
-  const errorId = `${id}-error`;
-  const shared = {
-    id,
-    placeholder,
-    disabled,
-    'aria-invalid': Boolean(error),
-    'aria-describedby': error ? errorId : undefined,
-    ...registration,
-  };
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {multiline
-        ? <Textarea {...shared} className="font-mono text-[12px]" />
-        : <Input {...shared} required={required} />}
-      {error && <p id={errorId} className="text-[12px] text-[var(--critical)]">{error}</p>}
-    </div>
-  );
 }
 
 export function BusinessContextForm({
@@ -134,44 +103,53 @@ export function BusinessContextForm({
   }
 
   const errors = form.formState.errors;
-  const disabled = loading || form.formState.isSubmitting || !canEdit;
+  const { isSubmitting, isDirty } = form.formState;
+  const disabled = loading || isSubmitting || !canEdit;
   return (
-    <form noValidate onSubmit={form.handleSubmit(submit)} className="space-y-4">
-      {loading && (
-        <p role="status" className="text-[13px] text-[var(--text-secondary)]">Loading saved business context...</p>
-      )}
+    <form noValidate onSubmit={form.handleSubmit(submit)} className="space-y-5">
       {!canEdit && !loading && (
-        <p role="status" className="text-[13px] text-[var(--text-secondary)]">
-          Only owners, admins and editors can change the business context.
-        </p>
+        <Notice role="status">Only owners, admins and editors can change the business context.</Notice>
       )}
-      {saveError && <p role="alert" className="text-[13px] text-[var(--critical)]">{saveError}</p>}
-      {saved && !form.formState.isDirty && (
-        <div role="status" className="flex items-center gap-2 rounded-[8px] border border-[var(--success)]/30 bg-[var(--success-soft)] p-3 text-[13px] text-[var(--success)]">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Business context saved.
-        </div>
-      )}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field id="ctx-industry" label="Industry" placeholder="B2B SaaS / Dental Clinic / Legal"
-          error={errors.industry?.message} disabled={disabled} registration={form.register('industry')} />
-        <Field id="ctx-locations" label="Target locations (comma-separated)" placeholder="India, Bengaluru, Singapore"
-          error={errors.targetLocations?.message} disabled={disabled} registration={form.register('targetLocations')} />
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <FormField id="ctx-industry" label="Industry" error={errors.industry?.message}>
+          {(control) => (
+            <Input {...control} required disabled={disabled} placeholder="B2B SaaS, dental clinic, legal" {...form.register('industry')} />
+          )}
+        </FormField>
+        <FormField id="ctx-locations" label="Target locations (comma-separated)" error={errors.targetLocations?.message}>
+          {(control) => (
+            <Input {...control} required disabled={disabled} placeholder="India, Bengaluru, Singapore" {...form.register('targetLocations')} />
+          )}
+        </FormField>
       </div>
-      <Field id="ctx-products" label="Main products or services (comma-separated)" placeholder="Managed Kubernetes, Log Analytics"
-        error={errors.productsServices?.message} disabled={disabled} registration={form.register('productsServices')} />
-      <Field id="ctx-audience" label="Target audience" placeholder="CTOs, engineering managers, and DevOps leads"
-        error={errors.targetAudience?.message} disabled={disabled} registration={form.register('targetAudience')} />
-      <Field id="ctx-competitors" label="Competitor URLs (optional, up to 5; one per line or comma-separated)"
-        placeholder={'https://competitor1.com\nhttps://competitor2.com'} multiline required={false}
-        error={errors.competitorUrls?.message} disabled={disabled} registration={form.register('competitorUrls')} />
-      {canEdit && (
-        <div className="flex justify-end pt-2">
-          <Button type="submit" disabled={disabled}>
-            {form.formState.isSubmitting ? 'Saving...' : submitLabel}
-          </Button>
-        </div>
-      )}
+      <FormField id="ctx-products" label="Main products or services (comma-separated)" error={errors.productsServices?.message}>
+        {(control) => (
+          <Input {...control} required disabled={disabled} placeholder="Managed Kubernetes, Log Analytics" {...form.register('productsServices')} />
+        )}
+      </FormField>
+      <FormField id="ctx-audience" label="Target audience" error={errors.targetAudience?.message}>
+        {(control) => (
+          <Input {...control} required disabled={disabled} placeholder="CTOs, engineering managers and DevOps leads" {...form.register('targetAudience')} />
+        )}
+      </FormField>
+      <FormField id="ctx-competitors" label="Competitor URLs (optional)" hint="Up to 5, one per line or comma-separated."
+        error={errors.competitorUrls?.message}>
+        {(control) => (
+          <Textarea {...control} disabled={disabled} className="font-mono text-xs"
+            placeholder={'https://competitor1.com\nhttps://competitor2.com'} {...form.register('competitorUrls')} />
+        )}
+      </FormField>
+      {saveError && <Notice tone="critical" role="alert" title="Business context was not saved">{saveError}</Notice>}
+      <div className="flex min-h-8 flex-wrap items-center gap-3">
+        {canEdit && <Button type="submit" loading={isSubmitting} disabled={disabled}>{submitLabel}</Button>}
+        {loading && <p role="status" className="text-sm text-secondary">Loading saved business context...</p>}
+        {saved && !isDirty && (
+          <p role="status" className="flex items-center gap-1.5 text-sm text-success">
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Business context saved.
+          </p>
+        )}
+      </div>
     </form>
   );
 }

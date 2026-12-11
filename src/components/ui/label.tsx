@@ -5,10 +5,6 @@ export const Label = React.forwardRef<
   HTMLLabelElement,
   React.LabelHTMLAttributes<HTMLLabelElement>
 >(({ className, ...props }, ref) => (
-  <label
-    ref={ref}
-    className={cn('text-[13px] font-medium leading-5 text-[var(--text-primary)]', className)}
-    {...props}
-  />
+  <label ref={ref} className={cn('text-sm font-medium text-primary', className)} {...props} />
 ));
 Label.displayName = 'Label';

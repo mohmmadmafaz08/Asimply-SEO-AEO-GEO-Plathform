@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import type { AuditPageItem } from '@/src/lib/api/auditSchemas';
 import { INDEXABILITY_LABELS } from '../pageModel';
 
-const LINK = 'rounded-[4px] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
+const LINK = 'rounded-sm hover:underline';
 const NUM = 'px-3 py-2.5 text-right tabular-nums';
 
 export function httpLabel(page: AuditPageItem): string {
@@ -15,22 +15,22 @@ function FindingCount({ page }: { page: AuditPageItem }) {
   return (
     <span className="tabular-nums">
       {page.findings}
-      {page.site_findings > 0 && <span className="ml-1 text-[11px] text-[var(--text-secondary)]">+{page.site_findings} site-wide</span>}
+      {page.site_findings > 0 && <span className="ml-1 text-2xs text-secondary">+{page.site_findings} site-wide</span>}
     </span>
   );
 }
 
 /**
- * One server page of analysed pages: a table from 1024 px, cards below. The masked URL is the row's only link (it opens
+ * One server page of analysed pages: a table from 1024 px, a divided list below. The masked URL is the row's only link (it opens
  * the page panel, never the address itself).
  */
 export function PageTable({ items, pageHref }: { items: AuditPageItem[]; pageHref: (id: string) => string }) {
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-[8px] border border-[var(--border)] lg:block">
-        <table className="w-full min-w-[880px] table-fixed text-left text-[13px]">
+      <div className="hidden overflow-x-auto rounded-lg border border-line lg:block">
+        <table className="w-full min-w-[880px] table-fixed text-left text-sm">
           <caption className="sr-only">Analysed pages</caption>
-          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-secondary)]">
+          <thead className="bg-subtle text-xs text-secondary">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">Page</th>
               <th scope="col" className="w-[96px] px-3 py-2 font-medium">HTTP</th>
@@ -42,41 +42,41 @@ export function PageTable({ items, pageHref }: { items: AuditPageItem[]; pageHre
               <th scope="col" className="w-[76px] px-3 py-2 font-medium">Sitemap</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--border)]">
+          <tbody className="divide-y divide-line">
             {items.map((page) => (
-              <tr key={page.id} className="hover:bg-[var(--surface-subtle)]">
+              <tr key={page.id} className="transition-colors hover:bg-hover">
                 <td className="px-3 py-2.5">
-                  <Link to={pageHref(page.id)} className={`block truncate font-mono text-[12px] text-[var(--text-primary)] ${LINK}`} title={page.url}>{page.url}</Link>
-                  <div className="truncate text-[12px] text-[var(--text-secondary)]">{page.title ?? 'No title found'}</div>
+                  <Link to={pageHref(page.id)} className={`block truncate font-mono text-xs text-primary ${LINK}`} title={page.url}>{page.url}</Link>
+                  <div className="truncate text-xs text-secondary">{page.title ?? 'No title found'}</div>
                 </td>
                 <td className="px-3 py-2.5 tabular-nums">{httpLabel(page)}</td>
-                <td className="px-3 py-2.5 text-[var(--text-secondary)]">{INDEXABILITY_LABELS[page.indexability]}</td>
+                <td className="px-3 py-2.5 text-secondary">{INDEXABILITY_LABELS[page.indexability]}</td>
                 <td className={NUM}>{page.depth ?? '—'}</td>
                 <td className={NUM}>{page.word_count}</td>
                 <td className={NUM}>{page.internal_link_count} / {page.external_link_count}</td>
                 <td className={NUM}><FindingCount page={page} /></td>
-                <td className="px-3 py-2.5 text-[var(--text-secondary)]">{page.in_sitemap ? 'Yes' : 'No'}</td>
+                <td className="px-3 py-2.5 text-secondary">{page.in_sitemap ? 'Yes' : 'No'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <ul className="space-y-2 lg:hidden" aria-label="Analysed pages">
+      <ul className="divide-y divide-line border-y border-line lg:hidden" aria-label="Analysed pages">
         {items.map((page) => (
           <li key={page.id}>
             <Link to={pageHref(page.id)}
-              className="block space-y-2 rounded-[8px] border border-[var(--border)] p-3 hover:bg-[var(--surface-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]">
+              className="block space-y-2 px-1 py-3 transition-colors hover:bg-hover -outline-offset-2">
               <span className="block min-w-0">
-                <span className="block break-all font-mono text-[12px] text-[var(--text-primary)]">{page.url}</span>
-                <span className="block text-[12px] text-[var(--text-secondary)]">{page.title ?? 'No title found'}</span>
+                <span className="block break-all font-mono text-xs text-primary">{page.url}</span>
+                <span className="block text-xs text-secondary">{page.title ?? 'No title found'}</span>
               </span>
-              <dl className="grid grid-cols-3 gap-2 text-[12px]">
-                <div><dt className="text-[var(--text-secondary)]">HTTP</dt><dd className="tabular-nums text-[var(--text-primary)]">{httpLabel(page)}</dd></div>
-                <div><dt className="text-[var(--text-secondary)]">Indexability</dt><dd className="text-[var(--text-primary)]">{INDEXABILITY_LABELS[page.indexability]}</dd></div>
-                <div><dt className="text-[var(--text-secondary)]">Findings</dt><dd className="text-[var(--text-primary)]"><FindingCount page={page} /></dd></div>
-                <div><dt className="text-[var(--text-secondary)]">Words</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.word_count}</dd></div>
-                <div><dt className="text-[var(--text-secondary)]">Links int / ext</dt><dd className="tabular-nums text-[var(--text-primary)]">{page.internal_link_count} / {page.external_link_count}</dd></div>
-                <div><dt className="text-[var(--text-secondary)]">Depth · sitemap</dt><dd className="text-[var(--text-primary)]">{page.depth ?? '—'} · {page.in_sitemap ? 'Yes' : 'No'}</dd></div>
+              <dl className="grid grid-cols-3 gap-2 text-xs">
+                <div><dt className="text-secondary">HTTP</dt><dd className="tabular-nums text-primary">{httpLabel(page)}</dd></div>
+                <div><dt className="text-secondary">Indexability</dt><dd className="text-primary">{INDEXABILITY_LABELS[page.indexability]}</dd></div>
+                <div><dt className="text-secondary">Findings</dt><dd className="text-primary"><FindingCount page={page} /></dd></div>
+                <div><dt className="text-secondary">Words</dt><dd className="tabular-nums text-primary">{page.word_count}</dd></div>
+                <div><dt className="text-secondary">Links int / ext</dt><dd className="tabular-nums text-primary">{page.internal_link_count} / {page.external_link_count}</dd></div>
+                <div><dt className="text-secondary">Depth · sitemap</dt><dd className="text-primary">{page.depth ?? '—'} · {page.in_sitemap ? 'Yes' : 'No'}</dd></div>
               </dl>
             </Link>
           </li>

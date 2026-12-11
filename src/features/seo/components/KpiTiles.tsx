@@ -1,5 +1,6 @@
 import type { SeoPerformance, SeoTotals } from '@/src/lib/api/seoSchemas';
 import { delta, formatCount, formatCtr, formatPosition } from '../format';
+import { MetricStrip } from '@/src/components/shared/Metrics';
 import { CoverageNote, MetricTile } from './primitives';
 
 const ctrOf = (totals: SeoTotals) => totals.ctr ?? (totals.clicks !== null && totals.impressions ? totals.clicks / totals.impressions : null);
@@ -15,7 +16,7 @@ export function KpiTiles({ performance }: { performance: SeoPerformance }) {
   const detail = partialPrevious ?? noPrevious;
   return (
     <div className="space-y-2">
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <MetricStrip>
         <MetricTile label="Clicks" value={formatCount(current.clicks)} delta={compareRequested ? delta(current.clicks, previous?.clicks, 'count') : undefined}
           detail={detail} />
         <MetricTile label="Impressions" value={formatCount(current.impressions)} hint="How often the site appeared in Google results. Not search volume."
@@ -25,7 +26,7 @@ export function KpiTiles({ performance }: { performance: SeoPerformance }) {
         <MetricTile label="Average position" value={formatPosition(current.position)}
           hint="Impression-weighted average position; lower is better. Not a live ranking."
           delta={compareRequested ? delta(current.position, previous?.position, 'position') : undefined} detail={detail} />
-      </dl>
+      </MetricStrip>
       <CoverageNote coverage={{ days_in_range: current.days_in_range, days_fetched: current.days_fetched, days_truncated: 0 }} />
     </div>
   );

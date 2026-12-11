@@ -88,3 +88,6 @@ environment variables to the Playwright step. `playwright/.clerk/` is created at
 | `audit-real-data.spec.ts` | Overview → audit link, all four tabs by clicking, page drawer (metadata, headings, link counts, back/forward/Escape), honest zero-findings text, historical run → refresh → tab change → back → Return to latest, foreign run ID |
 | `audit-fixtures.spec.ts` | typing search, severity/category chips, sort, reset, URL updates, empty-filter reset, finding drawer (evidence, recommendation, Escape, back), page → finding, active and failed states, Overview severity summary |
 | `layout.spec.ts` | light and dark: no page-level horizontal overflow on Overview, every audit tab and the page drawer, in each viewport project |
+| `editor.spec.ts` | what an editor or owner can do: generate, ask the Copilot, edit, save and dismiss suggestions, save a brief, manage tasks, verify a website. The role and the backend are simulated in the browser (`editor-routes.ts`); nothing is written |
+| `design-review.spec.ts` | every workspace route at eight widths and on a short laptop: no sideways scroll, no console error. Sets its own viewports, so it is skipped on tablet and mobile. `DESIGN_SHOTS=<dir>` saves screenshots |
+| `design-interactions.spec.ts` | command palette by keyboard, Settings sections, dark theme before the app starts (desktop project only) |

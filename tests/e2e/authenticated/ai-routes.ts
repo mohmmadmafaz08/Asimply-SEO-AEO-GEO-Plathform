@@ -8,9 +8,9 @@ import type { Page, Route } from '@playwright/test';
 export type AiScenario = 'stored' | 'empty' | 'disabled' | 'error';
 
 export const AI_READS = new Set(['status', 'latest', 'conversations', 'messages', 'suggestions', 'tasks', 'task_events']);
-const PAGE_KEY = 'a'.repeat(64);
+export const PAGE_KEY = 'a'.repeat(64);
 const QUERY_KEY = 'c'.repeat(64);
-const AT = '2026-12-10T18:14:42.000Z';
+export const AT = '2026-12-10T18:14:42.000Z';
 
 const sources = [
   { ref: 'B1', type: 'business', label: 'Business context', asOf: AT, link: { kind: 'business_context' } },
@@ -19,7 +19,7 @@ const sources = [
   { ref: 'T1', type: 'search_totals', label: 'Search Console totals, last 28 days', asOf: AT, link: { kind: 'seo_performance' } },
 ];
 
-const recommendation = {
+export const recommendation = {
   title: 'Write a meta description for the homepage', priority: 'high', basis: 'observed', affected: 'P-aaaaaa', evidence: ['P-aaaaaa'],
   problem: 'The homepage has no meta description.',
   why_it_matters: 'Searchers comparing running shoe shops see an excerpt chosen by Google instead of your offer.',
@@ -30,12 +30,12 @@ const recommendation = {
 const validation = { rejected: 1, removedSentences: 1, relabelled: 0, problems: { unsupported_figure: 1 }, withheld: [] };
 const limitations = ['Search Console data covers 28 days; no previous period is available.'];
 
-function generation(kind: string, output: Record<string, unknown>) {
+export function generation(kind: string, output: Record<string, unknown>) {
   return { id: '11111111-1111-4111-8111-111111111111', kind, output: { ...output, validation, limitations }, sources, provider: 'gemini',
     model: 'test-model', promptVersion: 'ai-v2', evidenceAsOf: AT, createdAt: AT, finishedAt: AT, rejectedItems: 1, stale: false };
 }
 
-const OUTPUTS: Record<string, Record<string, unknown>> = {
+export const OUTPUTS: Record<string, Record<string, unknown>> = {
   summary: {
     headline: 'A focused running shoe shop whose homepage does not yet explain its offer to searchers.',
     overview: 'The audit found missing descriptions on key pages (P-aaaaaa), while Search Console shows early impressions (T1).',

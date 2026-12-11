@@ -2,8 +2,8 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { PageHeader } from '@/src/components/layout/PageHeader';
-import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { Button } from '@/src/components/ui/button';
+import { Section } from '@/src/components/shared/Section';
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import { Skeleton } from '@/src/components/ui/skeleton';
 import { authApi } from '@/src/lib/api/authApi';
@@ -30,7 +30,7 @@ export function CompetitorsPage() {
         title="Competitors"
         description="Competitor websites saved in this project's business context."
         actions={
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="outline">
             <Link to={settingsPath}>Edit competitors</Link>
           </Button>
         }
@@ -42,6 +42,7 @@ export function CompetitorsPage() {
         </div>
       ) : query.isError ? (
         <ErrorState
+          title="Could not load competitors"
           message={query.error instanceof Error ? query.error.message : 'Could not load competitors.'}
           onRetry={() => void query.refetch()}
         />
@@ -49,32 +50,29 @@ export function CompetitorsPage() {
         <EmptyState
           title="No competitors added"
           description="Add up to five competitor websites in the business context."
-          secondaryAction={<Button asChild size="sm"><Link to={settingsPath}>Add competitors</Link></Button>}
+          secondaryAction={<Button asChild><Link to={settingsPath}>Add competitors</Link></Button>}
         />
       ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Saved competitors ({competitors.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]">
-              {competitors.map((url) => (
-                <li key={url} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
-                  <span className="truncate font-mono text-[12px] text-[var(--text-primary)]">{url}</span>
-                  <a href={url} target="_blank" rel="noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 text-[12px] text-[var(--accent)] hover:underline">
-                    Open
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    <span className="sr-only">{url} in a new tab</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <p className="text-[12px] text-[var(--text-muted)]">
-              Competitor benchmarking is not available yet. These websites are not analysed or compared.
-            </p>
-          </CardContent>
-        </Card>
+        <Section
+          title="Saved competitors"
+          meta={<span className="text-xs tabular-nums text-muted">{competitors.length} of 5</span>}
+          description="Competitor benchmarking is not available yet. These websites are not analysed or compared."
+          className="max-w-3xl"
+        >
+          <ul className="divide-y divide-line border-y border-line">
+            {competitors.map((url) => (
+              <li key={url} className="flex items-center justify-between gap-4 py-2.5">
+                <span className="min-w-0 truncate font-mono text-xs text-primary" title={url}>{url}</span>
+                <a href={url} target="_blank" rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 text-sm text-accent hover:underline pointer-coarse:py-2">
+                  Open
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  <span className="sr-only">{url} in a new tab</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
     </div>
   );

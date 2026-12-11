@@ -21,10 +21,10 @@ export function ComparePairProblem({ projectId, baseId, currentId, reason }: Pro
     ? 'One or both of these analyses do not exist for this project, or you do not have access to them.'
     : incompatibleText(reason).text;
   return (
-    <div role="alert" className="space-y-3 rounded-[8px] border border-[var(--medium)]/40 bg-[var(--medium-soft)] p-4 text-[13px]">
+    <div role="alert" className="space-y-3 rounded-lg bg-medium-soft px-4 py-3.5 text-sm">
       <div>
-        <p className="font-semibold text-[var(--text-primary)]">These analyses cannot be compared</p>
-        <p className="mt-1 text-[var(--text-secondary)]">{text}</p>
+        <p className="font-medium text-primary">These analyses cannot be compared</p>
+        <p className="mt-1 text-secondary">{text}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {reason === 'base_not_older' && (

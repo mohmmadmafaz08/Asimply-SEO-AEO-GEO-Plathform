@@ -33,9 +33,9 @@ export function ContentCandidates({ view }: { view: SeoView }) {
   const filtered = Boolean(filters.q || filters.relevance || filters.intent);
 
   return (
-    <div className="space-y-3">
-      <p className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-[12px] leading-5 text-[var(--text-secondary)]">
-        <strong className="font-medium text-[var(--text-primary)]">Content candidates</strong> are phrases extracted from your pages' titles, meta
+    <div className="space-y-4">
+      <p className="max-w-3xl text-sm text-secondary">
+        <strong className="font-medium text-primary">Content candidates</strong> are phrases extracted from your pages' titles, meta
         descriptions and headings in the latest Website Audit. They show what the site talks about, not how often anyone searches for them.
       </p>
       <FilterRow>
@@ -55,18 +55,18 @@ export function ContentCandidates({ view }: { view: SeoView }) {
             actionLabel={filtered ? 'Clear filters' : undefined} onAction={() => view.update({ q: null, relevance: null, intent: null })} />
         ) : (
           <>
-            <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Content candidates">
+            <ul className="divide-y divide-line rounded-lg border border-line" aria-label="Content candidates">
               {result.data.items.map((candidate) => (
-                <li key={candidate.phrase_hash} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-[var(--text-primary)]">
+                <li key={candidate.phrase_hash} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-primary">
                       {candidate.phrase}
                       <IntentBadge intent={candidate.intent} signals={candidate.intent_signals} />
                       {candidate.observed_in_search_console && (
-                        <span className="rounded-[4px] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] text-[var(--accent)]">Also a Search Console query</span>
+                        <span className="text-xs text-accent">Also a Search Console query</span>
                       )}
                     </div>
-                    <p className="text-[12px] text-[var(--text-secondary)]">
+                    <p className="text-xs text-muted">
                       {RELEVANCE_LABELS[candidate.relevance]} · {candidate.page_count} {candidate.page_count === 1 ? 'page' : 'pages'} · {where(candidate)}
                       {candidate.business_terms.length > 0 && <> · matches: {candidate.business_terms.join(', ')}</>}
                     </p>
@@ -77,7 +77,7 @@ export function ContentCandidates({ view }: { view: SeoView }) {
             </ul>
             <Pager label="Candidate pages" pageNumber={pages.pageNumber} pageSize={PAGE_SIZE} total={result.data.total} hasMore={result.data.has_more}
               snapshot="final" onPrevious={pages.previous} onNext={() => result.data?.next_cursor && pages.next(result.data.next_cursor)} />
-            <p className="text-[12px] text-[var(--text-secondary)]">Extractor {result.data.items[0]?.extractor_version}</p>
+            <p className="text-xs text-muted">Extractor {result.data.items[0]?.extractor_version}</p>
           </>
         )}
     </div>

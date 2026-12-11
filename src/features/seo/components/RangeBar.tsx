@@ -21,18 +21,18 @@ export function RangeBar({ days, compare, range, searchType, onChange }: Props) 
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Reporting range">
       <Select value={String(days)} onValueChange={(value) => onChange({ days: Number(value) as RangePreset })}>
-        <SelectTrigger className="h-8 w-[150px]" aria-label="Range length"><SelectValue /></SelectTrigger>
+        <SelectTrigger className="w-[130px]" aria-label="Range length"><SelectValue /></SelectTrigger>
         <SelectContent>{RANGE_PRESETS.map((preset) => <SelectItem key={preset} value={String(preset)}>Last {preset} days</SelectItem>)}</SelectContent>
       </Select>
       <ToggleChip pressed={compare} onClick={() => onChange({ compare: !compare })}>Compare with previous period</ToggleChip>
       {searchType && (
         <Select value={searchType} onValueChange={(value) => onChange({ type: value as SearchType })}>
-          <SelectTrigger className="h-8 w-[150px] whitespace-nowrap" aria-label="Search type"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-[150px]" aria-label="Search type"><SelectValue /></SelectTrigger>
           <SelectContent>{SEARCH_TYPES.map((type) => <SelectItem key={type} value={type}>{TYPE_LABELS[type]} search</SelectItem>)}</SelectContent>
         </Select>
       )}
       {range && (
-        <p className="text-[12px] text-[var(--text-secondary)]">
+        <p className="text-xs text-muted">
           {formatRange(range.start, range.end)}
           {range.compareStart && range.compareEnd && <> vs {formatRange(range.compareStart, range.compareEnd)}</>}
           {searchType === undefined && ' · Web search'}

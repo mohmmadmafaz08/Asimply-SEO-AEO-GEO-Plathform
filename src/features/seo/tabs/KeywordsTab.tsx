@@ -5,6 +5,7 @@ import { ContentCandidates } from './keywords/ContentCandidates';
 import { KeywordOpportunities } from './keywords/KeywordOpportunities';
 import { QueryList } from './keywords/QueryList';
 import { SavedKeywords } from './keywords/SavedKeywords';
+import { cn } from '@/src/lib/utils';
 import { StrategyPanel } from '@/src/features/ai/StrategyPanel';
 
 const VIEW_LABELS: Record<KeywordView, string> = { queries: 'Search Console queries', opportunities: 'Keyword opportunities',
@@ -17,13 +18,13 @@ const VIEW_LABELS: Record<KeywordView, string> = { queries: 'Search Console quer
 export function KeywordsTab({ view }: { view: SeoView }) {
   const active = view.search.view;
   return (
-    <div className="space-y-4">
-      <div role="tablist" aria-label="Keyword source" className="inline-flex flex-wrap gap-1 rounded-[8px] border border-[var(--border)] p-1">
+    <div className="space-y-5">
+      <div role="tablist" aria-label="Keyword source" className="inline-flex max-w-full flex-wrap gap-0.5 rounded-md bg-track p-0.5">
         {KEYWORD_VIEWS.map((id) => (
           <button key={id} type="button" role="tab" aria-selected={active === id}
             onClick={() => view.update({ view: id, q: null, sort: null, intent: null, relevance: null, saved: null, tag: null, recType: null })}
-            className={active === id ? 'rounded-[6px] bg-[var(--accent-soft)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)]'
-              : 'rounded-[6px] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}>
+            className={cn('h-7 rounded-sm px-3 text-sm font-medium transition-colors pointer-coarse:h-9',
+              active === id ? 'bg-raised text-primary shadow-sm' : 'text-secondary hover:text-primary')}>
             {VIEW_LABELS[id]}
           </button>
         ))}

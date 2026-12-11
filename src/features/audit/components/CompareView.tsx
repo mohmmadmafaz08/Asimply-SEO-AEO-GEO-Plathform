@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
+import { PageHeader } from '@/src/components/layout/PageHeader';
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
 import { Button } from '@/src/components/ui/button';
 import { auditPath } from '../auditParams';
@@ -88,7 +89,7 @@ export function CompareView({ projectId }: { projectId: string }) {
         return <ComparePairProblem projectId={projectId} baseId={pair.baseId} currentId={pair.currentId} reason={data ? data.reason : null} />;
       }
       return (
-        <div className="space-y-5">
+        <div className="space-y-9">
           <CompareRunBand projectId={projectId} comparison={data.comparison} />
           <ComparisonSummary comparison={data.comparison} selected={search.filters.classes}
             onToggle={(cls) => update((latest) => ({ filters: { ...latest.filters, classes: toggle(latest.filters.classes, cls) }, item: null }))} />
@@ -99,7 +100,7 @@ export function CompareView({ projectId }: { projectId: string }) {
       );
     };
     return (
-      <div className="space-y-4">
+      <div className="space-y-6">
         <ComparePairPicker runs={runs ?? []} baseId={pair.baseId} currentId={pair.currentId} hasMore={Boolean(history.hasNextPage)}
           loadingMore={history.isFetchingNextPage} onLoadMore={() => void history.fetchNextPage()}
           onChange={(next) => update({ ...next, item: null })} />
@@ -113,13 +114,12 @@ export function CompareView({ projectId }: { projectId: string }) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <Link to={auditPath(projectId, 'history')} className="inline-flex items-center gap-0.5 text-[12px] font-medium text-[var(--accent)] hover:underline">
+    <div className="space-y-6">
+      <div>
+        <Link to={auditPath(projectId, 'history')} className="mb-2 inline-flex items-center gap-0.5 text-sm font-medium text-secondary transition-colors hover:text-primary">
           <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />Analysis history
         </Link>
-        <h1 className="text-[16px] font-semibold text-[var(--text-primary)]">Compare analyses</h1>
-        <p className="text-[13px] text-[var(--text-secondary)]">How findings changed from a baseline analysis to a later one. Not a score or a trend.</p>
+        <PageHeader title="Compare analyses" description="How findings changed from a baseline analysis to a later one. Not a score or a trend." />
       </div>
       {body()}
     </div>

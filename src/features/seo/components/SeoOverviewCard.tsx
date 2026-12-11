@@ -1,12 +1,31 @@
 import { Link } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/card';
+import { Section } from '@/src/components/shared/Section';
 import { Skeleton } from '@/src/components/ui/skeleton';
+import type { SeoPerformance } from '@/src/lib/api/seoSchemas';
 import { lastFinalDate, reportingRange, formatRange } from '../dateRange';
-import { formatCount, formatPosition } from '../format';
+import { formatCount, formatCtr, formatPosition } from '../format';
 import { seoPath } from '../seoParams';
 import { useGscConfigured, useSeoPerformance, useSeoStatus } from '../useSeo';
 import { connectionText } from './SeoHeader';
 import { MeasuredLabel } from './primitives';
+
+function Totals({ current }: { current: SeoPerformance['current'] }) {
+  const ctr = current.ctr ?? (current.clicks !== null && current.impressions ? current.clicks / current.impressions : null);
+  const rows = [
+    ['Clicks', formatCount(current.clicks, true)], ['Impressions', formatCount(current.impressions, true)],
+    ['CTR', formatCtr(ctr)], ['Average position', formatPosition(current.position)],
+  ];
+  return (
+    <dl className="divide-y divide-line border-y border-line text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-baseline justify-between gap-3 py-1.5">
+          <dt className="text-secondary">{label}</dt>
+          <dd className="font-semibold tabular-nums text-primary">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** Project Overview summary: connection state, the last 28 collected days and open opportunities, linking to SEO Intelligence. */
 export function SeoOverviewCard({ projectId }: { projectId: string }) {
@@ -20,38 +39,24 @@ export function SeoOverviewCard({ projectId }: { projectId: string }) {
   const open = status.data?.insights?.recommendations_open;
 
   return (
-    <Card className="h-fit">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>SEO Intelligence</CardTitle>
-          <Link to={seoPath(projectId)} className="text-[12px] font-medium text-[var(--accent)] hover:underline">Open</Link>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3 text-[13px]">
-        {status.isPending ? <Skeleton className="h-16 w-full" />
-          : status.isError ? <p className="text-[var(--text-secondary)]">The Search Console status could not be loaded.</p>
-          : (
-            <>
-              <p className="text-[var(--text-primary)]">{notConfigured ? 'Search Console is not configured on this server' : connectionText(status.data)}</p>
-              {scope && (
-                performance.data ? (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                      {formatRange(scope.range.start, scope.range.end)} <MeasuredLabel>Measured</MeasuredLabel>
-                    </div>
-                    <dl className="grid grid-cols-3 gap-2">
-                      <div><dt className="text-[12px] text-[var(--text-secondary)]">Clicks</dt><dd className="font-semibold tabular-nums">{formatCount(performance.data.current.clicks, true)}</dd></div>
-                      <div><dt className="text-[12px] text-[var(--text-secondary)]">Impressions</dt><dd className="font-semibold tabular-nums">{formatCount(performance.data.current.impressions, true)}</dd></div>
-                      <div><dt className="text-[12px] text-[var(--text-secondary)]">Avg. position</dt><dd className="font-semibold tabular-nums">{formatPosition(performance.data.current.position)}</dd></div>
-                    </dl>
-                  </div>
-                ) : performance.isError ? <p className="text-[12px] text-[var(--text-secondary)]">Search performance could not be loaded.</p>
-                  : <Skeleton className="h-10 w-full" />
+    <Section title="Search visibility" meta={scope && <MeasuredLabel>Measured</MeasuredLabel>}
+      actions={<Link to={seoPath(projectId)} className="text-sm font-medium text-accent hover:underline">SEO Intelligence</Link>}>
+      {status.isPending ? <Skeleton className="h-32 w-full" />
+        : status.isError ? <p className="text-sm text-secondary">The Search Console status could not be loaded.</p>
+        : (
+          <div className="space-y-2">
+            {scope && (performance.data ? <Totals current={performance.data.current} />
+              : performance.isError ? <p className="text-sm text-secondary">Search performance could not be loaded.</p>
+              : <Skeleton className="h-32 w-full" />)}
+            <p className={scope ? 'text-xs text-muted' : 'text-sm text-secondary'}>
+              {notConfigured ? 'Search Console is not configured on this server' : scope && connection?.status === 'active'
+                ? `Search Console, ${formatRange(scope.range.start, scope.range.end)}` : connectionText(status.data)}
+              {open !== undefined && (
+                <> · <Link to={seoPath(projectId, 'opportunities')} className="hover:underline">{open} open {open === 1 ? 'opportunity' : 'opportunities'}</Link></>
               )}
-              {open !== undefined && <p className="text-[12px] text-[var(--text-secondary)]">{open} open {open === 1 ? 'opportunity' : 'opportunities'}</p>}
-            </>
-          )}
-      </CardContent>
-    </Card>
+            </p>
+          </div>
+        )}
+    </Section>
   );
 }

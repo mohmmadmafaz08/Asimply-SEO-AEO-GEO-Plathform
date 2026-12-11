@@ -1,11 +1,12 @@
 import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
 import type { PageSort } from '@/src/lib/api/auditApi';
 import type { AuditOverview } from '@/src/lib/api/auditSchemas';
 import type { PageFiltersChange } from '../auditParams';
 import {
   EMPTY_PAGE_FILTERS, hasPageFilters, INDEXABILITY_LABELS, INDEXABILITY_STATES, PAGE_SORTS, type PageListFilters, STATUS_CLASS_LABELS, STATUS_CLASSES,
 } from '../pageModel';
-import { Chip, Count, Group, SearchBox, SELECT, toggle } from './FilterControls';
+import { Chip, Count, Group, SearchBox, toggle } from './FilterControls';
 
 type Props = { filters: PageListFilters; overview: AuditOverview; onChange: (change: PageFiltersChange) => void };
 
@@ -22,12 +23,12 @@ export function PageFilterBar({ filters, overview, onChange }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox query={filters.query} label="Search pages" placeholder="Search page address or title"
           onQuery={(typed) => onChange((latest) => ({ ...latest, query: typed }))} />
-        <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+        <label className="flex items-center gap-2 text-xs text-muted">
           <span className="max-sm:sr-only">Sort by</span>
-          <select value={filters.sort} className={SELECT}
+          <NativeSelect value={filters.sort}
             onChange={(event) => { const sort: PageSort = PAGE_SORTS.find((option) => option.id === event.target.value)?.id ?? 'url'; onChange((latest) => ({ ...latest, sort })); }}>
             {PAGE_SORTS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <Button size="sm" variant="ghost" disabled={!hasPageFilters(filters)} onClick={() => onChange((latest) => ({ ...EMPTY_PAGE_FILTERS, sort: latest.sort }))}>Reset filters</Button>
       </div>
@@ -58,7 +59,7 @@ export function PageFilterBar({ filters, overview, onChange }: Props) {
         )}
         <Chip pressed={filters.withFindings} onClick={() => onChange((latest) => ({ ...latest, withFindings: !latest.withFindings }))}>With findings</Chip>
       </Group>
-      <p className="text-[12px] text-[var(--text-secondary)]">Counts beside each option cover every page stored for this analysis.</p>
+      <p className="text-xs text-secondary">Counts beside each option cover every page stored for this analysis.</p>
     </div>
   );
 }

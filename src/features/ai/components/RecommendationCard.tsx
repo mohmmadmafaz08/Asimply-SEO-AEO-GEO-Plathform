@@ -6,45 +6,54 @@ import { EvidenceChips, withLabels } from './Evidence';
 
 type Item = Omit<AiRecommendation, 'priority'> & { priority?: AiRecommendation['priority']; basis: Basis };
 
-function Part({ label, children }: { label: string; children: ReactNode }) {
+/** Wraps a list of recommendations: one rule between items instead of a box around each. */
+export const AI_LIST_CLASS = 'divide-y divide-line border-y border-line';
+
+/** One labelled fact: the label in its own column, so a list of facts can be scanned. */
+export function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
-    <div>
-      <dt className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</dt>
-      <dd className="mt-0.5 whitespace-pre-line text-[13px] leading-5 text-[var(--text-primary)]">{children}</dd>
+    <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[136px_minmax(0,1fr)]">
+      <dt className="text-xs leading-5 text-muted">{label}</dt>
+      <dd className="min-w-0 whitespace-pre-line break-words text-sm text-primary">{children}</dd>
     </div>
   );
 }
 
 /** One AI recommendation: problem, why it matters, the improvement, where, evidence, how to do it and how to check it. */
-export function RecommendationCard({ item, sources, projectId, actions, extra }: {
-  item: Item; sources: AiSource[]; projectId: string; actions?: ReactNode; extra?: ReactNode;
+export function RecommendationCard({ item, sources, projectId, actions, facts, extra }: {
+  item: Item; sources: AiSource[]; projectId: string; actions?: ReactNode;
+  /** More labelled facts (Fact elements), after the improvement. */
+  facts?: ReactNode;
+  /** Content between the facts and the evidence, for example the current and proposed text. */
+  extra?: ReactNode;
 }) {
   const label = (value: string) => withLabels(value, sources);
   return (
-    <article className="space-y-3 rounded-[8px] border border-[var(--border)] p-3.5">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="min-w-0 flex-1 text-[14px] font-semibold leading-5 text-[var(--text-primary)]">{label(item.title)}</h3>
-        <div className="flex flex-wrap items-center gap-1.5">
+    <article className="space-y-3 py-4">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="min-w-0 flex-1 basis-60 text-base font-semibold text-primary">{label(item.title)}</h3>
+        <div className="flex flex-wrap items-center gap-3">
           {item.priority && <PriorityPill priority={item.priority} />}
           <BasisLabel basis={item.basis} />
         </div>
       </header>
-      <dl className="space-y-2.5">
-        <Part label="Problem or opportunity">{label(item.problem)}</Part>
-        <Part label="Why it matters for this business">{label(item.why_it_matters)}</Part>
-        <Part label="Improvement">{label(item.improvement)}</Part>
-        {item.affected && <Part label="Affected page or service">{label(item.affected)}</Part>}
-        {extra}
+      <dl className="space-y-2">
+        <Fact label="Finding">{label(item.problem)}</Fact>
+        <Fact label="Why it matters">{label(item.why_it_matters)}</Fact>
+        <Fact label="Improvement">{label(item.improvement)}</Fact>
+        {item.affected && <Fact label="Page or service">{label(item.affected)}</Fact>}
+        {facts}
       </dl>
-      <details className="group">
-        <summary className="cursor-pointer text-[12px] font-medium text-[var(--accent)]">How to implement and verify</summary>
-        <dl className="mt-2 space-y-2.5">
-          <Part label="How to implement">{label(item.how_to_implement)}</Part>
-          <Part label="How to verify">{label(item.how_to_verify)}</Part>
+      {extra}
+      <details>
+        <summary className="w-fit text-xs font-medium text-accent hover:underline">How to implement and verify</summary>
+        <dl className="mt-2 space-y-2">
+          <Fact label="Implement">{label(item.how_to_implement)}</Fact>
+          <Fact label="Verify">{label(item.how_to_verify)}</Fact>
         </dl>
       </details>
       <EvidenceChips projectId={projectId} refs={item.evidence} sources={sources} />
-      {actions && <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </article>
   );
 }

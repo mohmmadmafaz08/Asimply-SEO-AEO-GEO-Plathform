@@ -20,14 +20,14 @@ export function EvidenceChips({ projectId, refs, sources }: { projectId: string;
         const title = `${TYPE_LABELS[item.type] ?? item.type}${item.asOf ? ` · ${formatDateTime(item.asOf)}` : ''}`;
         const body = (
           <>
-            <span className="font-mono text-[10px] text-[var(--text-muted)]">{item.ref}</span>
+            <span className="font-mono text-2xs text-muted">{item.ref}</span>
             <span className="max-w-[260px] truncate">{item.label}</span>
           </>
         );
-        const className = 'inline-flex max-w-full items-center gap-1.5 rounded-[5px] border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]';
+        const className = 'inline-flex max-w-full items-baseline gap-1.5 rounded-sm bg-subtle px-1.5 py-0.5 text-xs text-secondary';
         return (
           <li key={item.ref} className="max-w-full">
-            {href ? <Link to={href} title={title} className={`${className} hover:border-[var(--accent)] hover:text-[var(--text-primary)]`}>{body}</Link>
+            {href ? <Link to={href} title={title} className={`${className} transition-colors hover:bg-selected hover:text-primary`}>{body}</Link>
               : <span title={title} className={className}>{body}</span>}
           </li>
         );

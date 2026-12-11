@@ -1,12 +1,12 @@
-import { useId } from 'react';
 import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
 import { categorySchema, severitySchema } from '@/src/lib/api/auditSchemas';
 import type { ComparisonSort } from '@/src/lib/api/auditComparisonApi';
-import { cn } from '@/src/lib/utils';
 import { type CompareFilters, type CompareFiltersChange, type CompareSource, EMPTY_COMPARE_FILTERS } from '../compareParams';
 import { CATEGORY_LABELS, SEVERITY_LABELS } from '../model';
 import { CLASS_COPY, classCounts, COMPARISON_CLASSES } from '../comparisonModel';
-import { Chip, Count, Group, SearchBox, SELECT, toggle } from './FilterControls';
+import { RadioSegments } from './RadioSegments';
+import { Chip, Count, Group, SearchBox, toggle } from './FilterControls';
 
 const SOURCES: { id: CompareSource; label: string }[] = [
   { id: 'website', label: 'Website findings' },
@@ -29,23 +29,9 @@ type SourceCounts = { website: number; limitations: number } | undefined;
  * a native radio group like the Issues source switch. Counts follow every other filter.
  */
 function SourceRadios({ source, counts, onChange }: { source: CompareSource; counts: SourceCounts; onChange: (change: CompareFiltersChange) => void }) {
-  const name = useId();
   return (
-    <div role="radiogroup" aria-label="Compare findings from" className="inline-flex max-w-full flex-wrap gap-1 rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-1">
-      {SOURCES.map((option) => {
-        const count = option.id === 'all' ? undefined : counts?.[option.id];
-        return (
-          <label key={option.id}
-            className={cn('flex cursor-pointer items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-              'has-[:checked]:bg-[var(--bg)] has-[:checked]:text-[var(--text-primary)] has-[:checked]:shadow-sm',
-              'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)]')}>
-            <input type="radio" name={name} className="sr-only" checked={source === option.id} onChange={() => onChange((latest) => ({ ...latest, source: option.id }))} />
-            {option.label}
-            {count !== undefined && <span className="tabular-nums text-[12px] font-normal text-[var(--text-secondary)]">{count.toLocaleString('en')}</span>}
-          </label>
-        );
-      })}
-    </div>
+    <RadioSegments label="Compare findings from" value={source} onChange={(next) => onChange((latest) => ({ ...latest, source: next }))}
+      options={SOURCES.map((option) => ({ ...option, count: option.id === 'all' ? undefined : counts?.[option.id] }))} />
   );
 }
 
@@ -65,12 +51,12 @@ export function ComparisonFilterBar({ filters, sourceCounts, classCounts: counts
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox query={filters.query} label="Search compared findings" placeholder="Search title, rule or page address"
           onQuery={(typed) => onChange((latest) => ({ ...latest, query: typed }))} />
-        <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+        <label className="flex items-center gap-2 text-xs text-muted">
           <span className="max-sm:sr-only">Sort by</span>
-          <select value={filters.sort} className={SELECT}
+          <NativeSelect value={filters.sort}
             onChange={(event) => { const sort = SORTS.find((option) => option.id === event.target.value)?.id ?? 'class'; onChange((latest) => ({ ...latest, sort })); }}>
             {SORTS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <Button size="sm" variant="ghost" disabled={!hasCompareFilters(filters)}
           onClick={() => onChange((latest) => ({ ...EMPTY_COMPARE_FILTERS, sort: latest.sort }))}>Reset filters</Button>

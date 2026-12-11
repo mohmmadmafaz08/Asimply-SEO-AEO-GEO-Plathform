@@ -33,7 +33,7 @@ export function QueryList({ view, scope }: { view: SeoView; scope: SeoScope }) {
   const filtered = Boolean(filters.q || filters.intent || filters.saved !== undefined);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <FilterRow>
         <SearchBox value={search.q} onChange={(q) => view.update({ q })} label="Search queries" placeholder="Search queries" />
         <SortSelect value={sort} options={SORTS} onChange={(value) => view.update({ sort: value === 'clicks' ? null : value })} />
@@ -50,9 +50,9 @@ export function QueryList({ view, scope }: { view: SeoView; scope: SeoScope }) {
             actionLabel={filtered ? 'Clear filters' : undefined} onAction={() => view.update({ q: null, intent: null, saved: null })} />
         ) : (
           <>
-            <p className="text-[12px] text-[var(--text-secondary)]">{rows.data.total.toLocaleString('en')} queries · intent is inferred from the wording by rules, not reported by Google.</p>
+            <p className="text-xs text-muted">{rows.data.total.toLocaleString('en')} queries · intent is inferred from the wording by rules, not reported by Google.</p>
             <RowTable items={rows.data.items} keyLabel="Query" caption="Search Console queries" comparing={comparing}
-              renderKey={(item) => <span className="inline-flex flex-wrap items-center gap-1.5">{item.key}<IntentBadge intent={item.intent} signals={item.intent_signals} /></span>}
+              renderKey={(item) => <span className="inline-flex flex-wrap items-baseline gap-x-3">{item.key}<IntentBadge intent={item.intent} signals={item.intent_signals} /></span>}
               onOpen={(item) => view.update({ query: item.key_hash })}
               action={(item) => <SaveKeywordButton view={view} keyword={item.key} source="search_console" savedId={item.saved?.id ?? null} />} />
             <Pager label="Query pages" pageNumber={pages.pageNumber} pageSize={PAGE_SIZE} total={rows.data.total} hasMore={rows.data.has_more} snapshot="final"

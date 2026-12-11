@@ -29,8 +29,8 @@ const plural = (count: number, one: string, many: string) => `${n(count)} ${coun
 function HiddenLimitations({ count, onShow }: { count: number; onShow: () => void }) {
   if (count === 0) return null;
   return (
-    <div role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-[12px]">
-      <span className="text-[var(--text-secondary)]">
+    <div role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle px-4 py-2.5 text-sm">
+      <span className="text-secondary">
         {plural(count, 'analysis limitation matches', 'analysis limitations match')} these filters and {count === 1 ? 'is' : 'are'} not shown: they
         describe what the analyses could not assess, not problems of the website.
       </span>
@@ -63,7 +63,7 @@ export function ComparisonExplorer({ projectId, baseId, currentId, filters, inpu
     if (comparison.total === 0) {
       return hasCompareFilters(filters)
         ? <NoFilterResults what="compared findings" onReset={reset} />
-        : <p className="text-[13px] text-[var(--text-secondary)]">Neither analysis stored a finding of this kind.</p>;
+        : <p className="text-sm text-secondary">Neither analysis stored a finding of this kind.</p>;
     }
     return (
       <div aria-busy={updating} className={updating ? 'space-y-3 opacity-60 transition-opacity' : 'space-y-3'}>
@@ -77,14 +77,14 @@ export function ComparisonExplorer({ projectId, baseId, currentId, filters, inpu
 
   return (
     <section aria-labelledby="compare-explorer" className="space-y-3">
-      <h2 id="compare-explorer" className="text-[14px] font-semibold text-[var(--text-primary)]">Compared findings</h2>
+      <h2 id="compare-explorer" className="text-base font-semibold text-primary">Compared findings</h2>
       <ComparisonFilterBar filters={filters} sourceCounts={comparison?.counts.matched_by_source}
         classCounts={comparison?.counts.matched_by_class} onChange={onFiltersChange} />
       {filters.source === 'website' && comparison?.counts.matched_by_source && (
         <HiddenLimitations count={comparison.counts.matched_by_source.limitations}
           onShow={() => onFiltersChange((latest) => ({ ...latest, source: 'limitations' }))} />
       )}
-      <p className="text-[12px] text-[var(--text-secondary)]" aria-live="polite">
+      <p className="text-xs text-secondary" aria-live="polite">
         {updating ? 'Updating the comparison…'
           : comparison && comparison.total > 0
             ? `Showing ${n(first)}–${n(first + comparison.items.length - 1)} of ${plural(comparison.total, 'matching change', 'matching changes')}`

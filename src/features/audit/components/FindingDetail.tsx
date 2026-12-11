@@ -62,10 +62,10 @@ export function AffectedPages({ projectId, runId, findingId, total, pageHref }: 
   const data = result.data;
   return (
     <div className="space-y-2">
-      <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Pages of this finding">
+      <ul className="divide-y divide-line border-y border-line" aria-label="Pages of this finding">
         {data.items.map((page) => (
           <li key={page.id}>
-            <Link to={pageHref(page.id)} className="block px-3 py-2 font-mono text-[12px] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]">
+            <Link to={pageHref(page.id)} className="block px-1 py-2 font-mono text-xs text-primary transition-colors hover:bg-hover">
               <span className="break-all">{page.url}</span>
             </Link>
           </li>
@@ -89,46 +89,46 @@ export function FindingInspection({ finding, pageHref, affected }: { finding: Au
             {finding.page ? <PageUrl url={finding.page.url} /> : `Site-wide: ${finding.affected_pages} ${finding.affected_pages === 1 ? 'page' : 'pages'}`}
           </DetailRow>
           <DetailRow label="Rule">
-            <span className="font-mono text-[12px]">{finding.rule_id}</span> · version {finding.rule_version}
-            {ruleName(finding.rule_id) && <span className="text-[var(--text-secondary)]"> · {ruleName(finding.rule_id)}</span>}
+            <span className="font-mono text-xs">{finding.rule_id}</span> · version {finding.rule_version}
+            {ruleName(finding.rule_id) && <span className="text-secondary"> · {ruleName(finding.rule_id)}</span>}
           </DetailRow>
           <DetailRow label="About">{ATTRIBUTION_LABELS[finding.attribution]}</DetailRow>
           <DetailRow label="Evidence level">
             <span className="font-medium">{LEVELS[finding.evidence_level].label}</span>
-            <span className="block text-[12px] text-[var(--text-secondary)]">{LEVELS[finding.evidence_level].meaning}</span>
+            <span className="block text-xs text-secondary">{LEVELS[finding.evidence_level].meaning}</span>
           </DetailRow>
           <DetailRow label="Detected">{formatDateTime(finding.detected_at)}</DetailRow>
         </dl>
-        {pageHref && <Link to={pageHref} className="text-[12px] text-[var(--accent)] hover:underline">Inspect this page</Link>}
+        {pageHref && <Link to={pageHref} className="text-xs text-accent hover:underline">Inspect this page</Link>}
       </DetailSection>
 
       <DetailSection title="Observed">
-        <p className="text-[13px] text-[var(--text-primary)]">{finding.description}</p>
+        <p className="text-sm text-primary">{finding.description}</p>
         {entries.length > 0 ? (
-          <dl className="rounded-[8px] border border-[var(--border)] px-3 py-1">
+          <dl className="divide-y divide-line border-y border-line">
             {entries.map(([key, value]) => (
               <DetailRow key={key} label={evidenceLabel(key)}><span className="break-words">{evidenceValue(key, value)}</span></DetailRow>
             ))}
           </dl>
         ) : (
-          <p className="text-[12px] text-[var(--text-secondary)]">This check records no additional observed values.</p>
+          <p className="text-xs text-secondary">This check records no additional observed values.</p>
         )}
-        <p className="text-[11px] text-[var(--text-secondary)]">In URLs, every query value, fragments and token-like path segments are shown as ***.</p>
+        <p className="text-xs text-muted">In URLs, every query value, fragments and token-like path segments are shown as ***.</p>
       </DetailSection>
 
       {affected && <DetailSection title={affectedPagesTitle(finding.rule_id, finding.affected_pages)}>{affected}</DetailSection>}
 
       {why && (
         <DetailSection title="Why it matters">
-          <p className="text-[13px] text-[var(--text-secondary)]">{why}</p>
+          <p className="text-sm text-secondary">{why}</p>
         </DetailSection>
       )}
 
       <DetailSection title="Recommended action">
-        <p className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[13px] text-[var(--text-primary)]">
+        <p className="rounded-lg bg-subtle px-4 py-3 text-sm text-primary">
           {finding.recommendation}
         </p>
-        <p className="text-[11px] text-[var(--text-secondary)]">From the deterministic rule. Not AI-generated.</p>
+        <p className="text-xs text-muted">From the deterministic rule. Not AI-generated.</p>
       </DetailSection>
     </>
   );
@@ -145,10 +145,10 @@ export function FindingDetail({ projectId, runId, findingId, pageHref, onClose }
         <SheetHeader>
           <SheetTitle>{finding ? finding.title : result.isPending ? 'Finding' : 'Finding not found'}</SheetTitle>
           {finding && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
               <SeverityPill severity={finding.severity} />
               <EvidenceLevelBadge level={finding.evidence_level} describe={false} />
-              <span className="text-[var(--text-secondary)]">{CATEGORY_LABELS[finding.category]}</span>
+              <span className="text-secondary">{CATEGORY_LABELS[finding.category]}</span>
             </div>
           )}
         </SheetHeader>
@@ -161,7 +161,7 @@ export function FindingDetail({ projectId, runId, findingId, pageHref, onClose }
                   ? <AffectedPages projectId={projectId} runId={runId} findingId={finding.id} total={finding.affected_pages} pageHref={pageHref} />
                   : undefined} />
             )
-            : <p className="text-[13px] text-[var(--text-secondary)]">This finding is not part of the analysis being viewed.</p>}
+            : <p className="text-sm text-secondary">This finding is not part of the analysis being viewed.</p>}
         </SheetBody>
       </SheetContent>
     </Sheet>

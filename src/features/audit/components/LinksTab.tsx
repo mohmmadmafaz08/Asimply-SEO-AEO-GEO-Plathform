@@ -29,23 +29,21 @@ const plural = (count: number, one: string, many: string) => `${n(count)} ${coun
 
 function Summary({ overview }: { overview: AuditOverview }) {
   return (
-    <div className="space-y-2 text-[13px] text-[var(--text-secondary)]">
-      <dl aria-label="Internal link check coverage" className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="space-y-3 text-sm text-secondary">
+      <dl aria-label="Internal link check coverage" className="grid gap-x-10 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
         {linkStages(overview).map((stage) => (
-          <div key={stage.key} className="min-w-0">
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[var(--text-primary)]">{stage.label}</dt>
-              <dd className="font-medium tabular-nums text-[var(--text-primary)]">{stage.value === null ? 'Not recorded' : n(stage.value)}</dd>
-            </div>
-            <dd className="text-[12px]">{stage.note}</dd>
+          <div key={stage.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
+            <dt className="text-primary">{stage.label}</dt>
+            <dd className="font-medium tabular-nums text-primary">{stage.value === null ? 'Not recorded' : n(stage.value)}</dd>
+            <dd className="col-span-2 text-xs text-muted">{stage.note}</dd>
           </div>
         ))}
       </dl>
-      <p className="text-[12px]">
+      <p className="max-w-4xl text-xs text-muted">
         Requested means at least one request was attempted; a target refused by robots.txt or the scope rules before its first
         request was not requested. Links found on pages before deduplication are not counted separately.
       </p>
-      <p className="text-[12px]">
+      <p className="max-w-4xl text-xs text-muted">
         A link is called broken only after two 404 or 410 answers at least 30 seconds apart. Restricted access (401, 403), rate limits (429),
         server errors and timeouts are shown separately and are never called broken.
       </p>
@@ -64,15 +62,15 @@ export function LinksTab({ projectId, runId, overview, filters, onFiltersChange,
   }, [staleCursor, pages]);
 
   if (overview.run.scope !== 'site') {
-    return <p className="text-[13px] text-[var(--text-secondary)]">Internal links are checked only in a full-site analysis. This homepage analysis did not check links.</p>;
+    return <p className="text-sm text-secondary">Internal links are checked only in a full-site analysis. This homepage analysis did not check links.</p>;
   }
   if (overview.link_targets.total === 0) {
-    return <p className="text-[13px] text-[var(--text-secondary)]">No internal link targets were recorded for this analysis.</p>;
+    return <p className="text-sm text-secondary">No internal link targets were recorded for this analysis.</p>;
   }
   const data = result.data;
   const first = (pages.pageNumber - 1) * LINKS_PAGE_SIZE + 1;
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <Summary overview={overview} />
       <LinkFilterBar filters={filters} groupCounts={groupOutcomeCounts(overview.link_targets.by_outcome)} onChange={onFiltersChange} />
       {result.isPending ? (
@@ -82,17 +80,17 @@ export function LinksTab({ projectId, runId, overview, filters, onFiltersChange,
       ) : data.total === 0 ? (
         hasLinkFilters(filters)
           ? <NoFilterResults what="link targets" onReset={() => onFiltersChange((latest) => ({ ...EMPTY_LINK_FILTERS, sort: latest.sort }))} />
-          : <p className="text-[13px] text-[var(--text-secondary)]">No internal link targets were recorded for this analysis.</p>
+          : <p className="text-sm text-secondary">No internal link targets were recorded for this analysis.</p>
       ) : (
-        <>
-          <p className="text-[12px] text-[var(--text-secondary)]" aria-live="polite">
+        <div className="space-y-3">
+          <p className="text-xs text-secondary" aria-live="polite">
             Showing {n(first)}–{n(first + data.items.length - 1)} of {plural(data.total, 'matching target', 'matching targets')}
           </p>
           {data.snapshot === 'live' && <Notice>This analysis is still running, so link checks and counts can change while you browse.</Notice>}
           <LinkTable items={data.items} targetHref={targetHref} />
           <Pager label="Link targets" pageNumber={pages.pageNumber} pageSize={LINKS_PAGE_SIZE} total={data.total}
             hasMore={data.hasMore} snapshot={data.snapshot} onPrevious={pages.previous} onNext={() => data.nextCursor && pages.next(data.nextCursor)} />
-        </>
+        </div>
       )}
     </div>
   );

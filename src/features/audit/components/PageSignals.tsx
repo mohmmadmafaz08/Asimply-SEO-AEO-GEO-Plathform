@@ -5,7 +5,7 @@ import { pageState } from './PageSections';
 import { DetailSection, PageUrl } from './primitives';
 
 type Page = AuditPageDetail;
-const note = (text: string) => <p className="text-[12px] text-[var(--text-secondary)]">{text}</p>;
+const note = (text: string) => <p className="text-xs text-secondary">{text}</p>;
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
 /** Language alternates as stored: masked addresses (shown as text), the first 50, with what was not stored counted. */
@@ -20,11 +20,11 @@ export function LanguageSection({ page }: { page: Page }) {
   return (
     <DetailSection title={`Language versions (hreflang)${total > 0 ? ` (${total})` : ''}`}>
       {alternates.length === 0 ? note('No language alternates were declared in the page head.') : (
-        <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Declared language alternates">
+        <ul className="divide-y divide-line border-y border-line" aria-label="Declared language alternates">
           {alternates.map((alternate, index) => (
-            <li key={index} className="flex items-start gap-3 px-3 py-1.5 text-[13px]">
-              <span className="w-20 shrink-0 font-mono text-[12px]">{alternate.hreflang}</span>
-              {alternate.href ? <PageUrl url={alternate.href} /> : <span className="text-[var(--text-secondary)]">No address</span>}
+            <li key={index} className="flex items-start gap-3 px-1 py-1.5 text-sm">
+              <span className="w-20 shrink-0 font-mono text-xs">{alternate.hreflang}</span>
+              {alternate.href ? <PageUrl url={alternate.href} /> : <span className="text-secondary">No address</span>}
             </li>
           ))}
         </ul>
@@ -48,9 +48,9 @@ export function StructuredDataSection({ page }: { page: Page }) {
   return (
     <DetailSection title="Structured data types">
       <ObservedValue state={state}>
-        {types.length === 0 ? <span className="text-[13px] text-[var(--text-secondary)]">No recognised schema.org types found.</span> : (
+        {types.length === 0 ? <span className="text-sm text-secondary">No recognised schema.org types found.</span> : (
           <ul className="flex flex-wrap gap-1.5" aria-label="Recognised schema.org types">
-            {types.map((type) => <li key={type} className="rounded-[4px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[12px]">{type}</li>)}
+            {types.map((type) => <li key={type} className="rounded-sm bg-subtle px-1.5 py-0.5 font-mono text-xs">{type}</li>)}
           </ul>
         )}
       </ObservedValue>
@@ -65,10 +65,10 @@ export function SignalSection({ page }: { page: Page }) {
   return (
     <DetailSection title="Signal collection">
       {page.signal_status === null ? note('This homepage-only analysis did not record collection states; its values were read in full.') : (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-[13px]">
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
           {SIGNAL_FAMILIES.filter((family) => family.id in (page.signal_status ?? {}) || page.fetch_status === 'failed').map((family) => (
             <div key={family.id} className="contents">
-              <dt className="text-[var(--text-secondary)]">{family.label}</dt>
+              <dt className="text-secondary">{family.label}</dt>
               <dd className="text-right"><ObservationBadge state={pageState(page, family.id)} /></dd>
             </div>
           ))}

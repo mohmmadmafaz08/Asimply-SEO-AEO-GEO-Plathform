@@ -13,16 +13,16 @@ type Props = {
 /** Shown in the property picker when no listed property can be selected: how to add and verify the right one. */
 export function PropertyHelp({ expected, hasOthers, checking, onCheckAgain }: Props) {
   return (
-    <div className="space-y-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[13px]" role="note"
+    <div className="space-y-3 rounded-lg bg-subtle p-4 text-sm" role="note"
       aria-labelledby="gsc-property-help-heading">
-      <p id="gsc-property-help-heading" className="font-medium text-[var(--text-primary)]">
+      <p id="gsc-property-help-heading" className="font-medium text-primary">
         {hasOthers ? 'None of the properties this Google account can access covers this website.'
           : 'This Google account has no Search Console properties.'}
       </p>
-      <ol className="list-decimal space-y-1.5 pl-5 text-[var(--text-secondary)]">
+      <ol className="list-decimal space-y-1.5 pl-5 text-secondary">
         <li>
-          In Google Search Console, add a <span className="font-medium text-[var(--text-primary)]">URL prefix</span> property
-          {expected ? <> for exactly <span className="break-all font-mono text-[12px] text-[var(--text-primary)]">{expected}</span></> : ' for this website'}.
+          In Google Search Console, add a <span className="font-medium text-primary">URL prefix</span> property
+          {expected ? <> for exactly <span className="break-all font-mono text-xs text-primary">{expected}</span></> : ' for this website'}.
           A Domain property also works if you can add DNS records for the domain.
         </li>
         <li>
@@ -32,12 +32,12 @@ export function PropertyHelp({ expected, hasOthers, checking, onCheckAgain }: Pr
         <li>Use the Google account you connected here, or give that account access to the property in Search Console.</li>
       </ol>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={onCheckAgain} disabled={checking}>
-          <RefreshCw className={checking ? 'animate-spin' : undefined} aria-hidden="true" />
+        <Button variant="outline" onClick={onCheckAgain} disabled={checking}>
+          <RefreshCw className={checking ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} aria-hidden="true" />
           {checking ? 'Checking…' : 'Check again'}
         </Button>
         <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-2">
+          className="inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-2 hover:underline">
           Open Search Console <ExternalLink className="size-3.5" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span>
         </a>
       </div>

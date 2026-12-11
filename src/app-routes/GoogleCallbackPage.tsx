@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ErrorState } from '@/src/components/shared/States';
-import { Skeleton } from '@/src/components/ui/skeleton';
+import { Loader2 } from 'lucide-react';
+import { Button } from '@/src/components/ui/button';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 import { completeGscConnection } from '@/src/lib/api/seoConnectionApi';
 import { projectPath } from '@/src/features/workspace/sections';
@@ -48,18 +48,22 @@ export default function GoogleCallbackPage() {
   }, [navigate, queryClient]);
 
   return (
-    <div className="mx-auto max-w-xl p-8">
+    <main className="mx-auto max-w-xl px-4 py-16">
       {problem ? (
-        <div className="space-y-4">
-          <ErrorState title="Search Console was not connected" message={problem} />
-          <p className="text-center text-[13px]"><Link to="/app" className="font-medium text-[var(--accent)] hover:underline">Back to your workspace</Link></p>
-        </div>
+        <>
+          <h1 className="text-xl font-semibold tracking-tight text-primary">Search Console was not connected</h1>
+          <p role="alert" className="mt-2 text-sm text-secondary">{problem}</p>
+          <Button asChild variant="outline" className="mt-5"><Link to="/app">Back to your workspace</Link></Button>
+        </>
       ) : (
-        <div className="space-y-3" role="status" aria-label="Completing the Google authorization">
-          <p className="text-[14px] text-[var(--text-primary)]">Completing the Search Console connection…</p>
-          <Skeleton className="h-24 w-full" />
-        </div>
+        <>
+          <h1 className="text-xl font-semibold tracking-tight text-primary">Connecting Search Console</h1>
+          <p role="status" className="mt-2 flex items-center gap-2 text-sm text-secondary">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            Completing the Google authorization…
+          </p>
+        </>
       )}
-    </div>
+    </main>
   );
 }

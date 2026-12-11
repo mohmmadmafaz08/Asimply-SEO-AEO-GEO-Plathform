@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
+import { Section } from '@/src/components/shared/Section';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 import { BusinessContextForm } from '@/src/features/onboarding/BusinessContextForm';
 import { canEditProject, useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
@@ -12,26 +11,22 @@ export function BusinessContextTab() {
   const queryClient = useQueryClient();
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Business context</CardTitle>
-        <CardDescription>
+    <Section
+      title="Business context"
+      description={(
+        <>
           Industry, locations, products, audience and competitors for {project.domain}. After a change, you can{' '}
-          <Link to={projectPath(project.id)} className="text-[var(--accent)] hover:underline">run the analysis again</Link>{' '}
+          <Link to={projectPath(project.id)} className="text-accent underline underline-offset-2">run the analysis again</Link>{' '}
           on Overview.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <BusinessContextForm
-          projectId={project.id}
-          canEdit={canEditProject(role)}
-          submitLabel="Save changes"
-          onSaved={async () => {
-            await queryClient.invalidateQueries({ queryKey: queryKeys.businessContext(project.id) });
-            toast.success('Business context saved');
-          }}
-        />
-      </CardContent>
-    </Card>
+        </>
+      )}
+    >
+      <BusinessContextForm
+        projectId={project.id}
+        canEdit={canEditProject(role)}
+        submitLabel="Save changes"
+        onSaved={() => queryClient.invalidateQueries({ queryKey: queryKeys.businessContext(project.id) })}
+      />
+    </Section>
   );
 }

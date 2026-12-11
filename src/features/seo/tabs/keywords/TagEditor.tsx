@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { parseTags } from '@/src/lib/api/seoKeywords';
@@ -19,10 +20,10 @@ export function TagEditor({ projectId, id, keyword, tags, canEdit }: { projectId
   if (!editing) {
     return (
       <div className="flex flex-wrap items-center gap-1">
-        {tags.length === 0 && <span className="text-[12px] text-[var(--text-muted)]">No tags</span>}
-        {tags.map((tag) => <span key={tag} className="rounded-[4px] border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">{tag}</span>)}
+        {tags.length === 0 && <span className="text-xs text-muted">No tags</span>}
+        {tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}
         {canEdit && (
-          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" aria-label={`Edit tags for ${keyword}`}
+          <Button size="sm" variant="ghost" aria-label={`Edit tags for ${keyword}`}
             onClick={() => { setText(tags.join(', ')); setProblem(null); setEditing(true); }}>Edit tags</Button>
         )}
       </div>
@@ -32,11 +33,11 @@ export function TagEditor({ projectId, id, keyword, tags, canEdit }: { projectId
     <form onSubmit={submit} className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5">
         <Input value={text} onChange={(event) => setText(event.target.value)} aria-label={`Tags for ${keyword}, separated by commas`}
-          placeholder="pricing, priority" className="h-7 text-[12px]" autoFocus />
-        <Button size="sm" type="submit" className="h-7" disabled={update.isPending}>Save</Button>
-        <Button size="sm" type="button" variant="ghost" className="h-7" onClick={() => setEditing(false)}>Cancel</Button>
+          placeholder="pricing, priority" className="max-w-xs" autoFocus />
+        <Button type="submit" variant="outline" loading={update.isPending}>Save</Button>
+        <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
       </div>
-      {(problem || update.error) && <p role="alert" className="text-[11px] text-[var(--critical)]">{problem ?? errorMessage(update.error, 'Could not save the tags.')}</p>}
+      {(problem || update.error) && <p role="alert" className="text-xs text-critical">{problem ?? errorMessage(update.error, 'Could not save the tags.')}</p>}
     </form>
   );
 }

@@ -34,8 +34,8 @@ function StoredLine({ overview }: { overview: AuditOverview }) {
   const stored = storedCounts(overview);
   return (
     <div className="space-y-1">
-      <p className="text-[13px] text-[var(--text-secondary)]">
-        <span className="font-medium text-[var(--text-primary)]">{plural(stored.website, 'website issue', 'website issues')}</span>
+      <p className="text-sm text-secondary">
+        <span className="font-medium text-primary">{plural(stored.website, 'website issue', 'website issues')}</span>
         {' · '}{plural(stored.limitations, 'analysis limitation', 'analysis limitations')} stored for this analysis
       </p>
       {stored.omitted > 0 && (
@@ -80,7 +80,7 @@ export function IssuesTab({ projectId, runId, scope, overview, filters, onFilter
             <ErrorState message={errorMessage(findings.error, 'Could not load findings.')} onRetry={() => void findings.refetch()} />
           ) : (
             <>
-              <p className="text-[12px] text-[var(--text-secondary)]" aria-live="polite">
+              <p className="text-xs text-secondary" aria-live="polite">
                 {data.total === 0 ? 'No matching findings'
                   : `Showing ${first.toLocaleString('en')}–${(first + data.items.length - 1).toLocaleString('en')} of ${plural(data.total, 'matching finding', 'matching findings')}`}
               </p>

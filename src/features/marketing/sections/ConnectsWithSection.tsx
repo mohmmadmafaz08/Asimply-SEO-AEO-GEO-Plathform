@@ -1,31 +1,20 @@
 import { MARKETING_CONFIG } from '@/src/lib/config';
-import { FramedBand, SectionEyebrow } from '../SectionFrame';
+import { cn } from '@/src/lib/utils';
+import { SITE_WIDTH } from '../MarketingSection';
 
 export function ConnectsWithSection() {
   const { connectsWith } = MARKETING_CONFIG;
-
   return (
-    <FramedBand>
-      <div className="px-5 py-10 sm:px-10 sm:py-12 lg:px-14">
-        <div className="text-center">
-          <SectionEyebrow>{connectsWith.eyebrow}</SectionEyebrow>
+    <section aria-label={connectsWith.title} className="border-t border-line">
+      <div className={cn(SITE_WIDTH, 'grid gap-4 py-10 md:grid-cols-[200px_minmax(0,1fr)]')}>
+        <h2 className="text-base font-semibold text-primary">{connectsWith.title}</h2>
+        <div>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 text-base text-secondary">
+            {connectsWith.providers.map((name) => <li key={name}>{name}</li>)}
+          </ul>
+          <p className="mt-3 text-xs text-muted">{connectsWith.note}</p>
         </div>
-
-        <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-          {connectsWith.providers.map((name) => (
-            <li
-              key={name}
-              className="text-[14px] font-medium tracking-[-0.01em] text-[#5B606B]"
-            >
-              {name}
-            </li>
-          ))}
-        </ul>
-
-        <p className="mt-5 text-center text-[12px] text-[#5B606B]">
-          {connectsWith.note}
-        </p>
       </div>
-    </FramedBand>
+    </section>
   );
 }

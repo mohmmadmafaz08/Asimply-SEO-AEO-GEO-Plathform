@@ -15,7 +15,7 @@ export function RefreshInsightsButton({ view, label = 'Refresh insights' }: { vi
       <Button size="sm" variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
         <RefreshCw className={refresh.isPending ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} aria-hidden="true" />{refresh.isPending ? 'Refreshing…' : label}
       </Button>
-      {refresh.error && <p role="alert" className="text-[12px] text-[var(--critical)]">{errorMessage(refresh.error, 'Could not refresh the insights.')}</p>}
+      {refresh.error && <p role="alert" className="text-xs text-critical">{errorMessage(refresh.error, 'Could not refresh the insights.')}</p>}
     </div>
   );
 }
@@ -28,12 +28,12 @@ export function TopOpportunities({ view }: { view: SeoView }) {
       {result.isPending ? <InlineLoading label="Loading opportunities" />
         : result.isError || !result.data ? <InlineError message={errorMessage(result.error, 'Could not load opportunities.')} onRetry={() => void result.refetch()} />
         : result.data.insights === null ? (
-          <div className="space-y-2 text-[13px] text-[var(--text-secondary)]">
+          <div className="space-y-2 text-sm text-secondary">
             <p>Insights have not been generated for this project yet. They are built from Search Console data, the latest Website Audit and the business context.</p>
             <RefreshInsightsButton view={view} label="Generate insights" />
           </div>
         )
-        : result.data.items.length === 0 ? <p className="text-[13px] text-[var(--text-secondary)]">The current rules found no open opportunities in the available data.</p>
+        : result.data.items.length === 0 ? <p className="text-sm text-secondary">The current rules found no open opportunities in the available data.</p>
         : <RecommendationItems items={result.data.items} onOpen={(id) => view.update({ rec: id })} />}
     </Panel>
   );

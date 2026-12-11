@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/src/components/ui/button';
 import { EmptyState, ErrorState } from '@/src/components/shared/States';
-import { cn } from '@/src/lib/utils';
+import { PageHeader } from '@/src/components/layout/PageHeader';
+import { SectionTabs } from '@/src/components/layout/SectionTabs';
 import { canEditProject, useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { useAnalysisRuns, useStartAnalysis } from '@/src/features/analysis/useAnalysisRuns';
 import { siteAnalysisOffered } from '@/src/features/analysis/siteAnalysisFlag';
@@ -25,13 +25,6 @@ export function WebsiteAudit() {
   useRefreshHistoryOnRunChange(project.id, runs.data);
   const selection = selectRun(runs.data?.latestSucceeded ?? null, search.runId);
   const run = useAuditRun(project.id, selection.runId);
-  const nav = useRef<HTMLElement>(null);
-  // Six tabs scroll sideways on small screens: keep the current one in view (the strip only, never the page).
-  useEffect(() => {
-    const strip = nav.current;
-    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (strip && current) strip.scrollLeft = Math.max(0, current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2);
-  }, [tab, runs.isPending]);
 
   // /audit/compare is part of Analysis History (M4.8), not a tab of its own.
   const comparing = tab === 'compare';
@@ -47,7 +40,16 @@ export function WebsiteAudit() {
   const update = (change: AuditSearchChange) =>
     setParams(applyAuditChange(new URLSearchParams(window.location.search), change), { replace: true });
 
-  if (runs.isPending) return <AuditSkeleton />;
+  const tabs = <SectionTabs label="Website Audit sections" activeId={activeTab} tabs={AUDIT_TABS.map((item) => ({ ...item, href: href(item.id) }))} />;
+  if (runs.isPending) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Website Audit" description="Technical and on-page checks of your verified website, from persisted analysis results." />
+        {tabs}
+        <AuditSkeleton />
+      </div>
+    );
+  }
   if (runs.isError) {
     return (
       <ErrorState title="Could not load the website audit"
@@ -96,24 +98,13 @@ export function WebsiteAudit() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <AuditHeader domain={project.domain} summary={summary} viewedRun={run.data ?? null}
         isHistorical={selection.isHistorical && Boolean(run.data)} latestHref={auditPath(project.id, activeTab)} historyHref={href('history')}
         canStart={canStart} starting={start.isPending}
         startError={start.error instanceof Error ? start.error.message : null} onStart={() => start.mutate('homepage')}
           onStartSite={siteAnalysisOffered ? () => start.mutate('site') : undefined} />
-      <nav ref={nav} aria-label="Website Audit sections" className="relative flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {AUDIT_TABS.map((item) => (
-          <Link key={item.id} to={href(item.id)}
-            aria-current={item.id === activeTab ? 'page' : undefined}
-            className={cn('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-medium transition-colors',
-              item.id === activeTab ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]')}>
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-      {body()}
+      {tabs}      {body()}
     </div>
   );
 }

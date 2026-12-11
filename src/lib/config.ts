@@ -153,7 +153,6 @@ export const MARKETING_CONFIG = {
     ctaHref: '/signup',
   },
   hero: {
-    eyebrow: 'SEO · AEO · GEO Platform',
     headline: 'Your AI-powered engine for search growth.',
     subheadline:
       'Optimize your website for Google, answer engines and AI-powered discovery, all from one autonomous platform.',
@@ -163,7 +162,7 @@ export const MARKETING_CONFIG = {
     mockupLabel: 'Illustrative example',
   },
   connectsWith: {
-    eyebrow: 'Connects with',
+    title: 'Connects with',
     providers: [
       'Google Search Console',
       'Google Analytics 4',
@@ -176,7 +175,6 @@ export const MARKETING_CONFIG = {
     note: 'Integrations are connected from your dashboard. Availability varies by plan.',
   },
   capabilities: {
-    eyebrow: 'Capabilities',
     title: 'Built for traditional search, answer engines, and AI synthesis',
     items: [
       {
@@ -203,58 +201,41 @@ export const MARKETING_CONFIG = {
     ],
   },
   howItWorks: {
-    eyebrow: 'How it works',
     title: 'Five structured stages from verification to live check',
     stages: [
       {
         id: 'connect',
-        step: '01',
         title: 'Connect and verify your site',
         description:
           'Add your domain and confirm ownership via DNS TXT record, HTML meta tag, or root verification file before any crawl begins.',
-        visualTitle: 'Domain ownership check',
-        visualDetail: 'DNS TXT · HTML meta · Verification file',
       },
       {
         id: 'analyse',
-        step: '02',
         title: 'Analyse and score',
         description:
           'Audit pages for technical SEO issues, answer structure readiness, JSON-LD validity, and optional Search Console telemetry.',
-        visualTitle: 'Technical & AEO diagnostics',
-        visualDetail: 'Crawl depth, status codes, schema, headings',
       },
       {
         id: 'plan',
-        step: '03',
         title: 'Review a ranked plan',
         description:
           'Inspect findings sorted by estimated impact and implementation effort with plain-language explanations and copy-ready snippets.',
-        visualTitle: 'Impact vs effort queue',
-        visualDetail: 'Critical, high, medium, and low priority',
       },
       {
         id: 'approve',
-        step: '04',
         title: 'Approve and apply changes',
         description:
           'Review exact before/after diffs in AI Autopilot. Low-risk or approved updates can deploy via WordPress or export cleanly.',
-        visualTitle: 'Approval-gated diff review',
-        visualDetail: 'Explicit confirmation for sensitive rules',
       },
       {
         id: 'verify',
-        step: '05',
         title: 'Verify and measure',
         description:
           'Every executed change is re-fetched live to confirm it applied accurately, while Search Console metrics stay separated from AI estimates.',
-        visualTitle: 'Post-execution verification',
-        visualDetail: 'Verified live fetch · Rollback snapshot stored',
       },
     ],
   },
-  autopilotDark: {
-    eyebrow: 'Governance',
+  governance: {
     title: 'AI Autopilot. You stay in control.',
     columns: [
       {
@@ -273,7 +254,6 @@ export const MARKETING_CONFIG = {
     footnote: 'Deleting pages or content is always manual.',
   },
   measuredVsEstimated: {
-    eyebrow: 'Data integrity',
     title: 'Measured vs estimated',
     explanation: `${PRODUCT_NAME} keeps deterministic search telemetry strictly separate from probabilistic AI sampling so your team never mistakes an estimate for a guaranteed ranking.`,
     measured: {
@@ -297,21 +277,10 @@ export const MARKETING_CONFIG = {
       ],
     },
   },
-  byTheNumbers: {
-    eyebrow: 'Architecture',
-    caption: 'Product facts, not results.',
-    items: [
-      { value: '3', label: 'search surfaces covered' },
-      { value: '6', label: 'specialist AI agents' },
-      { value: '5', label: 'stages from audit to verified result' },
-    ],
-  },
   pricing: {
-    eyebrow: 'Pricing',
     title: 'Plans built around verified sites and crawl depth',
   },
   faq: {
-    eyebrow: 'FAQ',
     title: 'Common questions',
     items: [
       {
@@ -362,7 +331,7 @@ export const MARKETING_CONFIG = {
           { label: 'Capabilities', href: '#product' },
           { label: 'How it works', href: '#how-it-works' },
           { label: 'Pricing', href: '#pricing' },
-          { label: 'FAQ', href: '#faq' },
+          { label: 'FAQ and data handling', href: '#faq' },
         ],
       },
       {
@@ -372,14 +341,6 @@ export const MARKETING_CONFIG = {
           { label: 'Walkthrough', href: '/how-it-works' },
           { label: 'Log in', href: '/login' },
           { label: 'Start Free', href: '/signup' },
-        ],
-      },
-      {
-        title: 'Legal',
-        links: [
-          { label: 'Privacy policy', href: '/signup' },
-          { label: 'Terms of service', href: '/signup' },
-          { label: 'Data handling', href: '#faq' },
         ],
       },
     ],

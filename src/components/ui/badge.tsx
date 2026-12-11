@@ -2,23 +2,22 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/src/lib/utils';
 
+// A badge names a state (Verified, Failed, AI-generated). It is not decoration: plain metadata is plain text.
 const badgeVariants = cva(
-  'inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-[4px] border px-1.5 py-0.5 text-[11px] font-medium leading-4',
+  'inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 text-2xs font-medium',
   {
     variants: {
       variant: {
-        neutral: 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]',
-        accent: 'border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)]',
-        critical: 'border-[var(--critical)]/30 bg-[var(--critical-soft)] text-[var(--critical)]',
-        high: 'border-[var(--high)]/30 bg-[var(--high-soft)] text-[var(--high)]',
-        medium: 'border-[var(--medium)]/30 bg-[var(--medium-soft)] text-[var(--medium)]',
-        low: 'border-[var(--low)]/30 bg-[var(--low-soft)] text-[var(--low)]',
-        success: 'border-[var(--success)]/30 bg-[var(--success-soft)] text-[var(--success)]',
+        neutral: 'bg-track text-secondary',
+        accent: 'bg-accent-soft text-accent',
+        critical: 'bg-critical-soft text-critical',
+        high: 'bg-high-soft text-high',
+        medium: 'bg-medium-soft text-medium',
+        low: 'bg-low-soft text-low',
+        success: 'bg-success-soft text-success',
       },
     },
-    defaultVariants: {
-      variant: 'neutral',
-    },
+    defaultVariants: { variant: 'neutral' },
   }
 );
 

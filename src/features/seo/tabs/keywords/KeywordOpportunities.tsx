@@ -27,8 +27,8 @@ export function KeywordOpportunities({ view }: { view: SeoView }) {
   const result = useSeoRecommendations(view.projectId, { filters, cursor: pages.cursor, limit: PAGE_SIZE });
   const data = result.data;
   return (
-    <div className="space-y-3">
-      <p className="text-[12px] leading-5 text-[var(--text-secondary)]">
+    <div className="space-y-4">
+      <p className="max-w-3xl text-sm text-secondary">
         Built from measured Search Console queries only: no search volume, keyword difficulty or traffic estimates are used or shown. Open an item to
         see its evidence, the thresholds it used and how to validate a change.
       </p>

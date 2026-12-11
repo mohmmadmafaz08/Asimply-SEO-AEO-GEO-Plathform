@@ -1,6 +1,6 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
+import { Section } from '@/src/components/shared/Section';
 import { useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
-import { SettingsRow } from './SettingsRow';
+import { SettingsList, SettingsRow } from './SettingsRow';
 
 const PLAN_LABELS = {
   starter: 'Starter',
@@ -12,19 +12,13 @@ const PLAN_LABELS = {
 export function BillingTab() {
   const { organization } = useWorkspace();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Billing</CardTitle>
-        <CardDescription>Plan for {organization.name}.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <dl className="divide-y divide-[var(--border)]">
-          <SettingsRow label="Plan">{PLAN_LABELS[organization.planId]}</SettingsRow>
-        </dl>
-        <p className="text-[13px] text-[var(--text-secondary)]">
-          Billing is not set up yet. There is no payment method, invoice or usage history to show.
-        </p>
-      </CardContent>
-    </Card>
+    <Section title="Billing" description={`Plan for ${organization.name}.`}>
+      <SettingsList>
+        <SettingsRow label="Plan">{PLAN_LABELS[organization.planId]}</SettingsRow>
+      </SettingsList>
+      <p className="mt-3 text-sm text-secondary">
+        Billing is not set up yet. There is no payment method, invoice or usage history to show.
+      </p>
+    </Section>
   );
 }

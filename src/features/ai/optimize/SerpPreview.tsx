@@ -16,12 +16,12 @@ function displayUrl(url: string): string {
 
 export function SerpPreview({ url, title, description, label }: { url: string; title: string | null; description: string | null; label: string }) {
   return (
-    <figure className="space-y-1 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-3">
-      <figcaption className="text-[11px] font-medium text-[var(--text-muted)]">{label}</figcaption>
-      <p className="truncate text-[12px] text-[var(--text-secondary)]">{displayUrl(url)}</p>
-      <p className="text-[16px] leading-6 text-[#1a0dab] dark:text-[#8ab4f8]">{title ? cut(title, TITLE_MAX) : <em className="text-[var(--text-muted)]">No title</em>}</p>
-      <p className="text-[13px] leading-5 text-[var(--text-secondary)]">
-        {description ? cut(description, DESCRIPTION_MAX) : <em className="text-[var(--text-muted)]">No meta description: Google chooses text from the page.</em>}
+    <figure className="space-y-1 rounded-md border border-line bg-surface p-3">
+      <figcaption className="text-xs text-muted">{label}</figcaption>
+      <p className="truncate text-xs text-secondary">{displayUrl(url)}</p>
+      <p className="text-lg text-info">{title ? cut(title, TITLE_MAX) : <em className="text-muted">No title</em>}</p>
+      <p className="text-sm text-secondary">
+        {description ? cut(description, DESCRIPTION_MAX) : <em className="text-muted">No meta description: Google chooses text from the page.</em>}
       </p>
     </figure>
   );
@@ -29,10 +29,10 @@ export function SerpPreview({ url, title, description, label }: { url: string; t
 
 export function LengthHint({ kind, length }: { kind: string; length: number }) {
   const range = kind === 'seo_title' ? [30, 60] : kind === 'meta_description' ? [120, 160] : null;
-  if (!range) return <span className="text-[11px] text-[var(--text-muted)]">{length} characters</span>;
+  if (!range) return <span className="text-xs text-muted">{length} characters</span>;
   const within = length >= range[0] && length <= range[1];
   return (
-    <span className={`text-[11px] ${within ? 'text-[var(--text-muted)]' : 'text-[var(--medium)]'}`}>
+    <span className={`text-xs ${within ? 'text-muted' : 'text-medium'}`}>
       {length} characters (guide: {range[0]}–{range[1]}){within ? '' : ' · may be shortened or look thin in results'}
     </span>
   );

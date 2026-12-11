@@ -11,7 +11,7 @@ import { Panel } from '../components/Panel';
 import { CoverageNote, MeasuredLabel } from '../components/primitives';
 import { RowTable } from '../components/RowTable';
 import { SearchDataState } from '../components/SearchDataState';
-import { TrendChart } from '../components/TrendChart';
+import { LazyTrendChart } from '../components/LazyTrendChart';
 
 const DEVICE_LABELS: Record<string, string> = { DESKTOP: 'Desktop', MOBILE: 'Mobile', TABLET: 'Tablet' };
 // Search Console reports countries as ISO 3166-1 alpha-3 codes; they are shown as reported.
@@ -24,14 +24,14 @@ function Breakdown({ view, scope, dimension }: { view: SeoView; scope: SeoScope;
     <Panel title={title} label={<MeasuredLabel>Measured</MeasuredLabel>}>
       {rows.isPending ? <InlineLoading label={`Loading ${title.toLowerCase()}`} />
         : rows.isError || !rows.data ? <InlineError message={errorMessage(rows.error, 'Could not load the breakdown.')} onRetry={() => void rows.refetch()} />
-        : rows.data.items.length === 0 ? <p className="text-[13px] text-[var(--text-secondary)]">No rows in this range.</p>
+        : rows.data.items.length === 0 ? <p className="text-sm text-secondary">No rows in this range.</p>
         : (
           <div className="space-y-2">
             <RowTable items={rows.data.items} keyLabel={dimension === 'device' ? 'Device' : 'Country'} caption={`Search performance ${title.toLowerCase()}`}
               comparing={scope.range.compareStart !== null}
               renderKey={(item) => (dimension === 'device' ? DEVICE_LABELS[item.key] ?? item.key : countryLabel(item.key))} />
             {rows.data.total > rows.data.returned && (
-              <p className="text-[12px] text-[var(--text-secondary)]">Showing the top {rows.data.returned} of {rows.data.total} by clicks.</p>
+              <p className="text-xs text-secondary">Showing the top {rows.data.returned} of {rows.data.total} by clicks.</p>
             )}
             <CoverageNote coverage={rows.data.coverage} />
           </div>
@@ -56,15 +56,15 @@ export function PerformanceTab({ view }: { view: SeoView }) {
       onRetry={() => void performance.refetch()} />;
   }
   return (
-    <div className="space-y-5">
+    <div className="space-y-10">
       <Panel title="Totals" label={<MeasuredLabel />}>
         <KpiTiles performance={performance.data} />
       </Panel>
       <Panel title="Daily trend" label={<MeasuredLabel>Measured · final days only</MeasuredLabel>}>
-        <TrendChart performance={performance.data} />
+        <LazyTrendChart performance={performance.data} />
       </Panel>
       <ChangesPanel view={view} scope={scope} />
-      <div className="grid gap-5 2xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-10 2xl:grid-cols-2">
         <Breakdown view={view} scope={scope} dimension="device" />
         <Breakdown view={view} scope={scope} dimension="country" />
       </div>

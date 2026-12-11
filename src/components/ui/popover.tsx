@@ -3,6 +3,9 @@ import * as PopoverPrimitive from '@radix-ui/react-popover';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { cn } from '@/src/lib/utils';
 
+const FLOATING =
+  'z-50 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-raised shadow-md outline-none data-[state=open]:animate-pop-in data-[state=closed]:animate-fade-out';
+
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
 
@@ -17,10 +20,8 @@ export function PopoverContent({
       <PopoverPrimitive.Content
         align={align}
         sideOffset={sideOffset}
-        className={cn(
-          'z-50 w-80 rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] p-3 shadow-lg outline-none',
-          className
-        )}
+        collisionPadding={8}
+        className={cn(FLOATING, 'w-80 p-3', className)}
         {...props}
       />
     </PopoverPrimitive.Portal>
@@ -39,10 +40,8 @@ export function DropdownMenuContent({
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
-        className={cn(
-          'z-50 min-w-[200px] rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] p-1 shadow-lg outline-none',
-          className
-        )}
+        collisionPadding={8}
+        className={cn(FLOATING, 'min-w-[200px] p-1', className)}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
@@ -56,7 +55,7 @@ export function DropdownMenuItem({
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
-        'flex cursor-pointer select-none items-center gap-2 rounded-[5px] px-2.5 py-1.5 text-[13px] text-[var(--text-primary)] outline-none focus:bg-[var(--surface-subtle)]',
+        'flex min-h-8 select-none items-center gap-2 rounded-sm px-2 py-1 text-sm text-primary outline-none data-[disabled]:pointer-events-none data-[highlighted]:bg-hover data-[disabled]:opacity-50 pointer-coarse:min-h-10',
         className
       )}
       {...props}
@@ -68,10 +67,5 @@ export function DropdownMenuSeparator({
   className,
   ...props
 }: React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Separator>) {
-  return (
-    <DropdownMenuPrimitive.Separator
-      className={cn('my-1 h-px bg-[var(--border)]', className)}
-      {...props}
-    />
-  );
+  return <DropdownMenuPrimitive.Separator className={cn('-mx-1 my-1 h-px bg-track', className)} {...props} />;
 }

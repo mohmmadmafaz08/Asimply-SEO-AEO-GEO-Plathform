@@ -32,10 +32,10 @@ function AddKeyword({ view }: { view: SeoView }) {
     <form onSubmit={submit} className="flex flex-col gap-1">
       <div className="flex gap-1.5">
         <Input value={text} onChange={(event) => setText(event.target.value)} maxLength={200} aria-label="Keyword to track" placeholder="Add a keyword to track"
-          className="h-8 sm:w-64" />
-        <Button size="sm" type="submit" disabled={save.isPending || !normalizeKeyword(text)}><Plus className="h-3.5 w-3.5" aria-hidden="true" />Add</Button>
+          className="sm:w-64" />
+        <Button type="submit" variant="outline" loading={save.isPending} disabled={!normalizeKeyword(text)}>{!save.isPending && <Plus className="h-3.5 w-3.5" aria-hidden="true" />}Add</Button>
       </div>
-      {save.error && <p role="alert" className="text-[12px] text-[var(--critical)]">{errorMessage(save.error, 'Could not save the keyword.')}</p>}
+      {save.error && <p role="alert" className="text-xs text-critical">{errorMessage(save.error, 'Could not save the keyword.')}</p>}
     </form>
   );
 }
@@ -51,20 +51,20 @@ export function SavedKeywords({ view }: { view: SeoView }) {
   const comparing = scope.range.compareStart !== null;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <FilterRow>
         <SearchBox value={search.q} onChange={(q) => view.update({ q })} label="Search saved keywords" placeholder="Search saved keywords" />
         {view.canEdit && <AddKeyword view={view} />}
       </FilterRow>
       {result.data && result.data.tags.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
-          <span className="mr-1 text-[12px] text-[var(--text-secondary)]">Tag</span>
+          <span className="mr-1 text-xs text-muted">Tag</span>
           {result.data.tags.map((tag) => (
             <ToggleChip key={tag} pressed={search.tag === tag} onClick={() => view.update({ tag: search.tag === tag ? null : tag })}>{tag}</ToggleChip>
           ))}
         </div>
       )}
-      {reason && <p className="text-[12px] text-[var(--text-secondary)]">{reason}</p>}
+      {reason && <p className="text-xs text-secondary">{reason}</p>}
       {result.isPending ? <InlineLoading label="Loading saved keywords" />
         : result.isError || !result.data ? <InlineError message={errorMessage(result.error, 'Could not load saved keywords.')} onRetry={() => void result.refetch()} />
         : result.data.total === 0 ? (
@@ -74,25 +74,25 @@ export function SavedKeywords({ view }: { view: SeoView }) {
             actionLabel={filters.q || filters.tag ? 'Clear filters' : undefined} onAction={() => view.update({ q: null, tag: null })} />
         ) : (
           <>
-            <p className="text-[12px] text-[var(--text-secondary)]">{result.data.total} saved · sorted A–Z</p>
-            <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Saved keywords">
+            <p className="text-xs text-muted">{result.data.total} saved · sorted A–Z</p>
+            <ul className="divide-y divide-line rounded-lg border border-line" aria-label="Saved keywords">
               {result.data.items.map((item) => (
-                <li key={item.id} className="space-y-2 px-3 py-3">
+                <li key={item.id} className="space-y-2 px-4 py-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
                         {item.observed_in_range
-                          ? <button type="button" className="text-left text-[var(--text-primary)] hover:underline" onClick={() => view.update({ query: item.key_hash })}>{item.keyword}</button>
-                          : <span className="text-[var(--text-primary)]">{item.keyword}</span>}
+                          ? <button type="button" className="text-left text-primary hover:underline" onClick={() => view.update({ query: item.key_hash })}>{item.keyword}</button>
+                          : <span className="text-primary">{item.keyword}</span>}
                         <IntentBadge intent={item.intent} signals={item.intent_signals} />
                       </div>
-                      <p className="text-[11px] text-[var(--text-secondary)]">
+                      <p className="text-xs text-muted">
                         {SOURCE_TEXT[item.source]}{!item.observed_in_range && view.webScope && ' · not observed in Search Console in this range'}
                       </p>
                     </div>
                     <SaveKeywordButton view={view} keyword={item.keyword} source="search_console" savedId={item.id} />
                   </div>
-                  <dl className="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-5">
+                  <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
                     <Stat label="Clicks" value={formatCount(item.current?.clicks)} />
                     <Stat label="Impressions" value={formatCount(item.current?.impressions)} />
                     <Stat label="CTR" value={formatCtr(item.current?.ctr)} />

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowRight } from 'lucide-react';
 import type { Comparison } from '@/src/lib/api/auditLinkSchemas';
 import { formatDateTime } from '@/src/lib/utils';
 import { auditPath } from '../auditParams';
@@ -17,8 +16,8 @@ const number = (value: number) => value.toLocaleString('en');
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-[var(--text-secondary)]">{label}</dt>
-      <dd className="min-w-0 text-right text-[var(--text-primary)]">{children}</dd>
+      <dt className="text-secondary">{label}</dt>
+      <dd className="min-w-0 text-right text-primary">{children}</dd>
     </div>
   );
 }
@@ -40,7 +39,7 @@ function PageFacts({ projectId, runId }: { projectId: string; runId: string }) {
       <Fact label="Pages skipped">
         {number(summary.pages_skipped)}
         {reasons.length > 0 && (
-          <span className="block text-[11px] text-[var(--text-secondary)]">
+          <span className="block text-xs text-muted">
             {reasons.map(([reason, count]) => `${SKIP_REASONS[reason] ?? reason}: ${number(count)}`).join(' · ')}
           </span>
         )}
@@ -51,12 +50,12 @@ function PageFacts({ projectId, runId }: { projectId: string; runId: string }) {
 
 function RunCard({ projectId, role, run }: { projectId: string; role: 'Baseline' | 'Current'; run: ComparedRun }) {
   return (
-    <section aria-label={`${role} analysis`} className="min-w-0 flex-1 space-y-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-3 text-[12px]">
+    <section aria-label={`${role} analysis`} className="min-w-0 flex-1 space-y-2.5 px-4 py-3.5 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
-          {role} <span className="font-mono font-normal text-[var(--text-secondary)]">{runReference(run.id)}</span>
+        <h3 className="text-sm font-semibold text-primary">
+          {role} <span className="font-mono font-normal text-secondary">{runReference(run.id)}</span>
         </h3>
-        <Link to={auditPath(projectId, 'overview', { runId: run.id })} className="font-medium text-[var(--accent)] hover:underline">
+        <Link to={auditPath(projectId, 'overview', { runId: run.id })} className="font-medium text-accent hover:underline">
           Open results<span className="sr-only"> of the {role.toLowerCase()} analysis</span>
         </Link>
       </div>
@@ -75,11 +74,8 @@ function RunCard({ projectId, role, run }: { projectId: string; role: 'Baseline'
 /** Baseline (older) on the left or top, current (newer) on the right or below: the direction of every change shown. */
 export function CompareRunBand({ projectId, comparison }: { projectId: string; comparison: Comparison }) {
   return (
-    <div className="flex flex-col items-stretch gap-2 md:flex-row md:items-center">
+    <div className="flex flex-col divide-y divide-line rounded-lg border border-line md:flex-row md:divide-x md:divide-y-0">
       <RunCard projectId={projectId} role="Baseline" run={comparison.runs.base} />
-      <span className="flex justify-center text-[var(--text-secondary)]" aria-hidden="true">
-        <ArrowDown className="h-4 w-4 md:hidden" /><ArrowRight className="hidden h-4 w-4 md:block" />
-      </span>
       <RunCard projectId={projectId} role="Current" run={comparison.runs.compared} />
     </div>
   );

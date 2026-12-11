@@ -18,9 +18,9 @@ function AppRoot() {
     return (
       <main
         role="alert"
-        className="flex min-h-screen items-center justify-center bg-[var(--surface-subtle)] px-6 text-center"
+        className="flex min-h-screen items-center justify-center bg-subtle px-6 text-center"
       >
-        <p className="max-w-lg text-sm text-[var(--text-secondary)]">
+        <p className="max-w-lg text-sm text-secondary">
           Clerk is not configured. Add <code>VITE_CLERK_PUBLISHABLE_KEY</code> from your
           selected Clerk application to the root <code>.env.local</code>, then restart the
           development server.

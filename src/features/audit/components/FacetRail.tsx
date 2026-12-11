@@ -20,7 +20,7 @@ function toggle<T>(list: T[], value: T): T[] {
 function Group({ legend, children }: { legend: string; children: ReactNode }) {
   return (
     <fieldset className="space-y-0.5">
-      <legend className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{legend}</legend>
+      <legend className="mb-1 px-1.5 text-sm font-semibold text-primary">{legend}</legend>
       {children}
     </fieldset>
   );
@@ -31,11 +31,11 @@ function Option({ type = 'checkbox', name, checked, count, onChange, children }:
   type?: 'checkbox' | 'radio'; name?: string; checked: boolean; count: number | undefined; onChange: () => void; children: ReactNode;
 }) {
   return (
-    <label className={cn('flex cursor-pointer items-center gap-2 rounded-[6px] px-1.5 py-1 text-[13px] hover:bg-[var(--surface-subtle)]',
-      'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)]')}>
-      <input type={type} name={name} checked={checked} onChange={onChange} className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]" />
-      <span className={cn('min-w-0 flex-1', count === 0 && !checked ? 'text-[var(--text-secondary)]' : 'text-[var(--text-primary)]')}>{children}</span>
-      <span className="tabular-nums text-[12px] text-[var(--text-secondary)]">{count ?? '–'}</span>
+    <label className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-hover pointer-coarse:min-h-9',
+      'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus')}>
+      <input type={type} name={name} checked={checked} onChange={onChange} className="h-3.5 w-3.5 shrink-0 accent-accent" />
+      <span className={cn('min-w-0 flex-1', count === 0 && !checked ? 'text-secondary' : 'text-primary')}>{children}</span>
+      <span className="tabular-nums text-xs text-muted">{count ?? '–'}</span>
     </label>
   );
 }
@@ -47,7 +47,7 @@ function RuleGroup({ filters, byRule, onChange }: { filters: FindingFilters; byR
   const shown = all ? options : options.slice(0, RULES_SHOWN);
   return (
     <Group legend="Rule">
-      {options.length === 0 && <p className="px-1.5 text-[12px] text-[var(--text-secondary)]">No rules match the other filters.</p>}
+      {options.length === 0 && <p className="px-1.5 text-xs text-secondary">No rules match the other filters.</p>}
       {shown.map((rule) => (
         <Option key={rule.id} checked={filters.rules.includes(rule.id)} count={rule.count}
           onChange={() => onChange((latest) => ({ ...latest, rules: toggle(latest.rules, rule.id) }))}>
@@ -56,7 +56,7 @@ function RuleGroup({ filters, byRule, onChange }: { filters: FindingFilters; byR
       ))}
       {options.length > RULES_SHOWN && (
         <button type="button" onClick={() => setAll(!all)} aria-expanded={all}
-          className="px-1.5 py-1 text-[12px] font-medium text-[var(--accent)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
+          className="px-1.5 py-1 text-xs font-medium text-accent hover:underline">
           {all ? 'Show fewer rules' : `Show all ${options.length} rules`}
         </button>
       )}
@@ -99,11 +99,11 @@ export function FacetRail({ filters, facets, scope, onChange }: Props) {
             <span title={EVIDENCE_LABELS[level].meaning}>{EVIDENCE_LABELS[level].label}</span>
           </Option>
         ))}
-        <details className="px-1.5 pt-1 text-[12px] text-[var(--text-secondary)]">
-          <summary className="cursor-pointer rounded-[4px] font-medium text-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">What the levels mean</summary>
+        <details className="px-1.5 pt-1 text-xs text-secondary">
+          <summary className="rounded-sm font-medium text-accent">What the levels mean</summary>
           <dl className="mt-1.5 space-y-1.5">
             {EVIDENCE_LEVELS.map((level) => (
-              <div key={level}><dt className="font-medium text-[var(--text-primary)]">{EVIDENCE_LABELS[level].label}</dt><dd>{EVIDENCE_LABELS[level].meaning}</dd></div>
+              <div key={level}><dt className="font-medium text-primary">{EVIDENCE_LABELS[level].label}</dt><dd>{EVIDENCE_LABELS[level].meaning}</dd></div>
             ))}
           </dl>
         </details>

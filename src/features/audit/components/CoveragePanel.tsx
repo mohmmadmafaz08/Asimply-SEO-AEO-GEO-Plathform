@@ -36,7 +36,7 @@ export function CoveragePanel({ overview, pagesHref, linksHref }: Props) {
           emptyText="No internal link targets were eligible for checking in this analysis."
           hrefFor={(key) => (isGroup(key) ? linksHref([key]) : null)} />
       )}
-      <p className="text-[12px] text-[var(--text-secondary)]">
+      <p className="text-xs text-secondary">
         A link is called broken only after two 404 or 410 answers at least 30 seconds apart. Restricted access, rate limits, server
         errors and timeouts are never counted as broken.
       </p>

@@ -1,7 +1,8 @@
-import React from 'react';
-import { AlertTriangle, Inbox, PlugZap, RefreshCw } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 
+/** Nothing to show, and why. Says what to do next when the user can do something. */
 export function EmptyState({
   title,
   description,
@@ -14,25 +15,17 @@ export function EmptyState({
   description: string;
   actionLabel?: string;
   onAction?: () => void;
-  secondaryAction?: React.ReactNode;
-  icon?: React.ReactNode;
+  secondaryAction?: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[10px] border border-dashed border-[var(--border)] bg-[var(--surface-subtle)] px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]">
-        {icon ?? <Inbox className="h-5 w-5" />}
-      </div>
-      <h4 className="text-[15px] font-semibold text-[var(--text-primary)]">{title}</h4>
-      <p className="mt-1 max-w-md text-[13px] leading-5 text-[var(--text-secondary)]">
-        {description}
-      </p>
+    <div className="flex flex-col items-center rounded-lg border border-line px-6 py-10 text-center">
+      {icon && <div className="mb-3 text-muted">{icon}</div>}
+      <p className="text-base font-semibold text-primary">{title}</p>
+      <p className="mt-1 max-w-md text-sm text-secondary">{description}</p>
       {(actionLabel || secondaryAction) && (
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          {actionLabel && onAction && (
-            <Button size="sm" onClick={onAction}>
-              {actionLabel}
-            </Button>
-          )}
+          {actionLabel && onAction && <Button onClick={onAction}>{actionLabel}</Button>}
           {secondaryAction}
         </div>
       )}
@@ -40,39 +33,7 @@ export function EmptyState({
   );
 }
 
-export function SetupPrompt({
-  integrationName,
-  description,
-  ctaLabel = 'Connect integration',
-  onConnect,
-}: {
-  integrationName: string;
-  description: string;
-  ctaLabel?: string;
-  onConnect: () => void;
-}) {
-  return (
-    <div className="flex flex-col justify-between gap-4 rounded-[10px] border border-[var(--border)] bg-[var(--surface-subtle)] p-5 sm:flex-row sm:items-center">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] border border-[var(--border)] bg-[var(--bg)] text-[var(--accent)]">
-          <PlugZap className="h-4 w-4" />
-        </div>
-        <div>
-          <h4 className="text-[14px] font-semibold text-[var(--text-primary)]">
-            {integrationName} is not configured
-          </h4>
-          <p className="mt-0.5 text-[13px] leading-5 text-[var(--text-secondary)]">
-            {description}
-          </p>
-        </div>
-      </div>
-      <Button variant="outline" size="sm" onClick={onConnect}>
-        {ctaLabel}
-      </Button>
-    </div>
-  );
-}
-
+/** Loading failed. Always offers the retry when there is one. */
 export function ErrorState({
   title = 'Unable to load data',
   message,
@@ -83,13 +44,12 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[10px] border border-[var(--critical)]/30 bg-[var(--critical-soft)] px-6 py-10 text-center">
-      <AlertTriangle className="mb-2.5 h-5 w-5 text-[var(--critical)]" />
-      <h4 className="text-[14px] font-semibold text-[var(--text-primary)]">{title}</h4>
-      <p className="mt-1 max-w-md text-[13px] text-[var(--text-secondary)]">{message}</p>
+    <div className="flex flex-col items-center rounded-lg bg-critical-soft px-6 py-8 text-center">
+      <p className="text-base font-semibold text-primary">{title}</p>
+      <p className="mt-1 max-w-md break-words text-sm text-secondary">{message}</p>
       {onRetry && (
-        <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
-          <RefreshCw className="h-3.5 w-3.5" />
+        <Button variant="outline" className="mt-4" onClick={onRetry}>
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Retry
         </Button>
       )}

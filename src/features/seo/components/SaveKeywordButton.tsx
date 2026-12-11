@@ -10,18 +10,18 @@ type Props = { view: SeoView; keyword: string; source: 'search_console' | 'conte
 export function SaveKeywordButton({ view, keyword, source, savedId }: Props) {
   const save = useSaveKeyword(view.projectId, view.organizationId);
   const remove = useRemoveKeyword(view.projectId);
-  if (!view.canEdit) return savedId ? <span className="text-[12px] text-[var(--text-secondary)]">Saved</span> : null;
+  if (!view.canEdit) return savedId ? <span className="text-xs text-secondary">Saved</span> : null;
   const pending = save.isPending || remove.isPending;
   const error = save.error ?? remove.error;
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
-      <Button size="sm" variant="ghost" className="h-7 px-2 text-[12px]" disabled={pending} aria-pressed={savedId !== null}
+      <Button size="sm" variant="ghost" disabled={pending} aria-pressed={savedId !== null}
         aria-label={savedId ? `Remove saved keyword ${keyword}` : `Save keyword ${keyword}`}
         onClick={() => (savedId ? remove.mutate(savedId) : save.mutate({ keyword, source }))}>
-        {savedId ? <BookmarkCheck className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />}
+        {savedId ? <BookmarkCheck className="h-3.5 w-3.5 text-accent" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />}
         {savedId ? 'Saved' : 'Save'}
       </Button>
-      {error && <span role="alert" className="text-[11px] text-[var(--critical)]">{errorMessage(error, 'Could not update the keyword.')}</span>}
+      {error && <span role="alert" className="text-xs text-critical">{errorMessage(error, 'Could not update the keyword.')}</span>}
     </span>
   );
 }

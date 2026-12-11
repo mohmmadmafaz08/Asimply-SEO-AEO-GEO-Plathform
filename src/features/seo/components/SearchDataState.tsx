@@ -12,18 +12,18 @@ export function SearchDataState({ view, what = 'Search Console data' }: { view: 
   const connection = view.status.connection;
   const syncing = view.status.sync && ['queued', 'running'].includes(view.status.sync.status);
   const connectButton = (label: string) => view.canEdit && view.configured ? (
-    <Button size="sm" onClick={view.onConnect}><Link2 className="h-3.5 w-3.5" aria-hidden="true" />{label}</Button>
+    <Button onClick={view.onConnect}><Link2 className="h-3.5 w-3.5" aria-hidden="true" />{label}</Button>
   ) : undefined;
 
   if (view.configured === false && (!connection || connection.status === 'disconnected')) {
     return (
-      <EmptyState icon={<PlugZap className="h-5 w-5" />} title="Google Search Console is not configured"
+      <EmptyState icon={<PlugZap className="h-5 w-5" aria-hidden="true" />} title="Google Search Console is not configured"
         description={`This server has no Google OAuth client configured, so ${what.toLowerCase()} cannot be collected. An administrator adds the Google client ID, secret, redirect URI and encryption key to the server environment (see the setup guide).`} />
     );
   }
   if (!connection || connection.status === 'disconnected') {
     return (
-      <EmptyState icon={<PlugZap className="h-5 w-5" />} title="Search Console is not connected"
+      <EmptyState icon={<PlugZap className="h-5 w-5" aria-hidden="true" />} title="Search Console is not connected"
         description={`Connect Google Search Console (read-only) to see measured clicks, impressions, CTR and average position. ${view.canEdit ? '' : 'An owner, admin or editor can connect it.'}`}
         secondaryAction={connectButton('Connect Search Console')} />
     );
@@ -39,7 +39,7 @@ export function SearchDataState({ view, what = 'Search Console data' }: { view: 
   }
   if (syncing) {
     return (
-      <EmptyState icon={<RefreshCw className="h-5 w-5" />} title="Collecting Search Console data"
+      <EmptyState icon={<RefreshCw className="h-5 w-5" aria-hidden="true" />} title="Collecting Search Console data"
         description="The first synchronization is running. Final data for up to the last 90 days appears here when it finishes (Search Console reports with a 2–3 day delay)." />
     );
   }

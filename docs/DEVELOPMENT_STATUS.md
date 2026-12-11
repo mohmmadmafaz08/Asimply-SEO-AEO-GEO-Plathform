@@ -3,6 +3,77 @@
 Last updated: 2026-12-11. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
+## Design system and frontend overhaul (2026-12-11): COMPLETE FOR LOCAL DEVELOPMENT
+
+Specification `DESIGN.md`, decision ADR 0008. Frontend only: no file under `supabase/` or `scripts/` changed, and no
+API contract, rule or permission.
+
+**Built:** theme tokens with a build script and tests, two self-hosted fonts, restyled Radix controls, shared product
+patterns, the shell, and every route: sign-in, onboarding, Overview, Website Audit with comparison, SEO Intelligence,
+the five AI features, Action Plan, Competitors, unavailable modules, Settings and the public site.
+
+**Removed:** unused components; the notification bell, which did nothing; the public "by the numbers" section, whose
+"6 specialist AI agents" had no basis in the product; the "Privacy policy" and "Terms of service" links, which opened
+the sign-up page.
+
+**Defects found and fixed on the way:**
+- Onboarding showed the previous method's token under the new method's instructions when a token request failed.
+- "Copy" on the verification step reported success when the clipboard was not available.
+- The address typed on the landing page was discarded at sign-up. Onboarding now fills it in.
+- White on red in dark mode had a contrast of 3.70:1.
+- Information icons were named by their whole tooltip text (found by the E2E suite).
+- The Links tab had an invalid description list, and the pricing page skipped a heading level (found by axe).
+
+**Regression (final code, local stack on the 553xx ports):**
+
+| Check | Result |
+|---|---|
+| Typecheck, production build | clean |
+| Unit | 682/682 (671 before, 11 new). A test now fails if a unit test file is missing from the `npm test` list |
+| pgTAP | 1102/1102, 25 files |
+| HTTP probes | 17/17 |
+| Deno check | 7/7 functions |
+| Secret scan, `npm audit --omit=dev` | clean, 0 vulnerabilities |
+| E2E | 330 tests: 266 passed, 62 skipped by design (design specs set their own viewports and run once), 2 failed because the external Clerk development server did not answer for 7 s. Both passed when run again |
+| axe (WCAG 2.0 to 2.2 A/AA and best practice) | 53 scans: 23 routes in both themes, 5 public and onboarding pages, the Copilot drawer, the command palette. 2 rules failed, both fixed; the affected screens were scanned again with 0 |
+
+The new `editor.spec.ts` is the first browser coverage of generating, asking, saving, editing and completing tasks. Its
+role and backend are simulated in the browser; the server side is covered by `tests/ai-handler.test.ts` and pgTAP.
+
+**Measured before (`ae59857`) and after.** Production builds, Chromium, CPU slowed 4 times, median of 5 loads, two
+alternating rounds (values show both), local server without compression or network delay:
+
+| | Before | After |
+|---|---|---|
+| JavaScript to open the landing page (gzip) | 298.6 KB | 264.3 KB |
+| JavaScript to open sign-in (gzip) | 289.5 KB | 246.5 KB |
+| JavaScript to open Overview (gzip) | 303.7 KB | 311.9 KB |
+| JavaScript to open SEO Intelligence (gzip) | 446.3 KB | 337.9 KB, then 113.2 KB for the chart |
+| All JavaScript (gzip) | 536.0 KB | 535.6 KB |
+| First paint, Overview | 284 / 288 ms | 284 / 276 ms |
+| Page title visible, Overview | 1578 / 1530 ms | 1678 / 1664 ms |
+| Page title visible, Website Audit | 1687 / 1665 ms | 1608 / 1644 ms |
+| Page title visible, SEO Intelligence | 1854 / 1779 ms | 1926 / 1903 ms |
+| Largest paint, Overview | 1680 / 1616 ms | 1976 / 2052 ms (now the stored AI summary) |
+| Layout shift (worst route, Action Plan) | 0.095 | 0.075 |
+| Slowest input event | 160 / 184 ms | 184 / 168 ms |
+| Duplicate API requests | 0 | 0 |
+| API requests on Overview | 10 | 12 (it now also shows the top issues and the AI summary) |
+| Font requests | 3, one host outside the app | 2, self-hosted |
+| Copilot drawer | no animation (53 to 55 fps) | 240 ms slide at 49 to 50 fps |
+
+Public pages are lighter. Loading the workspace is not faster, and on most routes it is slightly slower.
+
+**Open points:**
+- The public copy describes features that are not built: GA4, Bing and WordPress connections, AI visibility sampling,
+  automatic changes, reports. It was kept because it is business content. Review it before launch.
+- A privacy policy and terms of service do not exist.
+- The shared entry file is 819 KB (241.5 KB gzip: React, Clerk, Supabase, validation), so the build prints a size
+  warning. The chart library is a separate 413 KB file.
+- No screen-reader session and no Safari, Firefox or physical phone were tested.
+
+Spend: zero. No Gemini, Firecrawl, DataForSEO or Google API request. No database reset, hosted change, push or deploy.
+
 ## M5 AI Intelligence (2026-12-10/11): BUILT FOR LOCAL DEVELOPMENT, PARTLY LIVE VALIDATED
 
 Architecture `docs/architecture/m5-ai-intelligence.md`, ADR 0007.

@@ -15,8 +15,9 @@ export function TooltipContent({
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         sideOffset={sideOffset}
+        collisionPadding={8}
         className={cn(
-          'z-50 max-w-xs rounded-[7px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-[12px] leading-4 text-[var(--text-primary)] shadow-md',
+          'z-50 max-w-xs rounded-md border border-line bg-raised px-2.5 py-1.5 text-xs text-primary shadow-md data-[state=delayed-open]:animate-fade-in',
           className
         )}
         {...props}

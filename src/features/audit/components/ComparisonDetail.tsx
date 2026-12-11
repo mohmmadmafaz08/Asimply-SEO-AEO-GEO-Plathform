@@ -18,16 +18,16 @@ const version = (value: number | null) => (value === null ? 'Not stored' : `Vers
 function Direction({ item, baseId, currentId }: { item: ComparisonItem; baseId: string; currentId: string }) {
   return (
     <DetailSection title="Baseline → current">
-      <dl className="rounded-[8px] border border-[var(--border)] px-3 py-1">
+      <dl className="divide-y divide-line border-y border-line">
         <DetailRow label={`Baseline ${runReference(baseId)}`}>
           {sideState(item.class, 'base', Boolean(item.base_finding_id))}
-          {item.base_finding_id && <span className="text-[var(--text-secondary)]"> · rule {version(item.base_rule_version).toLowerCase()}</span>}
+          {item.base_finding_id && <span className="text-secondary"> · rule {version(item.base_rule_version).toLowerCase()}</span>}
         </DetailRow>
         <DetailRow label={`Current ${runReference(currentId)}`}>
           {sideState(item.class, 'current', Boolean(item.finding_id))}
-          {item.finding_id && <span className="text-[var(--text-secondary)]"> · rule {version(item.rule_version).toLowerCase()}</span>}
+          {item.finding_id && <span className="text-secondary"> · rule {version(item.rule_version).toLowerCase()}</span>}
         </DetailRow>
-        <DetailRow label="Classification"><ClassLabel cls={item.class} /><span className="block text-[12px] text-[var(--text-secondary)]">{CLASS_COPY[item.class].summary}</span></DetailRow>
+        <DetailRow label="Classification"><ClassLabel cls={item.class} /><span className="block text-xs text-secondary">{CLASS_COPY[item.class].summary}</span></DetailRow>
       </dl>
     </DetailSection>
   );
@@ -40,7 +40,7 @@ function OtherRunPage({ item, projectId, baseId, currentId }: Pair & { item: Com
   const role = inCurrent ? 'current' : 'baseline';
   if (!item.other_page_id) {
     return item.scope === 'page' && item.other_page_id === null
-      ? <p className="text-[13px] text-[var(--text-secondary)]">The {role} analysis stored no page with this address.</p>
+      ? <p className="text-sm text-secondary">The {role} analysis stored no page with this address.</p>
       : null;
   }
   const title = item.class === 'resolved' || item.class === 'superseded'
@@ -59,11 +59,11 @@ export function ComparisonInspection({ item, projectId, baseId, currentId }: Pai
     <>
       <Direction item={item} baseId={baseId} currentId={currentId} />
       <DetailSection title={EXPLANATION_TITLE[item.class]}>
-        {explain(item).map((line) => <p key={line} className="text-[13px] text-[var(--text-primary)]">{line}</p>)}
+        {explain(item).map((line) => <p key={line} className="text-sm text-primary">{line}</p>)}
         <OtherRunPage item={item} projectId={projectId} baseId={baseId} currentId={currentId} />
       </DetailSection>
       <DetailSection title="Recommended next step">
-        <p className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[13px] text-[var(--text-primary)]">{NEXT_ACTION[item.class]}</p>
+        <p className="rounded-lg bg-subtle px-4 py-3 text-sm text-primary">{NEXT_ACTION[item.class]}</p>
       </DetailSection>
       {item.base_finding_id && (
         <FindingSide projectId={projectId} runId={baseId} role="baseline" findingId={item.base_finding_id}
@@ -86,10 +86,10 @@ export function ComparisonDetail({ projectId, baseId, currentId, fingerprint, on
         <SheetHeader>
           <SheetTitle>{item ? item.title : result.isPending ? 'Compared finding' : 'Compared finding not found'}</SheetTitle>
           {item && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
               <ClassLabel cls={item.class} />
               <SeverityPill severity={item.severity} />
-              <span className="text-[var(--text-secondary)]">{CATEGORY_LABELS[item.category]}</span>
+              <span className="text-secondary">{CATEGORY_LABELS[item.category]}</span>
             </div>
           )}
         </SheetHeader>
@@ -97,7 +97,7 @@ export function ComparisonDetail({ projectId, baseId, currentId, fingerprint, on
           {result.isPending ? <InlineLoading label="Loading the compared finding" />
             : result.isError ? <InlineError message={errorMessage(result.error, 'Could not load this compared finding.')} onRetry={() => void result.refetch()} />
             : item ? <ComparisonInspection item={item} projectId={projectId} baseId={baseId} currentId={currentId} />
-            : <p className="text-[13px] text-[var(--text-secondary)]">This finding is not part of the comparison of these two analyses.</p>}
+            : <p className="text-sm text-secondary">This finding is not part of the comparison of these two analyses.</p>}
         </SheetBody>
       </SheetContent>
     </Sheet>

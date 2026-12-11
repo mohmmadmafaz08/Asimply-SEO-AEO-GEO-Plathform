@@ -1,43 +1,33 @@
-import { DotDividerStrip } from '@/src/features/marketing/SectionFrame';
-import { NavbarSection } from '@/src/features/marketing/sections/NavbarSection';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { HeroSection } from '@/src/features/marketing/sections/HeroSection';
 import { ConnectsWithSection } from '@/src/features/marketing/sections/ConnectsWithSection';
-import { CapabilitiesBentoSection } from '@/src/features/marketing/sections/CapabilitiesBentoSection';
+import { CapabilitiesSection } from '@/src/features/marketing/sections/CapabilitiesSection';
 import { HowItWorksSection } from '@/src/features/marketing/sections/HowItWorksSection';
-import { AutopilotDarkSection } from '@/src/features/marketing/sections/AutopilotDarkSection';
+import { GovernanceSection } from '@/src/features/marketing/sections/GovernanceSection';
 import { MeasuredVsEstimatedSection } from '@/src/features/marketing/sections/MeasuredVsEstimatedSection';
-import { ByTheNumbersSection } from '@/src/features/marketing/sections/ByTheNumbersSection';
 import { PricingSection } from '@/src/features/marketing/sections/PricingSection';
 import { FaqSection } from '@/src/features/marketing/sections/FaqSection';
 import { FinalCtaSection } from '@/src/features/marketing/sections/FinalCtaSection';
-import { FooterSection } from '@/src/features/marketing/sections/FooterSection';
 
 export default function LandingPage() {
+  const { hash, key } = useLocation();
+  // The router does not move to a #part by itself; `key` changes on every click, so the same link works twice.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, key]);
+
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#16181D]">
-      <NavbarSection />
-      <main>
-        <HeroSection />
-        <DotDividerStrip />
-        <ConnectsWithSection />
-        <DotDividerStrip />
-        <CapabilitiesBentoSection />
-        <DotDividerStrip />
-        <HowItWorksSection />
-        <DotDividerStrip />
-        <AutopilotDarkSection />
-        <DotDividerStrip />
-        <MeasuredVsEstimatedSection />
-        <DotDividerStrip />
-        <ByTheNumbersSection />
-        <DotDividerStrip />
-        <PricingSection />
-        <DotDividerStrip />
-        <FaqSection />
-        <DotDividerStrip />
-        <FinalCtaSection />
-      </main>
-      <FooterSection />
-    </div>
+    <>
+      <HeroSection />
+      <ConnectsWithSection />
+      <CapabilitiesSection />
+      <HowItWorksSection />
+      <GovernanceSection />
+      <MeasuredVsEstimatedSection />
+      <PricingSection />
+      <FaqSection />
+      <FinalCtaSection />
+    </>
   );
 }

@@ -10,14 +10,15 @@
     <meta property="og:description" content="Optimize your website for Google, answer engines, and AI-powered discovery from one autonomous platform." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <script>
+      // Applies the saved theme before the first paint. Same key as src/lib/app-state.ts.
+      try {
+        if (JSON.parse(localStorage.getItem("searchos_client_state_v1") || "{}").darkMode === true) document.documentElement.classList.add("dark");
+      } catch (error) { /* storage blocked: light theme */ }
+    </script>
+    <link rel="preload" href="/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
   </head>
-  <body class="bg-[var(--bg)] text-[var(--text-primary)] antialiased">
+  <body class="bg-body text-primary antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

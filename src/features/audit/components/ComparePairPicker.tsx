@@ -1,10 +1,10 @@
 import { useId } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
 import { formatDateTime } from '@/src/lib/utils';
 import { eligibleRuns, isOlder, type PairRun, previousOf } from '../comparePair';
 import { runReference, SCOPE_LABELS } from '../model';
-import { SELECT } from './FilterControls';
 
 type Props = {
   runs: PairRun[];
@@ -47,24 +47,24 @@ export function ComparePairPicker({ runs, baseId, currentId, hasMore, loadingMor
   };
 
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3">
+    <div className="flex flex-wrap items-end gap-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <label htmlFor={ids.base} className="text-[12px] font-medium text-[var(--text-secondary)]">Baseline (older)</label>
-        <select id={ids.base} className={`${SELECT} max-w-full`} value={baseId} onChange={(event) => onChange({ baseId: event.target.value, currentId })}>
+        <label htmlFor={ids.base} className="text-sm font-medium text-primary">Baseline (older)</label>
+        <NativeSelect id={ids.base} className="max-w-full" value={baseId} onChange={(event) => onChange({ baseId: event.target.value, currentId })}>
           {unlisted(baseId)}
           {eligible.map((run) => {
             const problem = baselineProblem(run, current);
             return <option key={run.id} value={run.id} disabled={Boolean(problem) && run.id !== baseId}>{runLabel(run)}{problem ? ` (${problem})` : ''}</option>;
           })}
-        </select>
+        </NativeSelect>
       </div>
-      <ArrowRight className="mb-2 h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+      <ArrowRight className="mb-2 h-4 w-4 shrink-0 text-muted max-sm:hidden" aria-hidden="true" />
       <div className="flex min-w-0 flex-col gap-1">
-        <label htmlFor={ids.current} className="text-[12px] font-medium text-[var(--text-secondary)]">Current (newer)</label>
-        <select id={ids.current} className={`${SELECT} max-w-full`} value={currentId} onChange={(event) => chooseCurrent(event.target.value)}>
+        <label htmlFor={ids.current} className="text-sm font-medium text-primary">Current (newer)</label>
+        <NativeSelect id={ids.current} className="max-w-full" value={currentId} onChange={(event) => chooseCurrent(event.target.value)}>
           {unlisted(currentId)}
           {eligible.map((run) => <option key={run.id} value={run.id}>{runLabel(run)}</option>)}
-        </select>
+        </NativeSelect>
       </div>
       {hasMore && (
         <Button size="sm" variant="outline" onClick={onLoadMore} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load older analyses'}</Button>

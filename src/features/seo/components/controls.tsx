@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/src/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/src/components/ui/select';
+import { cn } from '@/src/lib/utils';
 import { ToggleChip } from './primitives';
 
 /** Text search written to the URL after a short pause, so typing does not issue one request per key. */
@@ -17,9 +18,9 @@ export function SearchBox({ value, onChange, label, placeholder }: { value: stri
   }, [text, value]);
   return (
     <div className="relative w-full sm:w-64">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
       <Input type="search" value={text} onChange={(event) => setText(event.target.value)} aria-label={label} placeholder={placeholder}
-        maxLength={200} className="h-8 pl-8" />
+        maxLength={200} className="pl-8" />
     </div>
   );
 }
@@ -29,7 +30,7 @@ export function SortSelect<T extends string>({ value, options, onChange, label =
 }) {
   return (
     <Select value={value} onValueChange={(next) => onChange(next as T)}>
-      <SelectTrigger className="h-8 w-auto min-w-[170px]" aria-label={label}><SelectValue /></SelectTrigger>
+      <SelectTrigger className="w-auto min-w-[170px]" aria-label={label}><SelectValue /></SelectTrigger>
       <SelectContent>{options.map((option) => <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>)}</SelectContent>
     </Select>
   );
@@ -43,10 +44,10 @@ export function ChipFilter<T extends string>({ label, options, selected, onChang
   const toggle = (option: T) => onChange(selected.includes(option) ? selected.filter((item) => item !== option) : [...selected, option]);
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
-      <span className="mr-1 text-[12px] text-[var(--text-secondary)]">{label}</span>
+      <span className="mr-1 text-xs text-muted">{label}</span>
       {options.map((option) => (
         <ToggleChip key={option} pressed={selected.includes(option)} onClick={() => toggle(option)}>
-          {labels[option]}{counts && <>{' '}<span className="tabular-nums text-[var(--text-muted)]">{counts[option] ?? 0}</span></>}
+          {labels[option]}{counts && <>{' '}<span className={cn('font-normal', !selected.includes(option) && 'text-muted')}>{counts[option] ?? 0}</span></>}
         </ToggleChip>
       ))}
     </div>
@@ -54,5 +55,5 @@ export function ChipFilter<T extends string>({ label, options, selected, onChang
 }
 
 export function FilterRow({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">{children}</div>;
+  return <div className="flex flex-col gap-x-4 gap-y-2 sm:flex-row sm:flex-wrap sm:items-center">{children}</div>;
 }

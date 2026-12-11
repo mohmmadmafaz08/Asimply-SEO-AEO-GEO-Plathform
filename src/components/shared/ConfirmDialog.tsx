@@ -39,7 +39,7 @@ export function ConfirmDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {details && (
-          <div className="rounded-[7px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3 font-mono text-[12px] text-[var(--text-primary)] break-all">
+          <div className="rounded-md border border-line bg-subtle p-3 font-mono text-xs text-primary break-all">
             {details}
           </div>
         )}

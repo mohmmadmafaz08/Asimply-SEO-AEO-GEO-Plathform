@@ -9,6 +9,7 @@ These rules apply to every AI coding assistant working in this repo (GitHub Copi
 3. `docs/adr/`: decisions, especially `0004-separate-clerk-instances.md` (auth isolation, pre-launch gates).
 4. `docs/testing/`: authenticated E2E on the isolated local stack, database tests.
 5. `docs/runbook/inngest-setup.md`: Inngest setup.
+6. `DESIGN.md`: the design system. Read it before any frontend change.
 
 Verify claims in these documents against `git log` and the working tree before relying on them.
 
@@ -162,6 +163,17 @@ cannot be recreated without re-verification, OAuth reconnects and paid crawls. O
 - All AI calls go through one provider adapter, log cost and tokens, request structured output, and respect the organization's AI budget.
 - Use accessible markup: semantic HTML, keyboard support, visible focus, WCAG AA contrast.
 
+## Design system (`DESIGN.md`, ADR 0008)
+
+- Build screens from `src/components/ui`, `shared` and `layout`. Extend a component there instead of restyling it locally.
+- Use token utilities only (`bg-surface`, `text-secondary`, `border-line`). No hex values, Tailwind palette colours or
+  `text-[..px]`; `tests/design-tokens.test.ts` rejects them.
+- Change colours, radii and shadows in `design/asimplyTheme.ts`, then run `npm run theme:build`. Never edit
+  `src/styles/theme.css`.
+- Astryx (`@astryxdesign/*`) provides the theme at build time only. Do not import its components or add a second
+  component or chart library.
+- Add each new route to the design review specs, and look at it in light, dark and at 390 px.
+
 ## Task status model
 
 Tasks move through: suggested, awaiting approval, approved, in progress, applied, verified, failed, rejected, rolled back. Allowed transitions are defined in one place on the server. Reject any transition not defined there. Store a before-snapshot for every change so rollback is possible where technically feasible, and write an append-only audit log entry for every state change.
@@ -169,7 +181,8 @@ Tasks move through: suggested, awaiting approval, approved, in progress, applied
 ## Folder layout
 
 ```
-CLAUDE.md
+CLAUDE.md, DESIGN.md
+design/                     theme source and its build script (`npm run theme:build`)
 docs/                       DEVELOPMENT_STATUS.md, architecture/, adr/, testing/, runbook/
 supabase/migrations/        append-only migrations
 supabase/tests/             pgTAP

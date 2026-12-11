@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { AnalysisPanelView, type AnalysisPanelViewProps } from '../src/features/analysis/AnalysisPanel.tsx';
+import { AnalysisPanelView, type AnalysisPanelViewProps } from '../src/features/analysis/AnalysisPanelView.tsx';
 import { analysisView } from '../src/features/analysis/stages.ts';
 import { pollInterval } from '../src/features/analysis/useAnalysisRuns.ts';
 import { siteAnalysisOffered } from '../src/features/analysis/siteAnalysisFlag.ts';

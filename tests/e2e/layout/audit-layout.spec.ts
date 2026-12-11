@@ -79,7 +79,7 @@ async function siteOverviewMarkup(): Promise<string> {
 function drawer(content: ReactNode): string {
   // Same width and padding as the page and finding sheets (max-w-2xl / max-w-xl, px-6 py-5); the wider one is used.
   return renderToStaticMarkup(h(MemoryRouter, null,
-    h('div', { className: 'ml-auto w-full max-w-2xl space-y-6 border-l border-[var(--border)] bg-[var(--bg)] px-6 py-5' }, content)));
+    h('div', { className: 'ml-auto w-full max-w-2xl space-y-6 border-l border-line bg-body px-6 py-5' }, content)));
 }
 
 /** The comparison panel of a superseded finding (both failures, the page observation), its queries answered by fixtures. */
@@ -89,7 +89,7 @@ async function compareDrawer(): Promise<string> {
   const item = COMPARISON_ITEMS.find((row) => row.class === 'superseded');
   if (!item) throw new Error('No superseded fixture');
   const html = await renderResolved(client, () => renderToStaticMarkup(h(QueryClientProvider, { client }, h(MemoryRouter, null,
-    h('div', { className: 'ml-auto w-full max-w-2xl space-y-6 border-l border-[var(--border)] bg-[var(--bg)] px-6 py-5' },
+    h('div', { className: 'ml-auto w-full max-w-2xl space-y-6 border-l border-line bg-body px-6 py-5' },
       h(ComparisonInspection, { item, projectId: PROJECT_ID, baseId: runs.older.id, currentId: runs.latest.id }))))));
   client.clear();
   return html;
@@ -126,7 +126,7 @@ test.describe('Website Audit layout', () => {
         for (const name of SCREENS) {
           await page.setContent(
             `<!doctype html><html class="${dark ? 'dark' : ''}"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style></head>` +
-            `<body class="bg-[var(--bg)] text-[var(--text-primary)]"><main class="px-4 py-6 sm:px-6 lg:px-8"><div class="mx-auto w-full max-w-[1280px]">${await screen(name)}</div></main></body></html>`,
+            `<body class="bg-body text-primary"><main class="px-4 py-6 sm:px-6 lg:px-8"><div class="mx-auto w-full max-w-[1280px]">${await screen(name)}</div></main></body></html>`,
           );
           // As useMediaQuery does in the app: secondary sections start collapsed below 768 px.
           await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { if (window.innerWidth < 768) d.open = false; }));

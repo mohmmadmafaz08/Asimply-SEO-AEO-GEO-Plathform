@@ -1,20 +1,14 @@
 import type { ReactNode } from 'react';
-import { cn } from '@/src/lib/utils';
+import { StatusText } from '@/src/components/shared/Dot';
 import { OBSERVATION_LABELS, type ObservationState } from '../pageModel';
-
-const TONE: Record<ObservationState, string> = {
-  measured: 'border-[var(--border)] text-[var(--text-secondary)]',
-  truncated: 'border-[var(--medium)]/50 bg-[var(--medium-soft)] text-[var(--text-primary)]',
-  unavailable: 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-primary)]',
-  not_checked: 'border-dashed border-[var(--border)] text-[var(--text-secondary)]',
-};
 
 /** One of the four observation states, as text (with its meaning for screen readers and as a tooltip). */
 export function ObservationBadge({ state }: { state: ObservationState }) {
   const { label, meaning } = OBSERVATION_LABELS[state];
+  const text = <>{label}<span className="sr-only">: {meaning}</span></>;
   return (
-    <span title={meaning} className={cn('inline-flex shrink-0 items-center rounded-[4px] border px-1.5 py-0.5 text-[11px] font-medium', TONE[state])}>
-      {label}<span className="sr-only">: {meaning}</span>
+    <span title={meaning} className="relative text-sm text-muted">
+      {state === 'truncated' ? <StatusText tone="medium">{text}</StatusText> : text}
     </span>
   );
 }

@@ -1,7 +1,8 @@
 import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
 import type { LinkFiltersChange } from '../auditParams';
 import { EMPTY_LINK_FILTERS, LINK_GROUP_LABELS, LINK_OUTCOME_GROUPS, type LinkListFilters, type LinkOutcomeGroup } from '../linkOutcomes';
-import { Chip, Count, Group, SearchBox, SELECT, toggle } from './FilterControls';
+import { Chip, Count, Group, SearchBox, toggle } from './FilterControls';
 
 type Props = { filters: LinkListFilters; groupCounts: Record<LinkOutcomeGroup, number>; onChange: (change: LinkFiltersChange) => void };
 
@@ -14,13 +15,13 @@ export function LinkFilterBar({ filters, groupCounts, onChange }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox query={filters.query} label="Search link targets" placeholder="Search target address"
           onQuery={(typed) => onChange((latest) => ({ ...latest, query: typed }))} />
-        <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+        <label className="flex items-center gap-2 text-xs text-muted">
           <span className="max-sm:sr-only">Sort by</span>
-          <select value={filters.sort} className={SELECT}
+          <NativeSelect value={filters.sort}
             onChange={(event) => { const sort = event.target.value === 'outcome' ? 'outcome' : 'url'; onChange((latest) => ({ ...latest, sort })); }}>
             <option value="url">Address</option>
             <option value="outcome">Outcome</option>
-          </select>
+          </NativeSelect>
         </label>
         <Button size="sm" variant="ghost" disabled={!hasLinkFilters(filters)} onClick={() => onChange((latest) => ({ ...EMPTY_LINK_FILTERS, sort: latest.sort }))}>
           Reset filters
@@ -33,7 +34,7 @@ export function LinkFilterBar({ filters, groupCounts, onChange }: Props) {
           </Chip>
         ))}
       </Group>
-      <p className="text-[12px] text-[var(--text-secondary)]">Counts beside each outcome cover every link target of this analysis.</p>
+      <p className="text-xs text-secondary">Counts beside each outcome cover every link target of this analysis.</p>
     </div>
   );
 }

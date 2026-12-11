@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/src/components/ui/input';
 import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
 import type { FiltersChange } from '../auditParams';
 import { EVIDENCE_LABELS } from '../evidenceLevels';
 import { CATEGORY_LABELS, EMPTY_FILTERS, type FindingFilters, SEVERITY_LABELS } from '../model';
@@ -23,10 +24,10 @@ function SearchField({ query, onChange }: { query: string; onChange: (change: Fi
   }, [query]);
   return (
     <div className="relative w-full min-w-0 sm:w-auto sm:flex-1">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" aria-hidden="true" />
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
       <Input ref={input} value={text} maxLength={200} type="search"
         onChange={(event) => { const typed = event.target.value; setText(typed); onChange((latest) => ({ ...latest, query: typed })); }}
-        placeholder="Search title, rule or page address" aria-label="Search findings" className="h-8 pl-8 text-[13px]" />
+        placeholder="Search title, rule or page address" aria-label="Search findings" className="pl-8" />
     </div>
   );
 }
@@ -38,13 +39,12 @@ export function IssueToolbar({ filters, onChange, filtersButton }: { filters: Fi
       <SearchField query={filters.query} onChange={onChange} />
       <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
         {filtersButton}
-        <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+        <label className="flex items-center gap-2 text-xs text-muted">
           <span className="max-sm:sr-only">Sort by</span>
-          <select value={filters.sort} onChange={(event) => { const sort = event.target.value === 'title' ? 'title' : 'severity'; onChange((latest) => ({ ...latest, sort })); }}
-            className="h-8 rounded-[7px] border border-[var(--border)] bg-[var(--bg)] px-2 text-[13px] text-[var(--text-primary)]">
+          <NativeSelect value={filters.sort} onChange={(event) => { const sort = event.target.value === 'title' ? 'title' : 'severity'; onChange((latest) => ({ ...latest, sort })); }}>
             <option value="severity">Most severe first</option>
             <option value="title">Issue title (A–Z)</option>
-          </select>
+          </NativeSelect>
         </label>
       </div>
     </div>
@@ -76,7 +76,7 @@ export function ActiveFilters({ filters, onChange }: { filters: FindingFilters; 
         {active.map((chip) => (
           <li key={chip.key}>
             <button type="button" onClick={() => onChange(chip.remove)}
-              className="inline-flex max-w-[260px] items-center gap-1 rounded-[6px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--accent)] hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
+              className="inline-flex max-w-[260px] items-center gap-1 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent transition-colors hover:text-accent-hover pointer-coarse:min-h-9">
               <span className="truncate">{chip.label}</span>
               <X className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="sr-only">(remove filter)</span>
             </button>
@@ -84,7 +84,7 @@ export function ActiveFilters({ filters, onChange }: { filters: FindingFilters; 
         ))}
       </ul>
       {active.length > 1 && (
-        <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" onClick={() => onChange(resetFilters)}>Clear all</Button>
+        <Button size="sm" variant="ghost" onClick={() => onChange(resetFilters)}>Clear all</Button>
       )}
     </div>
   );

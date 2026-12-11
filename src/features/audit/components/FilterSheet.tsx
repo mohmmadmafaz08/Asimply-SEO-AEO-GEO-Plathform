@@ -15,7 +15,7 @@ export function FilterSheet({ active, ...rail }: Props) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button size="sm" variant="outline" className="h-8 xl:hidden">
+        <Button size="sm" variant="outline" className="xl:hidden">
           <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
           Filters{active > 0 && <span className="tabular-nums"> ({active})</span>}
         </Button>
@@ -23,7 +23,7 @@ export function FilterSheet({ active, ...rail }: Props) {
       <SheetContent side="left" className="max-w-[340px]" aria-describedby={undefined}>
         <SheetHeader><SheetTitle>Filter findings</SheetTitle></SheetHeader>
         <SheetBody><FacetRail {...rail} /></SheetBody>
-        <div className="border-t border-[var(--border)] px-6 py-3">
+        <div className="border-t border-line px-6 py-3">
           <SheetClose asChild>
             <Button className="w-full" size="sm">{total === undefined ? 'Show findings' : `Show ${total.toLocaleString('en')} ${total === 1 ? 'finding' : 'findings'}`}</Button>
           </SheetClose>

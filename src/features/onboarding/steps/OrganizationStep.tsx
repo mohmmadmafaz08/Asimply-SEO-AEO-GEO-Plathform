@@ -3,16 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
-import { Label } from '@/src/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/src/components/ui/select';
+import { FormField } from '@/src/components/shared/FormField';
+import { Notice } from '@/src/components/shared/Notice';
 import { authApi } from '@/src/lib/api/authApi';
 import { companyTypeSchema } from '@/src/lib/api/workspaceDataSchema';
 import { useAppSession } from '@/src/lib/session';
 import type { CompanyType } from '@/src/lib/types';
 import { onboardingPath } from '@/src/features/workspace/progress';
+import { OnboardingStepSection } from '../OnboardingFrame';
 import { RELOAD_FAILED } from './messages';
 
 const orgSchema = z.object({
@@ -45,43 +46,32 @@ export function OrganizationStep() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Create your organization</CardTitle>
-        <CardDescription>Websites, team permissions and billing belong to an organization.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form noValidate onSubmit={form.handleSubmit(submit)} className="space-y-4">
-          {error && <p role="alert" className="text-[13px] text-[var(--critical)]">{error}</p>}
-          <div className="space-y-1.5">
-            <Label htmlFor="org-name">Organization name</Label>
-            <Input id="org-name" placeholder="Acme Cloud Systems" aria-invalid={Boolean(form.formState.errors.name)}
-              {...form.register('name')} />
-            {form.formState.errors.name && (
-              <p className="text-[12px] text-[var(--critical)]">{form.formState.errors.name.message}</p>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="org-type">Company type</Label>
+    <OnboardingStepSection
+      title="Create your organization"
+      description="Websites, team permissions and billing belong to an organization."
+    >
+      <form noValidate onSubmit={form.handleSubmit(submit)} className="space-y-5">
+        <FormField id="org-name" label="Organization name" error={form.formState.errors.name?.message}>
+          {(control) => <Input {...control} autoComplete="organization" placeholder="Acme Cloud Systems" {...form.register('name')} />}
+        </FormField>
+        <FormField id="org-type" label="Company type">
+          {(control) => (
             <Select
               value={form.watch('companyType')}
               onValueChange={(value) => form.setValue('companyType', value as CompanyType)}
             >
-              <SelectTrigger id="org-type"><SelectValue placeholder="Select company type" /></SelectTrigger>
+              <SelectTrigger {...control}><SelectValue placeholder="Select company type" /></SelectTrigger>
               <SelectContent>
                 {companyTypeSchema.options.map((type) => (
                   <SelectItem key={type} value={type}>{type}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? 'Creating...' : 'Continue'}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+          )}
+        </FormField>
+        {error && <Notice tone="critical" role="alert">{error}</Notice>}
+        <Button type="submit" size="lg" loading={form.formState.isSubmitting}>Continue</Button>
+      </form>
+    </OnboardingStepSection>
   );
 }

@@ -30,25 +30,25 @@ function AuditSection({ projectId, audit }: { projectId: string; audit: NonNulla
       {headings.length > 0 && (
         <ol className="space-y-0.5" aria-label="Heading outline">
           {headings.map((heading, index) => (
-            <li key={index} className="flex gap-2 text-[12px]" style={{ paddingLeft: `${Math.max(0, heading.level - 1) * 12}px` }}>
-              <span className="w-6 shrink-0 font-mono text-[11px] text-[var(--text-secondary)]">H{heading.level}</span>
-              <span className="min-w-0 break-words text-[var(--text-primary)]">{heading.text}</span>
+            <li key={index} className="flex gap-2 text-xs" style={{ paddingLeft: `${Math.max(0, heading.level - 1) * 12}px` }}>
+              <span className="w-6 shrink-0 font-mono text-2xs text-muted">H{heading.level}</span>
+              <span className="min-w-0 break-words text-primary">{heading.text}</span>
             </li>
           ))}
         </ol>
       )}
-      <p className="text-[12px] font-medium text-[var(--text-primary)]">Findings ({audit.findings.length})</p>
-      {audit.findings.length === 0 ? <p className="text-[13px] text-[var(--text-secondary)]">The implemented checks found no issues on this page.</p> : (
-        <ul className="list-disc space-y-0.5 pl-5 text-[13px] text-[var(--text-primary)]">
-          {audit.findings.map((finding) => <li key={finding.id}>{finding.title} <span className="text-[12px] text-[var(--text-secondary)]">({finding.severity})</span></li>)}
+      <p className="pt-1 text-sm font-medium text-primary">Findings ({audit.findings.length})</p>
+      {audit.findings.length === 0 ? <p className="text-sm text-secondary">The implemented checks found no issues on this page.</p> : (
+        <ul className="list-disc space-y-0.5 pl-5 text-sm text-primary">
+          {audit.findings.map((finding) => <li key={finding.id}>{finding.title} <span className="text-xs text-secondary">({finding.severity})</span></li>)}
         </ul>
       )}
       {audit.candidates.length > 0 && (
-        <p className="text-[12px] text-[var(--text-secondary)]">
+        <p className="text-xs text-secondary">
           Content candidates: {audit.candidates.map((candidate) => `${candidate.phrase} (${RELEVANCE_LABELS[candidate.relevance as keyof typeof RELEVANCE_LABELS] ?? candidate.relevance})`).join(', ')}
         </p>
       )}
-      <Link to={auditPath(projectId, 'pages', { runId: audit.run_id, pageId: audit.page_id })} className="text-[12px] font-medium text-[var(--accent)] hover:underline">
+      <Link to={auditPath(projectId, 'pages', { runId: audit.run_id, pageId: audit.page_id })} className="inline-block text-sm font-medium text-accent hover:underline">
         Open in Website Audit
       </Link>
     </DetailSection>
@@ -66,27 +66,27 @@ export function PageDetail({ view }: { view: SeoView }) {
     <DetailSheet open={pageKey !== null} onClose={() => view.update({ page: null })} title={data || result.isPending ? 'Page' : 'Page not found'}>
       {result.isPending ? <InlineLoading label="Loading page" />
         : result.isError ? <InlineError message={errorMessage(result.error, 'Could not load the page.')} onRetry={() => void result.refetch()} />
-        : !data ? <p className="text-[13px] text-[var(--text-secondary)]">This page is not part of this project's Search Console data or latest audit.</p>
+        : !data ? <p className="text-sm text-secondary">This page is not part of this project's Search Console data or latest audit.</p>
         : (
           <>
-            <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
               <PageUrl url={data.url} /><span>· {SOURCE_LABELS[data.source]}</span>
             </div>
             <DetailSection title="Search Console">
-              {reason ? <p className="text-[13px] text-[var(--text-secondary)]">{reason}</p> : (
+              {reason ? <p className="text-sm text-secondary">{reason}</p> : (
                 <div className="space-y-3">
-                  <p className="text-[12px] text-[var(--text-secondary)]">{formatRange(scope.range.start, scope.range.end)} · Web search · <MeasuredLabel /></p>
+                  <p className="text-xs text-secondary">{formatRange(scope.range.start, scope.range.end)} · Web search · <MeasuredLabel /></p>
                   {data.current ? <MetricGrid current={data.current} previous={data.previous} />
-                    : <p className="text-[13px] text-[var(--text-secondary)]">No impressions for this page in this range.</p>}
+                    : <p className="text-sm text-secondary">No impressions for this page in this range.</p>}
                   <CoverageNote coverage={data.coverage} />
                   {data.queries.length > 0 && (
-                    <ul className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)]" aria-label="Top queries for this page">
+                    <ul className="divide-y divide-line rounded-lg border border-line" aria-label="Top queries for this page">
                       {data.queries.map((query) => (
                         <li key={query.key_hash}>
                           <button type="button" onClick={() => view.update({ page: null, query: query.key_hash })}
-                            className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-[13px] hover:bg-[var(--surface-subtle)]">
-                            <span className="text-[var(--text-primary)]">{query.query}</span>
-                            <span className="text-[12px] tabular-nums text-[var(--text-secondary)]">
+                            className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-subtle">
+                            <span className="text-primary">{query.query}</span>
+                            <span className="text-xs tabular-nums text-secondary">
                               {formatCount(query.current.clicks)} clicks · {formatCount(query.current.impressions)} impr. · pos. {formatPosition(query.current.position)}
                             </span>
                           </button>
@@ -99,9 +99,9 @@ export function PageDetail({ view }: { view: SeoView }) {
             </DetailSection>
             <GoogleIndexing view={view} pageKey={data.page_key} inspection={data.inspection} />
             {data.audit ? <AuditSection projectId={view.projectId} audit={data.audit} />
-              : <DetailSection title="Website Audit"><p className="text-[13px] text-[var(--text-secondary)]">This URL is not in the latest Website Audit (or no audit has completed).</p></DetailSection>}
+              : <DetailSection title="Website Audit"><p className="text-sm text-secondary">This URL is not in the latest Website Audit (or no audit has completed).</p></DetailSection>}
             {data.audit ? <OptimizePanel projectId={view.projectId} pageKey={data.page_key} canEdit={view.canEdit} />
-              : <DetailSection title="AI On-Page Optimizer"><p className="text-[13px] text-[var(--text-secondary)]">AI suggestions need this page in the latest Website Audit.</p></DetailSection>}
+              : <DetailSection title="AI On-Page Optimizer"><p className="text-sm text-secondary">AI suggestions need this page in the latest Website Audit.</p></DetailSection>}
             <DetailSection title="Opportunities for this page">
               <RecommendationRefs items={data.recommendations} onOpen={(id) => view.update({ page: null, rec: id })} empty="No open opportunity mentions this page." />
             </DetailSection>

@@ -13,12 +13,12 @@ import { MeasuredLabel } from '../components/primitives';
 import { RowTable } from '../components/RowTable';
 import { SearchDataState } from '../components/SearchDataState';
 import { TopOpportunities } from '../components/TopOpportunities';
-import { TrendChart } from '../components/TrendChart';
+import { LazyTrendChart } from '../components/LazyTrendChart';
 
 function SearchSummary({ view, scope }: { view: SeoView; scope: SeoScope }) {
   const performance = useSeoPerformance(view.projectId, scope);
   if (performance.isPending) {
-    return <div className="space-y-3" role="status" aria-label="Loading search performance"><Skeleton className="h-24 w-full" /><Skeleton className="h-64 w-full" /></div>;
+    return <div className="space-y-3" role="status" aria-label="Loading search performance"><Skeleton className="h-7 w-48" /><Skeleton className="h-[78px] w-full" /><Skeleton className="h-64 w-full" /></div>;
   }
   if (performance.isError || !performance.data) {
     return <ErrorState title="Could not load search performance" message={errorMessage(performance.error, 'Search performance could not be loaded.')}
@@ -27,7 +27,7 @@ function SearchSummary({ view, scope }: { view: SeoView; scope: SeoScope }) {
   return (
     <Panel title="Search performance" label={<MeasuredLabel />} moreHref={view.href('performance')} moreLabel="Search Performance">
       <KpiTiles performance={performance.data} />
-      <TrendChart performance={performance.data} />
+      <LazyTrendChart performance={performance.data} />
     </Panel>
   );
 }
@@ -39,10 +39,10 @@ function TopRows({ view, scope, dimension }: { view: SeoView; scope: SeoScope; d
     <Panel title={title} label={<MeasuredLabel>Measured · by clicks</MeasuredLabel>} moreHref={view.href(dimension === 'query' ? 'keywords' : 'pages')}>
       {rows.isPending ? <InlineLoading label={`Loading ${title.toLowerCase()}`} />
         : rows.isError || !rows.data ? <InlineError message={errorMessage(rows.error, 'Could not load Search Console rows.')} onRetry={() => void rows.refetch()} />
-        : rows.data.items.length === 0 ? <p className="text-[13px] text-[var(--text-secondary)]">No {dimension === 'query' ? 'queries' : 'pages'} with impressions in this range.</p>
+        : rows.data.items.length === 0 ? <p className="text-sm text-secondary">No {dimension === 'query' ? 'queries' : 'pages'} with impressions in this range.</p>
         : (
           <RowTable items={rows.data.items} keyLabel={dimension === 'query' ? 'Query' : 'Page'} caption={title} comparing={false}
-            renderKey={dimension === 'page' ? (item) => <span className="font-mono text-[12px]">{item.key}</span> : undefined}
+            renderKey={dimension === 'page' ? (item) => <span className="font-mono text-xs">{item.key}</span> : undefined}
             onOpen={(item) => (dimension === 'query' ? view.update({ query: item.key_hash }) : item.page_key && view.update({ page: item.page_key }))} />
         )}
     </Panel>
@@ -52,13 +52,13 @@ function TopRows({ view, scope, dimension }: { view: SeoView; scope: SeoScope; d
 export function OverviewTab({ view }: { view: SeoView }) {
   const scope = view.webScope;
   return (
-    <div className="space-y-5">
+    <div className="space-y-10">
       {scope ? <SearchSummary view={view} scope={scope} /> : <SearchDataState view={view} />}
       <AiSummaryPanel projectId={view.projectId} />
       <TopOpportunities view={view} />
       {scope && scope.range.compareStart && <ChangesPanel view={view} scope={scope} compact />}
       {scope && (
-        <div className="grid gap-5 2xl:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-10 2xl:grid-cols-2">
           <TopRows view={view} scope={scope} dimension="query" />
           <TopRows view={view} scope={scope} dimension="page" />
         </div>

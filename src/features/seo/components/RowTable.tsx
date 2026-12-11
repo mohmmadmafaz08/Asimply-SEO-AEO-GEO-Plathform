@@ -4,7 +4,7 @@ import { delta, formatCount, formatCtr, formatPosition } from '../format';
 import { DeltaText } from './primitives';
 
 const NUM = 'px-3 py-2.5 text-right tabular-nums';
-const OPEN = 'text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] rounded-[4px]';
+const OPEN = 'rounded-sm text-left hover:underline';
 
 /** The comparison value only when the previous period was observed; otherwise "—" with an explanation. */
 export function clicksChange(current: SeoMetrics | null, previous: SeoPreviousMetrics | SeoMetrics | null) {
@@ -25,15 +25,15 @@ type Props = {
 export function RowTable({ items, keyLabel, caption, comparing, renderKey, onOpen, action }: Props) {
   const label = (item: SeoRowItem) => renderKey?.(item) ?? item.key;
   const key = (item: SeoRowItem) => onOpen
-    ? <button type="button" className={`${OPEN} break-words text-[var(--text-primary)]`} onClick={() => onOpen(item)}>{label(item)}</button>
-    : <span className="break-words text-[var(--text-primary)]">{label(item)}</span>;
+    ? <button type="button" className={`${OPEN} break-words text-primary`} onClick={() => onOpen(item)}>{label(item)}</button>
+    : <span className="break-words text-primary">{label(item)}</span>;
   return (
     <>
       {/* relative: absolutely positioned screen-reader text in cells stays inside this scroll container. */}
-      <div className="relative hidden overflow-x-auto rounded-[8px] border border-[var(--border)] lg:block">
-        <table className="w-full min-w-[760px] table-fixed text-left text-[13px]">
+      <div className="relative hidden overflow-x-auto rounded-lg border border-line lg:block">
+        <table className="w-full min-w-[760px] table-fixed text-left text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="bg-[var(--surface-subtle)] text-[12px] text-[var(--text-secondary)]">
+          <thead className="bg-subtle text-xs text-secondary">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">{keyLabel}</th>
               <th scope="col" className="w-[92px] px-3 py-2 text-right font-medium">Clicks</th>
@@ -44,9 +44,9 @@ export function RowTable({ items, keyLabel, caption, comparing, renderKey, onOpe
               {action && <th scope="col" className="w-[96px] px-3 py-2 font-medium"><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--border)]">
+          <tbody className="divide-y divide-line">
             {items.map((item) => (
-              <tr key={item.key_hash} className="hover:bg-[var(--surface-subtle)]">
+              <tr key={item.key_hash} className="transition-colors hover:bg-subtle">
                 <td className="px-3 py-2.5">{key(item)}</td>
                 <td className={NUM}>{formatCount(item.current.clicks)}</td>
                 <td className={NUM}>{formatCount(item.current.impressions)}</td>
@@ -59,16 +59,16 @@ export function RowTable({ items, keyLabel, caption, comparing, renderKey, onOpe
           </tbody>
         </table>
       </div>
-      <ul className="space-y-2 lg:hidden" aria-label={caption}>
+      <ul className="divide-y divide-line rounded-lg border border-line lg:hidden" aria-label={caption}>
         {items.map((item) => (
-          <li key={item.key_hash} className="space-y-2 rounded-[8px] border border-[var(--border)] p-3">
-            <div className="flex items-start justify-between gap-2 text-[13px]">{key(item)}{action?.(item)}</div>
-            <dl className="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
+          <li key={item.key_hash} className="space-y-2 px-4 py-3">
+            <div className="flex items-start justify-between gap-2 text-sm">{key(item)}{action?.(item)}</div>
+            <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
               <Stat label="Clicks" value={formatCount(item.current.clicks)} />
               <Stat label="Impressions" value={formatCount(item.current.impressions)} />
               <Stat label="CTR" value={formatCtr(item.current.ctr)} />
               <Stat label="Avg. position" value={formatPosition(item.current.position)} />
-              {comparing && <div className="col-span-2"><dt className="text-[var(--text-secondary)]">Clicks change</dt><dd><DeltaText value={clicksChange(item.current, item.previous)} /></dd></div>}
+              {comparing && <div className="col-span-2"><dt className="text-muted">Clicks change</dt><dd><DeltaText value={clicksChange(item.current, item.previous)} /></dd></div>}
             </dl>
           </li>
         ))}
@@ -78,5 +78,5 @@ export function RowTable({ items, keyLabel, caption, comparing, renderKey, onOpe
 }
 
 export function Stat({ label, value }: { label: string; value: ReactNode }) {
-  return <div><dt className="text-[var(--text-secondary)]">{label}</dt><dd className="tabular-nums text-[var(--text-primary)]">{value}</dd></div>;
+  return <div><dt className="text-muted">{label}</dt><dd className="text-sm tabular-nums text-primary">{value}</dd></div>;
 }

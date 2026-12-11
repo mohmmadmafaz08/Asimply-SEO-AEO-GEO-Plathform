@@ -3,7 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import type { SeoPerformance } from '@/src/lib/api/seoSchemas';
 import { formatDay, formatShortDay } from '../dateRange';
 import { formatCount, formatCtr, formatPosition } from '../format';
-import { ToggleChip } from './primitives';
+import { Segmented, ToggleChip } from './primitives';
 
 // One metric per chart (never two y-scales). The previous period is aligned by day offset and drawn dashed, so
 // identity never depends on colour alone. Days that were not collected are gaps, not zeros. Position is plotted on a
@@ -34,14 +34,14 @@ function ChartTooltip({ active, payload, metric }: { active?: boolean; payload?:
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   return (
-    <div className="rounded-[6px] border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-2 text-[12px] shadow-md">
-      <div className="flex items-center gap-2"><span aria-hidden="true" className="h-0.5 w-3 bg-[var(--chart-current)]" />
-        <span className="text-[var(--text-secondary)]">{formatDay(point.date)}</span>
-        <span className="ml-auto pl-3 font-medium tabular-nums text-[var(--text-primary)]">{formatMetric(metric, point.current)}</span></div>
+    <div className="rounded-md border border-line bg-raised px-3 py-2 text-xs shadow-md">
+      <div className="flex items-center gap-2"><span aria-hidden="true" className="h-0.5 w-3 bg-chart-1" />
+        <span className="text-secondary">{formatDay(point.date)}</span>
+        <span className="ml-auto pl-3 font-medium tabular-nums text-primary">{formatMetric(metric, point.current)}</span></div>
       {point.previousDate && (
-        <div className="mt-1 flex items-center gap-2"><span aria-hidden="true" className="h-0 w-3 border-t-2 border-dashed border-[var(--chart-previous)]" />
-          <span className="text-[var(--text-secondary)]">{formatDay(point.previousDate)}</span>
-          <span className="ml-auto pl-3 font-medium tabular-nums text-[var(--text-primary)]">{formatMetric(metric, point.previous)}</span></div>
+        <div className="mt-1 flex items-center gap-2"><span aria-hidden="true" className="h-0 w-3 border-t-2 border-dashed border-chart-previous" />
+          <span className="text-secondary">{formatDay(point.previousDate)}</span>
+          <span className="ml-auto pl-3 font-medium tabular-nums text-primary">{formatMetric(metric, point.previous)}</span></div>
       )}
     </div>
   );
@@ -57,37 +57,35 @@ export function TrendChart({ performance, initialMetric = 'clicks' }: { performa
   return (
     <figure className="space-y-3" aria-label={`${label} by day`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Metric shown">
-          {METRICS.map((item) => <ToggleChip key={item.id} pressed={metric === item.id} onClick={() => setMetric(item.id)}>{item.label}</ToggleChip>)}
-        </div>
+        <Segmented label="Metric shown" options={METRICS} value={metric} onChange={setMetric} />
         <ToggleChip pressed={table} onClick={() => setTable(!table)}>Table view</ToggleChip>
       </div>
       {comparing && (
-        <ul className="flex flex-wrap gap-4 text-[12px] text-[var(--text-secondary)]" aria-label="Legend">
-          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-4 bg-[var(--chart-current)]" />Selected period</li>
-          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t-2 border-dashed border-[var(--chart-previous)]" />Previous period</li>
+        <ul className="flex flex-wrap gap-4 text-xs text-secondary" aria-label="Legend">
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-4 bg-chart-1" />Selected period</li>
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t-2 border-dashed border-chart-previous" />Previous period</li>
         </ul>
       )}
       {table ? <TrendTable points={points} metric={metric} comparing={comparing} label={label} /> : (
         <div className="h-[240px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-              <XAxis dataKey="date" tickFormatter={formatShortDay} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} tickLine={false}
-                axisLine={{ stroke: 'var(--border)' }} minTickGap={24} />
-              <YAxis reversed={metric === 'position'} width={48} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} tickLine={false} axisLine={false}
+              <CartesianGrid vertical={false} stroke="var(--color-chart-grid)" />
+              <XAxis dataKey="date" tickFormatter={formatShortDay} tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }} tickLine={false}
+                axisLine={{ stroke: 'var(--color-chart-grid)' }} minTickGap={24} />
+              <YAxis reversed={metric === 'position'} width={48} tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }} tickLine={false} axisLine={false}
                 allowDecimals={metric !== 'clicks' && metric !== 'impressions'} domain={metric === 'position' ? [1, 'auto'] : [0, 'auto']}
                 tickFormatter={(value: number) => (metric === 'ctr' ? formatCtr(value) : formatCount(value, true))} />
-              <Tooltip content={<ChartTooltip metric={metric} />} cursor={{ stroke: 'var(--border-strong)' }} />
-              {comparing && <Line type="monotone" dataKey="previous" stroke="var(--chart-previous)" strokeWidth={2} strokeDasharray="5 4" dot={false}
+              <Tooltip content={<ChartTooltip metric={metric} />} cursor={{ stroke: 'var(--color-border-emphasized)' }} />
+              {comparing && <Line type="monotone" dataKey="previous" stroke="var(--color-chart-previous)" strokeWidth={2} strokeDasharray="5 4" dot={false}
                 connectNulls={false} isAnimationActive={false} name="Previous period" />}
-              <Line type="monotone" dataKey="current" stroke="var(--chart-current)" strokeWidth={2} dot={false} connectNulls={false}
-                activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--bg)' }} isAnimationActive={false} name="Selected period" />
+              <Line type="monotone" dataKey="current" stroke="var(--color-chart-1)" strokeWidth={2} dot={false} connectNulls={false}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-background-surface)' }} isAnimationActive={false} name="Selected period" />
             </LineChart>
           </ResponsiveContainer>
         </div>
       )}
-      <figcaption className="text-[12px] text-[var(--text-secondary)]">
+      <figcaption className="text-xs text-muted">
         {metric === 'position' ? 'Average position is weighted by impressions; lower is better and the axis is reversed. It is not a live ranking.'
           : metric === 'impressions' ? 'Impressions count how often the site appeared in Google results, not search volume.'
           : metric === 'ctr' ? 'CTR = clicks ÷ impressions for each day.' : 'Clicks from Google Search to this property.'}
@@ -99,16 +97,16 @@ export function TrendChart({ performance, initialMetric = 'clicks' }: { performa
 
 function TrendTable({ points, metric, comparing, label }: { points: Point[]; metric: TrendMetric; comparing: boolean; label: string }) {
   return (
-    <div className="max-h-[300px] overflow-auto rounded-[8px] border border-[var(--border)]">
-      <table className="w-full text-[12px]">
+    <div className="max-h-[300px] overflow-auto rounded-lg border border-line">
+      <table className="w-full text-xs">
         <caption className="sr-only">{label} by day</caption>
-        <thead className="sticky top-0 bg-[var(--surface-subtle)] text-left text-[var(--text-secondary)]">
+        <thead className="sticky top-0 bg-subtle text-left text-secondary">
           <tr><th scope="col" className="px-3 py-2 font-medium">Date</th><th scope="col" className="px-3 py-2 text-right font-medium">{label}</th>
             {comparing && <><th scope="col" className="px-3 py-2 font-medium">Previous date</th><th scope="col" className="px-3 py-2 text-right font-medium">Previous</th></>}</tr>
         </thead>
         <tbody>
           {points.map((point) => (
-            <tr key={point.offset} className="border-t border-[var(--border)]">
+            <tr key={point.offset} className="border-t border-line">
               <td className="px-3 py-1.5">{formatDay(point.date)}</td>
               <td className="px-3 py-1.5 text-right tabular-nums">{formatMetric(metric, point.current)}</td>
               {comparing && <><td className="px-3 py-1.5">{point.previousDate ? formatDay(point.previousDate) : '—'}</td>

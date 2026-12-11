@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/src/components/ui/button';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
 import { Skeleton } from '@/src/components/ui/skeleton';
+import { Notice } from '@/src/components/shared/Notice';
 import { ConfirmDialog } from '@/src/components/shared/ConfirmDialog';
 import type { SeoStatus } from '@/src/lib/api/seoSchemas';
 import { cn } from '@/src/lib/utils';
@@ -37,13 +38,13 @@ export function ConnectionSheet({ projectId, status, open, onOpenChange, canDele
         <SheetHeader><SheetTitle>Search Console connection</SheetTitle></SheetHeader>
         <SheetBody className="space-y-6">
           <section className="space-y-3" aria-labelledby="gsc-property-heading">
-            <h3 id="gsc-property-heading" className="text-[13px] font-semibold text-[var(--text-primary)]">Property</h3>
-            <p className="text-[13px] text-[var(--text-secondary)]">
+            <h3 id="gsc-property-heading" className="text-sm font-semibold text-primary">Property</h3>
+            <p className="text-sm text-secondary">
               Only properties your Google account can access and that cover this website can be selected. Access is read-only.
             </p>
-            {!usable && <p className="text-[13px] text-[var(--text-secondary)]">Reconnect Search Console to list properties.</p>}
+            {!usable && <p className="text-sm text-secondary">Reconnect Search Console to list properties.</p>}
             {usable && properties.isPending && <div className="space-y-2"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>}
-            {usable && properties.isError && <p role="alert" className="text-[13px] text-[var(--critical)]">{errorMessage(properties.error, 'Could not load properties.')}</p>}
+            {usable && properties.isError && <p role="alert" className="text-sm text-critical">{errorMessage(properties.error, 'Could not load properties.')}</p>}
             {properties.data && !properties.data.properties.some((property) => property.selectable) && (
               <PropertyHelp expected={properties.data.expected} hasOthers={properties.data.properties.length > 0}
                 checking={properties.isFetching} onCheckAgain={() => void properties.refetch()} />
@@ -53,14 +54,14 @@ export function ConnectionSheet({ projectId, status, open, onOpenChange, canDele
                 <legend className="sr-only">Search Console properties</legend>
                 {properties.data.properties.map((property) => (
                   <label key={property.siteUrl}
-                    className={cn('flex cursor-pointer items-start gap-3 rounded-[8px] border p-3 text-[13px]',
-                      selected === property.siteUrl ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border)]',
-                      !property.selectable && 'cursor-not-allowed opacity-60')}>
-                    <input type="radio" name="gsc-property" className="mt-0.5" value={property.siteUrl} disabled={!property.selectable}
+                    className={cn('flex items-start gap-3 rounded-md border px-3 py-2.5 text-sm transition-colors',
+                      selected === property.siteUrl ? 'border-accent bg-accent-soft' : 'border-line hover:bg-subtle',
+                      !property.selectable && 'cursor-not-allowed opacity-60 hover:bg-transparent')}>
+                    <input type="radio" name="gsc-property" className="mt-0.5 accent-accent" value={property.siteUrl} disabled={!property.selectable}
                       checked={selected === property.siteUrl} onChange={() => setChoice(property.siteUrl)} />
                     <span className="min-w-0">
-                      <span className="block break-all font-mono text-[12px] text-[var(--text-primary)]">{property.siteUrl}</span>
-                      <span className="block text-[12px] text-[var(--text-secondary)]">
+                      <span className="block break-all font-mono text-xs text-primary">{property.siteUrl}</span>
+                      <span className="block text-xs text-secondary">
                         {property.type === 'domain' ? 'Domain property' : 'URL-prefix property'} · {MATCH_TEXT[property.match]} · {property.note}
                       </span>
                     </span>
@@ -69,26 +70,26 @@ export function ConnectionSheet({ projectId, status, open, onOpenChange, canDele
               </fieldset>
             )}
             {changing && (
-              <p className="text-[12px] text-[var(--high)]">Changing the property deletes the data collected from the current one, so two properties are never mixed.</p>
+              <Notice tone="warning" role="note">Changing the property deletes the data collected from the current one, so two properties are never mixed.</Notice>
             )}
-            {select.isError && <p role="alert" className="text-[13px] text-[var(--critical)]">{errorMessage(select.error, 'Could not select the property.')}</p>}
+            {select.isError && <p role="alert" className="text-sm text-critical">{errorMessage(select.error, 'Could not select the property.')}</p>}
             {usable && (
-              <Button size="sm" disabled={!selected || select.isPending || selected === connection?.property_url && connection.status === 'active'}
+              <Button disabled={!selected || select.isPending || selected === connection?.property_url && connection.status === 'active'}
                 onClick={() => selected && select.mutate(selected, { onSuccess: () => onOpenChange(false) })}>
                 {select.isPending ? 'Saving…' : 'Use this property'}
               </Button>
             )}
           </section>
 
-          <section className="space-y-3 border-t border-[var(--border)] pt-5" aria-labelledby="gsc-disconnect-heading">
-            <h3 id="gsc-disconnect-heading" className="text-[13px] font-semibold text-[var(--text-primary)]">Disconnect</h3>
-            <p className="text-[13px] text-[var(--text-secondary)]">
+          <section className="space-y-3 border-t border-line pt-5" aria-labelledby="gsc-disconnect-heading">
+            <h3 id="gsc-disconnect-heading" className="text-sm font-semibold text-primary">Disconnect</h3>
+            <p className="text-sm text-secondary">
               Disconnecting deletes the stored Google authorization and asks Google to revoke it. Collected data is kept unless you choose to delete it.
             </p>
-            {disconnect.isError && <p role="alert" className="text-[13px] text-[var(--critical)]">{errorMessage(disconnect.error, 'Could not disconnect.')}</p>}
+            {disconnect.isError && <p role="alert" className="text-sm text-critical">{errorMessage(disconnect.error, 'Could not disconnect.')}</p>}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => setConfirm('keep')} disabled={disconnect.isPending}>Disconnect, keep data</Button>
-              {canDeleteData && <Button size="sm" variant="destructive" onClick={() => setConfirm('delete')} disabled={disconnect.isPending}>Disconnect and delete data</Button>}
+              <Button variant="outline" onClick={() => setConfirm('keep')} disabled={disconnect.isPending}>Disconnect, keep data</Button>
+              {canDeleteData && <Button variant="destructive" onClick={() => setConfirm('delete')} disabled={disconnect.isPending}>Disconnect and delete data</Button>}
             </div>
           </section>
         </SheetBody>

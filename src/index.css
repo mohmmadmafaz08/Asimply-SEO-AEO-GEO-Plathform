@@ -1,131 +1,168 @@
+/* Layer order is fixed here so Astryx component CSS could be added later without overriding utilities. */
+@layer theme, base, astryx-base, astryx-theme, components, utilities;
 @import "tailwindcss";
+@import "./styles/fonts.css";
+@import "./styles/theme.css";
+
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --bg: #FFFFFF;
-  --surface-subtle: #FAFAFB;
-  --surface-elevated: #FFFFFF;
-  --border: #E7E8EC;
-  --border-strong: #D2D5DD;
-  --text-primary: #16181D;
-  --text-secondary: #5B606B;
-  --text-muted: #8A8F9B;
-  --accent: #5B5BD6;
-  --accent-hover: #4F4FC4;
-  --accent-soft: #EEEEFB;
-  --accent-lavender-end: #D9D7FA;
-  --accent-foreground: #FFFFFF;
-  /* Charts (validated with the dataviz palette checks; light orange needs the table view or labels). */
-  --chart-current: #5B5BD6;
-  --chart-previous: #F47230;
-  --chart-grid: #EEEFF2;
+/*
+ * Utilities for the theme tokens (design/asimplyTheme.ts). See DESIGN.md for what each one is for.
+ * `inline` keeps the custom property in the utility, so `.dark` switches every value.
+ */
+@theme inline {
+  --font-sans: var(--font-family-body);
+  --font-mono: var(--font-family-code);
 
-  --critical: #D92D20;
-  --critical-soft: #FEF3F2;
-  --high: #E8590C;
-  --high-soft: #FFF6ED;
-  --medium: #D9A400;
-  --medium-soft: #FEFBE8;
-  --low: #3B82F6;
-  --low-soft: #EFF6FF;
-  --success: #12B76A;
-  --success-soft: #ECFDF3;
+  --text-color-primary: var(--color-text-primary);
+  --text-color-secondary: var(--color-text-secondary);
+  --text-color-muted: var(--color-text-muted);
+  --text-color-disabled: var(--color-text-disabled);
+  --text-color-accent: var(--color-text-accent);
+  --text-color-on-accent: var(--color-on-accent);
+  --text-color-critical: var(--color-text-error);
+  --text-color-high: var(--color-text-high);
+  --text-color-medium: var(--color-text-warning);
+  --text-color-low: var(--color-text-low);
+  --text-color-success: var(--color-text-success);
+  --text-color-info: var(--color-text-info);
 
-  --radius-card: 10px;
-  --radius-control: 7px;
-  --radius-tag: 4px;
+  --background-color-body: var(--color-background-body);
+  --background-color-surface: var(--color-background-surface);
+  --background-color-subtle: var(--color-background-muted);
+  --background-color-raised: var(--color-background-popover);
+  --background-color-sidebar: var(--color-background-sidebar);
+  --background-color-hover: var(--color-background-hover);
+  --background-color-selected: var(--color-background-selected);
+  --background-color-track: var(--color-track);
+  --background-color-skeleton: var(--color-skeleton);
+  --background-color-scrim: var(--color-overlay);
+  --background-color-inverse: var(--color-text-primary);
+  --background-color-neutral: var(--color-border-control);
+  --background-color-accent: var(--color-accent);
+  --background-color-accent-hover: var(--color-accent-hover);
+  --background-color-accent-soft: var(--color-accent-muted);
+  --background-color-critical: var(--color-error);
+  --background-color-critical-hover: var(--color-error-hover);
+  --background-color-critical-soft: var(--color-error-muted);
+  --background-color-high: var(--color-high);
+  --background-color-high-soft: var(--color-high-muted);
+  --background-color-medium: var(--color-warning);
+  --background-color-medium-soft: var(--color-warning-muted);
+  --background-color-low: var(--color-low);
+  --background-color-low-soft: var(--color-low-muted);
+  --background-color-success: var(--color-success);
+  --background-color-success-soft: var(--color-success-muted);
+  --background-color-info-soft: var(--color-info-muted);
+  --background-color-chart-1: var(--color-chart-1);
+  --background-color-chart-previous: var(--color-chart-previous);
+
+  --border-color-line: var(--color-border);
+  --border-color-strong: var(--color-border-emphasized);
+  --border-color-control: var(--color-border-control);
+  --border-color-accent: var(--color-accent);
+  --border-color-critical: var(--color-error);
+  --border-color-high: var(--color-high);
+  --border-color-medium: var(--color-warning);
+  --border-color-low: var(--color-low);
+  --border-color-success: var(--color-success);
+  --border-color-chart-1: var(--color-chart-1);
+  --border-color-chart-previous: var(--color-chart-previous);
+  --outline-color-focus: var(--focus-outline-color);
+  --ring-color-focus: var(--focus-outline-color);
+  --accent-color-accent: var(--color-accent);
+
+  --radius-sm: var(--radius-inner);
+  --radius-md: var(--radius-element);
+  --radius-lg: var(--radius-container);
+  --shadow-sm: var(--shadow-low);
+  --shadow-md: var(--shadow-med);
+  --shadow-lg: var(--shadow-high);
+  --ease-standard: var(--ease-standard);
 }
 
-.dark {
-  --bg: #0E1015;
-  --surface-subtle: #14171F;
-  --surface-elevated: #181C26;
-  --border: #262B38;
-  --border-strong: #353C4E;
-  --text-primary: #F3F4F6;
-  --text-secondary: #A6ACB9;
-  --text-muted: #767D8C;
-  --accent: #6E6EE5;
-  --accent-hover: #7D7DF0;
-  --accent-soft: rgba(110, 110, 229, 0.16);
-  --accent-lavender-end: rgba(110, 110, 229, 0.28);
-  --accent-foreground: #FFFFFF;
-  --chart-current: #7B7BEA;
-  --chart-previous: #E76624;
-  --chart-grid: #1F2430;
+/* Type scale. One family, three weights (400, 500, 600). Sizes carry their own line height. */
+@theme {
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.625rem;
+  --text-5xl: 3rem;
+  --text-5xl--line-height: 3.25rem;
+  --text-6xl: 4rem;
+  --text-6xl--line-height: 4.125rem;
+  --tracking-tight: -0.012em;
+  --tracking-tighter: -0.028em;
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 
-  --critical: #F97066;
-  --critical-soft: rgba(217, 45, 32, 0.14);
-  --high: #FB923C;
-  --high-soft: rgba(232, 89, 12, 0.14);
-  --medium: #FACC15;
-  --medium-soft: rgba(217, 164, 0, 0.14);
-  --low: #60A5FA;
-  --low-soft: rgba(59, 130, 246, 0.14);
-  --success: #32D583;
-  --success-soft: rgba(18, 183, 106, 0.14);
+  --animate-fade-in: fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-pop-in: pop-in 150ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-dialog-in: dialog-in 180ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-slide-in-right: slide-in-right 240ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-slide-in-left: slide-in-left 240ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-fade-out: fade-out 120ms ease-in forwards;
+  --animate-slide-out-right: slide-out-right 180ms ease-in forwards;
+  --animate-slide-out-left: slide-out-left 180ms ease-in forwards;
+
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+  @keyframes dialog-in { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes slide-in-right { from { transform: translateX(100%); } }
+  @keyframes slide-in-left { from { transform: translateX(-100%); } }
+  @keyframes slide-out-right { to { transform: translateX(100%); } }
+  @keyframes slide-out-left { to { transform: translateX(-100%); } }
 }
 
 @layer base {
   html {
-    font-family: 'Inter', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: var(--bg);
-    color: var(--text-primary);
+    background-color: var(--color-background-body);
+    color: var(--color-text-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
+    text-size-adjust: 100%;
   }
 
-  h1, h2, h3, h4, .font-display {
-    font-family: 'Inter Tight', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  h1, h2, h3, h4 {
+    text-wrap: balance;
   }
 
-  code, pre, .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* Evidence, URLs and code: mono runs wide, so it is set slightly smaller than the text around it. */
+  code, pre, kbd, .font-mono {
+    font-size-adjust: none;
+    letter-spacing: -0.01em;
   }
 
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
+  button:not(:disabled), [role='button'], [role='tab'], [role='menuitem'], [role='option'], summary, label[for], select:not(:disabled) {
+    cursor: pointer;
   }
 
   *:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline: var(--focus-outline-width) solid var(--focus-outline-color);
+    outline-offset: var(--focus-outline-offset);
   }
-}
 
-.marketing-dot-strip {
-  background-image: radial-gradient(#d2d5dd 1px, transparent 1px);
-  background-size: 12px 12px;
-}
-
-.dark .marketing-dot-strip {
-  background-image: radial-gradient(#2c3242 1px, transparent 1px);
-}
-
-.marketing-lavender-band {
-  background: linear-gradient(180deg, #EEEEFB 0%, #D9D7FA 100%);
-}
-
-@keyframes marketingFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+  ::selection {
+    background-color: color-mix(in srgb, var(--color-accent) 24%, transparent);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.marketing-fade-up {
-  animation: marketingFadeUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

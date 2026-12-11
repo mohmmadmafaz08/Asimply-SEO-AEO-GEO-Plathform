@@ -1,11 +1,13 @@
 import { SignIn, SignUp } from '@clerk/react';
 import { Navigate } from 'react-router-dom';
 import { AuthFrame } from './AuthFrame';
+import { CLERK_APPEARANCE } from './clerkAppearance';
 
 export function LoginView() {
   return (
     <AuthFrame>
       <SignIn
+        appearance={CLERK_APPEARANCE}
         routing="hash"
         signUpUrl="/signup"
         forceRedirectUrl="/app"
@@ -18,6 +20,7 @@ export function SignupView() {
   return (
     <AuthFrame>
       <SignUp
+        appearance={CLERK_APPEARANCE}
         routing="hash"
         signInUrl="/login"
         forceRedirectUrl="/onboarding"

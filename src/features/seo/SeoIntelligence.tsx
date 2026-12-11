@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { SectionTabs } from '@/src/components/layout/SectionTabs';
 import { ErrorState } from '@/src/components/shared/States';
 import { Skeleton } from '@/src/components/ui/skeleton';
 import { startGscConnection } from '@/src/lib/api/seoConnectionApi';
-import { cn } from '@/src/lib/utils';
 import { canEditProject, canManageOrganization, useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { errorMessage } from '@/src/features/audit/useAudit';
 import { lastFinalDate, reportingRange } from './dateRange';
@@ -26,12 +26,6 @@ export function SeoIntelligence() {
   const [manageOpen, setManageOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
-  const nav = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const strip = nav.current;
-    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (strip && current) strip.scrollLeft = Math.max(0, current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2);
-  }, [tab, status.isPending]);
   // A new authorization without a property: open the property picker once.
   const authorized = status.data?.connection?.status === 'authorized';
   useEffect(() => { if (authorized && canEditProject(role)) setManageOpen(true); }, [authorized, role]);
@@ -42,7 +36,7 @@ export function SeoIntelligence() {
   const update = (change: SeoSearchChange) => setParams(applySeoChange(new URLSearchParams(window.location.search), change), { replace: true });
 
   if (status.isPending) {
-    return <div className="space-y-4" role="status" aria-label="Loading SEO Intelligence"><Skeleton className="h-28 w-full" /><Skeleton className="h-64 w-full" /></div>;
+    return <div className="space-y-4" role="status" aria-label="Loading SEO Intelligence"><Skeleton className="h-7 w-48" /><Skeleton className="h-9 w-full" /><Skeleton className="h-20 w-full" /><Skeleton className="h-64 w-full" /></div>;
   }
   if (status.isError) {
     return <ErrorState title="Could not load SEO Intelligence" message={errorMessage(status.error, 'SEO data could not be loaded.')} onRetry={() => void status.refetch()} />;
@@ -73,21 +67,12 @@ export function SeoIntelligence() {
   const isPerformance = activeTab === 'performance';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <SeoHeader domain={project.domain} status={status.data} configured={configured.data ?? null} canEdit={view.canEdit}
         lastFinal={webEnd} connecting={connecting} syncing={sync.isPending}
         actionError={connectError ?? (sync.error ? errorMessage(sync.error, 'Could not start the synchronization.') : null)}
         onConnect={() => void connect()} onSync={() => sync.mutate()} onManage={() => setManageOpen(true)} />
-      <nav ref={nav} aria-label="SEO Intelligence sections" className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {SEO_TABS.map((item) => (
-          <Link key={item.id} to={view.href(item.id)} aria-current={item.id === activeTab ? 'page' : undefined}
-            className={cn('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-medium transition-colors',
-              item.id === activeTab ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]')}>
-            {item.label}
-          </Link>
-        ))}
-      </nav>
+      <SectionTabs label="SEO Intelligence sections" activeId={activeTab} tabs={SEO_TABS.map((item) => ({ ...item, href: view.href(item.id) }))} />
       {activeTab !== 'opportunities' && (webEnd || typeEnd) && (
         <RangeBar days={search.days} compare={search.compare} range={isPerformance ? typeRange : webRange}
           searchType={isPerformance ? search.type : undefined}

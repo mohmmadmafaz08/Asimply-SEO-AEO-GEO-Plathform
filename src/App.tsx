@@ -1,17 +1,25 @@
-import { Suspense, lazy } from 'react';
+import { type ComponentType, lazy, Suspense, useState } from 'react';
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/src/components/ui/tooltip';
 import { SessionProvider } from '@/src/lib/session';
-import { PublicLayout } from '@/src/features/public/PublicLayout';
 import { Skeleton } from '@/src/components/ui/skeleton';
 import { WorkspaceGate } from '@/src/features/workspace/WorkspaceGate';
 import { WorkspaceEntry } from '@/src/features/workspace/WorkspaceEntry';
-import { ProjectWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { projectPath } from '@/src/features/workspace/sections';
 import type { UnavailableModuleId } from '@/src/features/workspace/modules';
 
+// The two layouts load on demand: a visitor never downloads the workspace, and a member never downloads the site.
+const PublicLayout = lazy(() => import('@/src/features/public/PublicLayout'));
+let loadedWorkspace: ComponentType | null = null;
+const loadWorkspace = () => import('@/src/features/workspace/ProjectWorkspace').then((module) => {
+  loadedWorkspace = module.ProjectWorkspace;
+  return { default: module.ProjectWorkspace };
+});
+const LazyWorkspace = lazy(loadWorkspace);
+// Opening a workspace URL directly: fetch its layout while the session loads, not after it.
+if (window.location.pathname.startsWith('/app')) void loadWorkspace().catch(() => undefined);
 const LandingPage = lazy(() => import('@/src/app-routes/LandingPage'));
 const FeaturesPage = lazy(() => import('@/src/app-routes/FeaturesPage'));
 const HowItWorksPage = lazy(() => import('@/src/app-routes/HowItWorksPage'));
@@ -53,6 +61,15 @@ function RouteFallback() {
   );
 }
 
+/**
+ * The workspace layout. Once its code has arrived it renders at once: going through `lazy` again would show the
+ * fallback, which React keeps on screen for about 300 ms. The choice is fixed per mount, so the layout never remounts.
+ */
+function WorkspaceLayout() {
+  const [Layout] = useState<ComponentType>(() => loadedWorkspace ?? LazyWorkspace);
+  return <Layout />;
+}
+
 /** Absolute redirect to the project's overview (relative paths are ambiguous in splat routes). */
 function ProjectHomeRedirect() {
   const { projectId = '' } = useParams();
@@ -66,8 +83,8 @@ export default function App() {
         <TooltipProvider delayDuration={200}>
           <Suspense fallback={<RouteFallback />}>
             <Routes>
-              <Route path="/" element={<LandingPage />} />
               <Route element={<PublicLayout />}>
+                <Route path="/" element={<LandingPage />} />
                 <Route path="/features" element={<FeaturesPage />} />
                 <Route path="/how-it-works" element={<HowItWorksPage />} />
                 <Route path="/pricing" element={<PricingPage />} />
@@ -82,7 +99,7 @@ export default function App() {
 
               <Route path="/app" element={<WorkspaceGate />}>
                 <Route index element={<WorkspaceEntry />} />
-                <Route path="p/:projectId" element={<ProjectWorkspace />}>
+                <Route path="p/:projectId" element={<WorkspaceLayout />}>
                   <Route index element={<ProjectHomeRedirect />} />
                   <Route path="overview" element={<OverviewPage />} />
                   <Route path="competitors" element={<CompetitorsPage />} />

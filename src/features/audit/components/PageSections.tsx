@@ -11,7 +11,7 @@ import { DetailRow, DetailSection, PageUrl } from './primitives';
 
 type Page = AuditPageDetail;
 export const pageState = (page: Page, family: string): ObservationState => observationState(page.signal_status, page.fetch_status === 'failed', family);
-const muted = (text: string) => <span className="text-[var(--text-secondary)]">{text}</span>;
+const muted = (text: string) => <span className="text-secondary">{text}</span>;
 const isAttribution = (value: string | null): value is keyof typeof ATTRIBUTION_LABELS => value !== null && value in ATTRIBUTION_LABELS;
 
 export function FetchSection({ page }: { page: Page }) {
@@ -21,7 +21,7 @@ export function FetchSection({ page }: { page: Page }) {
       <dl>
         <DetailRow label="Requested URL"><PageUrl url={page.url} /></DetailRow>
         <DetailRow label="HTTP status">
-          {failed ? <>Not fetched <span className="font-mono text-[12px]">({page.fetch_error_code ?? 'error'})</span></> : page.http_status ?? muted('Not reported')}
+          {failed ? <>Not fetched <span className="font-mono text-xs">({page.fetch_error_code ?? 'error'})</span></> : page.http_status ?? muted('Not reported')}
         </DetailRow>
         {failed && (
           <DetailRow label="Cause">{isAttribution(page.failure_attribution) ? ATTRIBUTION_LABELS[page.failure_attribution] : muted('Not recorded')}</DetailRow>
@@ -50,7 +50,7 @@ function TextWithCount({ value, state }: { value: string | null; state: Observat
   return (
     <ObservedValue state={state}>
       {value === null ? muted('Not found') : (
-        <span><span className="break-words">{value}</span><span className="ml-2 whitespace-nowrap text-[12px] text-[var(--text-secondary)]">{value.length} characters</span></span>
+        <span><span className="break-words">{value}</span><span className="ml-2 whitespace-nowrap text-xs text-secondary">{value.length} characters</span></span>
       )}
     </ObservedValue>
   );
@@ -90,7 +90,7 @@ export function IndexabilitySection({ page }: { page: Page }) {
           )}
         </DetailRow>
       </dl>
-      <p className="text-[12px] text-[var(--text-secondary)]">{INDEXABILITY_NOTE}</p>
+      <p className="text-xs text-secondary">{INDEXABILITY_NOTE}</p>
     </DetailSection>
   );
 }
@@ -105,7 +105,7 @@ export function LinksSection({ page, inlinks }: { page: Page; inlinks: ReactNode
         <DetailRow label="Pages linking here">{page.inlinks_internal ?? <ObservedValue state="not_checked">{null}</ObservedValue>}</DetailRow>
       </dl>
       {page.inlinks_internal !== null && page.inlinks_internal > 0 && inlinks}
-      <p className="text-[12px] text-[var(--text-secondary)]">
+      <p className="text-xs text-secondary">
         Only pages fetched in this analysis are counted. Link targets are stored for link checks; their addresses are not shown here.
       </p>
     </DetailSection>
