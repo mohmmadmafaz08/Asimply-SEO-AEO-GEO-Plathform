@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
+import { AI_READS, aiReadAnswer } from './ai-routes';
 
 export const AUTH_STATE = 'playwright/.clerk/user.json';
 
@@ -54,6 +55,22 @@ export function useSignedInWorkspace() {
       const action = (request.postDataJSON() as { action?: string } | null)?.action;
       if (action === 'config') return route.fallback();
       violations.push(`search-console ${String(action)}`);
+      return route.abort();
+    });
+    // AI: never reaches the local function or the AI provider. Read actions get the answer of a server where AI is not
+    // configured (deterministic, no backend needed); generating, asking or any write is a violation. Specs about AI
+    // register their own fixtures (ai-routes.ts), which take precedence.
+    await page.route('**/functions/v1/seo-ai', (route: Route) => {
+      const request = route.request();
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const action = String(body.action);
+      if (AI_READS.has(action)) {
+        return route.fulfill({ status: 200, contentType: 'application/json', headers: cors,
+          body: JSON.stringify(aiReadAnswer(action, body, 'disabled')) });
+      }
+      violations.push(`seo-ai ${action}`);
       return route.abort();
     });
   });

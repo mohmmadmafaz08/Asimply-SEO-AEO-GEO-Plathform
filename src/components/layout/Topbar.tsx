@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useClerk } from '@clerk/react';
-import { HelpCircle, LogOut, Menu, Moon, Search, Settings, Sun, User } from 'lucide-react';
+import { HelpCircle, LogOut, Menu, Moon, Search, Settings, Sparkles, Sun, User } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import {
   DropdownMenu,
@@ -15,6 +15,7 @@ import { useAppSession } from '@/src/lib/session';
 import { APP_CONFIG } from '@/src/lib/config';
 import { useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { projectPath } from '@/src/features/workspace/sections';
+import { useCopilot } from '@/src/features/ai/CopilotContext';
 import { OrganizationSwitcher } from './OrganizationSwitcher';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { NotificationCenter } from './NotificationCenter';
@@ -29,6 +30,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const { signOut } = useClerk();
   const [cmdOpen, setCmdOpen] = useState(false);
   const navigate = useNavigate();
+  const copilot = useCopilot();
 
   const handleSignOut = async () => {
     try {
@@ -83,6 +85,13 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
           >
             <Search className="h-4 w-4" />
           </Button>
+
+          {copilot && (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5" onClick={() => copilot.open()} aria-label="Open the SEO Copilot">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Copilot</span>
+            </Button>
+          )}
 
           <NotificationCenter />
 

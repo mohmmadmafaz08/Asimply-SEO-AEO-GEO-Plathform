@@ -12,6 +12,23 @@ import type { SeoView } from '../view';
 import { PriorityPill } from '../components/primitives';
 import { evidenceRows } from './evidence';
 import { DetailSheet } from './shared';
+import { useCreateTask } from '@/src/features/ai/useAi';
+import { projectPath } from '@/src/features/workspace/sections';
+
+/** Adds the opportunity to the Action Plan (once; a second click finds the open task). Nothing is applied to the site. */
+function AddToPlan({ projectId, recommendationId }: { projectId: string; recommendationId: string }) {
+  const add = useCreateTask(projectId);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button type="button" className="text-[var(--accent)] hover:underline disabled:opacity-60" disabled={add.isPending || add.isSuccess}
+        onClick={() => add.mutate({ type: 'recommendation', id: recommendationId })}>
+        {add.isSuccess ? (add.data.created ? 'Added to the Action Plan' : 'Already in the Action Plan') : add.isPending ? 'Adding…' : 'Add to Action Plan'}
+      </button>
+      {add.isSuccess && <Link to={projectPath(projectId, 'action-plan')} className="text-[var(--accent)] hover:underline">Open the Action Plan</Link>}
+      {add.isError && <span role="alert" className="text-[var(--critical)]">{errorMessage(add.error, 'Could not add the task.')}</span>}
+    </span>
+  );
+}
 
 /** One recommendation with everything it is based on: evidence, sources, period, priority basis and limitations. */
 export function RecommendationDetail({ view }: { view: SeoView }) {
@@ -82,6 +99,7 @@ export function RecommendationDetail({ view }: { view: SeoView }) {
               </DetailSection>
             )}
             <div className="flex flex-wrap gap-3 text-[12px] font-medium">
+              {view.canEdit && item.status === 'open' && <AddToPlan projectId={view.projectId} recommendationId={item.id} />}
               {item.page_key && (
                 <button type="button" className="text-[var(--accent)] hover:underline" onClick={() => view.update({ rec: null, page: item.page_key })}>Inspect the page</button>
               )}

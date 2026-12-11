@@ -3,6 +3,7 @@ import { Skeleton } from '@/src/components/ui/skeleton';
 import { ErrorState } from '@/src/components/shared/States';
 import { errorMessage } from '@/src/features/audit/useAudit';
 import { InlineError, InlineLoading } from '@/src/features/audit/components/states';
+import { AiSummaryPanel } from '@/src/features/ai/AiSummaryPanel';
 import { useSeoPerformance, useSeoRows } from '../useSeo';
 import type { SeoView } from '../view';
 import { ChangesPanel } from '../components/ChangesPanel';
@@ -53,6 +54,7 @@ export function OverviewTab({ view }: { view: SeoView }) {
   return (
     <div className="space-y-5">
       {scope ? <SearchSummary view={view} scope={scope} /> : <SearchDataState view={view} />}
+      <AiSummaryPanel projectId={view.projectId} />
       <TopOpportunities view={view} />
       {scope && scope.range.compareStart && <ChangesPanel view={view} scope={scope} compact />}
       {scope && (

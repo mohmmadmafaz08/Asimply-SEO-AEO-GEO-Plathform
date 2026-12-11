@@ -5,9 +5,10 @@ import { ContentCandidates } from './keywords/ContentCandidates';
 import { KeywordOpportunities } from './keywords/KeywordOpportunities';
 import { QueryList } from './keywords/QueryList';
 import { SavedKeywords } from './keywords/SavedKeywords';
+import { StrategyPanel } from '@/src/features/ai/StrategyPanel';
 
 const VIEW_LABELS: Record<KeywordView, string> = { queries: 'Search Console queries', opportunities: 'Keyword opportunities',
-  content: 'Content candidates', saved: 'Saved keywords' };
+  content: 'Content candidates', saved: 'Saved keywords', strategy: 'AI strategy' };
 
 /**
  * Separate keyword views, never merged: measured queries, opportunities derived from them, phrases from the site's content,
@@ -28,7 +29,8 @@ export function KeywordsTab({ view }: { view: SeoView }) {
         ))}
       </div>
       <div role="tabpanel" aria-label={VIEW_LABELS[active]}>
-        {active === 'content' ? <ContentCandidates view={view} />
+        {active === 'strategy' ? <StrategyPanel projectId={view.projectId} canEdit={view.canEdit} />
+          : active === 'content' ? <ContentCandidates view={view} />
           : active === 'saved' ? <SavedKeywords view={view} />
           : active === 'opportunities' ? <KeywordOpportunities view={view} />
           : view.webScope ? <QueryList view={view} scope={view.webScope} />

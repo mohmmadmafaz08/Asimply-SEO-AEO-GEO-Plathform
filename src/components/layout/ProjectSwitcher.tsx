@@ -45,9 +45,9 @@ export function ProjectSwitcher() {
           role="combobox"
           aria-expanded={open}
           aria-label={`Website project: ${current.name}`}
-          className="h-8 max-w-[220px] justify-between gap-2 px-2.5"
+          className="h-8 min-w-0 max-w-[220px] shrink justify-between gap-2 px-2.5"
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex min-w-0 items-center gap-1.5 truncate">
             <Globe className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
             <span className="truncate">{current.domain}</span>
           </span>

@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": ["scripts/guard-db-commands.mjs"],
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/guard-db-commands.mjs"],
             "timeout": 10,
             "onFailure": "block",
             "statusMessage": "Checking database safety"

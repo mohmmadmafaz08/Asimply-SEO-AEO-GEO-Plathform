@@ -1,0 +1,106 @@
+// Structured output contracts for every AI capability. The model receives the JSON Schema generated from these zod
+// schemas and the server parses every answer with them; references and claims are checked afterwards (validate.ts).
+import { z } from 'zod';
+import { cleanOutput } from './sanitize.ts';
+
+// Length and count bounds are applied when parsing (truncation), not in the provider schema: Gemini refuses schemas
+// whose nested bounds produce too many decoding states. Empty required text is rejected later by validate.ts.
+const text = (max: number) => z.string().transform((value) => cleanOutput(value, max));
+const optionalText = text;
+const refs = z.array(z.string()).transform((values) => values.map((value) => value.slice(0, 40)).slice(0, 8))
+  .describe('Up to 8 evidence references (the "ref" values of the evidence items) that support this item.');
+const list = <T extends z.ZodTypeAny>(item: T, max: number) => z.array(item).transform((values) => values.slice(0, max))
+  .describe(`At most ${max} items.`);
+
+export const PRIORITY = ['high', 'medium', 'low'] as const;
+export const EFFORT = ['low', 'medium', 'high'] as const;
+export const BASIS = ['measured', 'observed', 'inferred'] as const;
+
+/** The seven parts every recommendation must explain. */
+const recommendationFields = {
+  title: text(160).describe('Short, specific action title.'),
+  problem: text(600).describe('The problem or opportunity, stated from the evidence.'),
+  why_it_matters: text(600).describe('Why it matters to this specific business, its services and audience.'),
+  improvement: text(1200).describe('The specific improvement, with ready-to-use wording where relevant.'),
+  affected: text(300).describe('The affected page (its evidence ref or URL) or service.'),
+  evidence: refs,
+  how_to_implement: text(1200).describe('Concrete implementation steps.'),
+  how_to_verify: text(600).describe('How to confirm the change worked, using data Asimply can check.'),
+  basis: z.enum(BASIS).describe('measured: Search Console data; observed: Website Audit data; inferred: your judgement.'),
+};
+export const recommendationSchema = z.object({ ...recommendationFields, priority: z.enum(PRIORITY) });
+export type Recommendation = z.output<typeof recommendationSchema>;
+
+export const summarySchema = z.object({
+  headline: text(220).describe('One sentence on the most important conclusion.'),
+  overview: text(1200).describe('What the business offers, who it serves and how its website currently supports that.'),
+  overview_refs: refs,
+  visibility: z.object({ statement: text(700).describe('Search visibility, only from measured Search Console data, or say it is not measured.'),
+    evidence: refs }),
+  strengths: list(z.object({ text: text(400), evidence: refs }), 4),
+  priorities: list(recommendationSchema, 5),
+  missing_data: list(text(300), 5).describe('Up to 5 items: data that would change these conclusions and is not available.'),
+});
+
+export const copilotSchema = z.object({
+  answer: text(2500).describe('Direct answer to the question, grounded in the evidence.'),
+  points: list(z.object({ text: text(500), evidence: refs }), 8),
+  next_steps: list(recommendationSchema, 3),
+  unavailable: list(text(300), 5).describe('Up to 5 parts of the question the available data cannot answer.'),
+});
+
+export const SUGGESTION_KINDS = ['seo_title', 'meta_description', 'h1', 'heading_outline', 'content_improvement', 'faq', 'internal_link',
+  'cta'] as const;
+export const optimizeSchema = z.object({
+  page_intent: text(400).describe('The search intent this page should serve, inferred from its content and the business.'),
+  suggestions: list(z.object({
+    kind: z.enum(SUGGESTION_KINDS),
+    proposed: text(2000).describe('Ready-to-use text. heading_outline: one heading per line as "H2: ...". faq: "Q: ..." and "A: ..." lines.'),
+    alternatives: list(text(400), 2).describe('Up to two alternative versions (titles, descriptions and H1 only).'),
+    ...recommendationFields,
+    assumptions: list(text(300), 3),
+  }), 8),
+});
+
+export const INTENTS = ['informational', 'commercial', 'transactional', 'navigational', 'local'] as const;
+export const strategySchema = z.object({
+  keywords: list(z.object({
+    phrase: text(120),
+    source: z.enum(['measured', 'ai_suggested']).describe('measured only when the phrase is a Search Console query in the evidence.'),
+    intent: z.enum(INTENTS),
+    service: text(160).describe('The product or service this keyword supports.'),
+    target_page: optionalText(300).describe('Evidence ref or URL of the best existing page, or "new page".'),
+    rationale: text(500),
+    evidence: refs,
+  }), 15),
+  clusters: list(z.object({ name: text(120), keywords: list(text(120), 8), target_page: optionalText(300), rationale: text(500), evidence: refs }), 6),
+  briefs: list(z.object({
+    title: text(160), target_keyword: text(120), intent: z.enum(INTENTS), audience: text(300),
+    why_it_matters: text(600), outline: list(text(200), 10).describe('Up to 10 headings as "H2: ..." and "H3: ...".'),
+    questions: list(text(200), 6), internal_links: list(text(300), 5).describe('Up to 5 existing pages (refs or URLs) to link from or to.'),
+    cta: text(200), how_to_verify: text(500), evidence: refs,
+  }), 3),
+});
+
+export const planSchema = z.object({
+  tasks: list(z.object({
+    ...recommendationFields,
+    horizon: z.enum(['now', 'week', 'month']).describe('now: do today; week: within 7 days; month: within 30 days.'),
+    priority: z.enum(PRIORITY),
+    effort: z.enum(EFFORT),
+    expected_outcome: text(500).describe('What should change, without promising rankings or traffic.'),
+    dependencies: list(text(160), 3).describe('Up to 3 titles of other tasks in this plan that must come first.'),
+  }), 12),
+});
+
+export const OUTPUT_SCHEMAS = { summary: summarySchema, copilot: copilotSchema, optimize: optimizeSchema, strategy: strategySchema,
+  plan: planSchema } as const;
+export type AiKind = keyof typeof OUTPUT_SCHEMAS;
+export type AiOutput<K extends AiKind> = z.output<(typeof OUTPUT_SCHEMAS)[K]>;
+
+/** JSON Schema for the provider (input side, so the string transforms are omitted). */
+export function jsonSchemaFor(kind: AiKind): Record<string, unknown> {
+  const schema = z.toJSONSchema(OUTPUT_SCHEMAS[kind], { io: 'input' }) as Record<string, unknown>;
+  delete schema.$schema;
+  return schema;
+}

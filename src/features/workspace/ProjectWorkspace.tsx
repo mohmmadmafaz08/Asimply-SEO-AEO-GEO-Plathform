@@ -5,6 +5,7 @@ import { AppShell } from '@/src/components/layout/AppShell';
 import { useAppSession } from '@/src/lib/session';
 import type { Organization, Project } from '@/src/lib/types';
 import type { OrganizationRole } from '@/src/lib/api/workspaceDataApi';
+import { CopilotProvider } from '@/src/features/ai/CopilotContext';
 import { nextProjectStep, onboardingPath } from './progress';
 
 export type WorkspaceContextValue = {
@@ -66,7 +67,9 @@ export function ProjectWorkspace() {
 
   return (
     <WorkspaceContext.Provider value={{ project, organization, role }}>
-      <AppShell />
+      <CopilotProvider projectId={project.id}>
+        <AppShell />
+      </CopilotProvider>
     </WorkspaceContext.Provider>
   );
 }

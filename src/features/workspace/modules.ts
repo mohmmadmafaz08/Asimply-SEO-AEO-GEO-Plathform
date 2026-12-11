@@ -10,7 +10,7 @@ export type UnavailableModule = {
 };
 
 export type UnavailableModuleId =
-  | 'aeo' | 'geo' | 'ai-visibility' | 'content' | 'action-plan' | 'reports';
+  | 'aeo' | 'geo' | 'ai-visibility' | 'content' | 'reports';
 
 export const UNAVAILABLE_MODULES: Record<UnavailableModuleId, UnavailableModule> = {
   aeo: {
@@ -52,16 +52,6 @@ export const UNAVAILABLE_MODULES: Record<UnavailableModuleId, UnavailableModule>
       'Nothing is published without your explicit approval',
     ],
     action: { label: 'Review business context', section: 'settings', settingsTab: 'business-context' },
-  },
-  'action-plan': {
-    title: 'Action Plan',
-    description: 'A ranked list of recommended changes for this website.',
-    willShow: [
-      'Recommended changes ranked by expected effort and impact',
-      'An approval step before any change is applied',
-      'A change is marked verified only after the live page is re-checked',
-    ],
-    action: { label: 'Go to overview', section: 'overview' },
   },
   reports: {
     title: 'Reports',

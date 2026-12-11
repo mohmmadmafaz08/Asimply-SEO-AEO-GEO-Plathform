@@ -28,10 +28,11 @@ const SettingsPage = lazy(() => import('@/src/app-routes/SettingsPage'));
 const ModulePage = lazy(() => import('@/src/app-routes/ModulePage'));
 const AuditPage = lazy(() => import('@/src/app-routes/AuditPage'));
 const SeoPage = lazy(() => import('@/src/app-routes/SeoPage'));
+const ActionPlanPage = lazy(() => import('@/src/app-routes/ActionPlanPage'));
 const GoogleCallbackPage = lazy(() => import('@/src/app-routes/GoogleCallbackPage'));
 
 const UNAVAILABLE_ROUTES: UnavailableModuleId[] = [
-  'aeo', 'geo', 'ai-visibility', 'content', 'action-plan', 'reports',
+  'aeo', 'geo', 'ai-visibility', 'content', 'reports',
 ];
 
 const queryClient = new QueryClient({
@@ -89,6 +90,7 @@ export default function App() {
                   <Route path="audit/:tab" element={<AuditPage />} />
                   <Route path="seo" element={<SeoPage />} />
                   <Route path="seo/:tab" element={<SeoPage />} />
+                  <Route path="action-plan" element={<ActionPlanPage />} />
                   {UNAVAILABLE_ROUTES.map((moduleId) => (
                     <Route key={moduleId} path={moduleId} element={<ModulePage moduleId={moduleId} />} />
                   ))}

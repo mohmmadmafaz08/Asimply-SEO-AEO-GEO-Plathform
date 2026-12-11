@@ -1,7 +1,97 @@
 # Development status
 
-Last updated: 2026-12-10. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-11. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
+
+## M5 AI Intelligence (2026-12-10/11): BUILT FOR LOCAL DEVELOPMENT, PARTLY LIVE VALIDATED
+
+Architecture `docs/architecture/m5-ai-intelligence.md`, ADR 0007.
+- **Restrictions:** Gemini free tier, local stack only, Mafaz Studios demonstration project only. ₹0 spent. Not
+  production-ready (architecture §10).
+
+**Built:**
+- the AI foundation: provider adapter, evidence builder, server-side validation, limits, cache;
+- the AI Business SEO Summary (Overview);
+- the SEO Copilot (top bar, and "Explain these changes");
+- the On-Page Optimizer (page drawer);
+- the Keyword and Content Strategy with briefs (Keywords › AI strategy);
+- the AI SEO Action Plan (Action Plan section), with tasks, history and an honest completion provenance;
+- migrations `20261219090000/0100/0200`, applied locally with `supabase migration up --local` (no reset).
+
+**Live validation (local stack, real Gemini free tier, `gemini-3.5-flash`; ledger in `ai_generations`):**
+
+| Capability | Result |
+|---|---|
+| Summary | succeeded (20 s, 4,404 in / 5,762 out tokens). Made with `ai-v1`; text near URLs was lost by a splitter bug fixed afterwards (below). Shown as stale; regenerate. |
+| Action Plan | succeeded on the second attempt (44 s, 4,409 / 7,442). Same `ai-v1` text loss; shown as stale; regenerate. |
+| On-Page Optimizer (homepage) | succeeded (41 s, 4,468 / 5,883). H1 and content suggestions are specific and cite real evidence. 3 items withheld, the title and description among them; probable cause a figure false positive fixed afterwards. Not re-run. |
+| Strategy | **not validated live**: the provider returned 503, and the retry was refused by the project limit (10/10). |
+| Copilot | **not validated live**: limit reached. |
+| Limits | proven live: the attempt that would have been the 11th was refused (`AI001`). Retries count. |
+
+The limit window is a rolling 24 hours: the first attempt (2026-12-10 18:02 UTC) expires on 2026-12-11 18:02 UTC.
+Remaining live checks, then: strategy, copilot, and regenerating the summary and plan with `ai-v2`.
+
+**Defects found by the live runs, fixed with failing tests first:**
+- **Lost text.** The sentence scrubber dropped text that had a dot without a following space (URLs, file names,
+  quotes) because `String.match` skips unmatched text. It now splits only at `. ! ?` plus whitespace.
+- **Stripped snippets.** The output cleaner stripped HTML snippets from instructions (for example a canonical link
+  element). Markup is now kept as literal text, always rendered escaped. Proposed website copy containing an HTML tag
+  is rejected.
+- **Figure false positive.** "between 150 and 160 characters" was flagged as an unsupported figure.
+- **Undiagnosable rejections.** Withheld items now record their reason (`validation.withheld`).
+- **Cache.** `PROMPT_VERSION` was bumped to `ai-v2`. Results from an earlier version are shown as stale.
+- **Provider schema.** Gemini rejected the plan schema ("too many states"). Bounds now apply when parsing, not in
+  the provider schema. A new output schema's first request took 195–235 s while the provider compiled it; later
+  requests took 2–3 s. `AI_TIMEOUT_MS=90000` is set locally.
+
+**Gemini usage (all free tier, no billing):**
+- Pipeline: 10 attempts.
+  - 5 failed: 503 ×3 attempts on the summary (`gemini-3.8-flash`, then `gemini-3.5-flash`), 1 rejected schema (plan,
+    400), 1 more 503 (strategy).
+  - 5 succeeded, of which 1 was the plan's retry.
+  - 13,281 input / 19,087 output tokens.
+- Direct diagnostics outside the pipeline: 13 `generateContent` calls.
+  - 12 schema checks with a 13-token prompt: 3 ×503, 1 ×400, 8 ×200.
+  - 1 real summary prompt (200).
+- Free model-listing calls.
+- Spend: ₹0. Firecrawl and DataForSEO: zero.
+
+**Configuration change approved in the session:** the database guard hook in `.claude/settings.json` now runs
+`${CLAUDE_PROJECT_DIR}/scripts/guard-db-commands.mjs`. The old relative path failed when the shell's directory changed.
+The guard was verified to still deny a raw reset.
+
+**Regression (2026-12-11, 553xx port remap, no external request).** It ran once in full. The suites affected by the
+fixes below were then run again; the results shown are the final ones.
+
+| Check | Result |
+|---|---|
+| Typecheck | clean |
+| Unit | 671/671 (after fix 1) |
+| Build | OK |
+| Deno check | 7/7 functions |
+| pgTAP | 1102/1102, 25 files (new: `ai_intelligence_test.sql`, `ai_usage_concurrency_test.sql`) |
+| HTTP probes | 17/17 |
+| E2E | 212/212 (desktop, tablet, mobile) |
+| Secret scan (tracked) | clean |
+
+**The first regression run found three defects, all fixed:**
+1. **AI tests not running.** The `npm test` file list had lost a space (`ai-handler.test.tstests/seo-frontend.test.ts`),
+   so the AI handler tests and the existing SEO frontend tests did not run: 649 tests instead of 671. Fixed; 671/671.
+   - In the first corrected run, two timing-bound tests (a 300-page crawl bound and a gzip bomb, about 6.5 s each)
+     failed while the full E2E suite was using the CPU. They passed alone.
+2. **Mobile top bar overlap.** On a phone (Pixel 7), the new Copilot button widened the right-hand toolbar until it
+   covered the project switcher, so `workspace.spec` could not click it. The switcher now shrinks and truncates the
+   domain.
+3. **AI requests in unrelated specs.** Specs not about AI let `seo-ai` reads reach the local functions runtime. The
+   requests hung, so "Loading AI summary" never cleared (`seo.spec` screenshots) and the audit `networkidle` read
+   test timed out. `support.ts` now answers every `seo-ai` read as an "AI not configured" server would, with no
+   backend. Every non-read action remains a violation. AI specs use their own fixtures.
+
+Also after the regression, `withStaleness` was changed to mark results from older prompt versions as stale (one
+server function, one UI sentence, one unit assertion).
+
+Backup before the regression: `20261210T184112Z-m5-ai-before-regression` (50 tables, 1074 rows, verified).
 
 ## M5 acceptance (2026-12-10): COMPLETE FOR LOCAL DEVELOPMENT, LIVE VALIDATED
 
@@ -1395,6 +1485,8 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 - 2026-12-10: regression session, zero external requests. Live acceptance session (user in the browser): free Google
   Search Console requests only (two 18-request syncs, 2 URL inspections, property listings). Firecrawl and
   DataForSEO: zero. Spend: zero.
+- Gemini API (free tier, M5 AI, 2026-12-10): 10 pipeline attempts and 13 direct diagnostic `generateContent` calls,
+  plus free model listings. Details in "M5 AI Intelligence" at the top. Spend: zero. No billing account is enabled.
 
 ## Pending approvals
 
@@ -1406,8 +1498,20 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
    production auth).
 4. **Optional:** bring the hosted development project to M4 and M5. Local development does not need it.
 5. **M6 plan** (`docs/architecture/m6-wordpress-action-engine.md` §10): five decisions, not approved.
+6. **M5 AI release gates** (`m5-ai-intelligence.md` §10):
+   - a paid or enterprise AI tier, with data-use terms and a currency budget;
+   - hosted migrations and the `seo-ai` deploy;
+   - a privacy notice.
+
+   None is needed for local development.
 
 ## Exact next actionable step
 
-M5 is complete for local development. Next: the approved M5 AI Intelligence extension (Gemini free tier, local
-development only, Mafaz Studios demonstration data only). M6 stays a proposal until its plan is approved.
+After 2026-12-11 18:02 UTC (when the rolling AI limit frees attempts), finish the live AI checks within the limit:
+1. strategy;
+2. copilot (one question);
+3. regenerate the summary and the plan with `ai-v2`, and confirm the text is complete;
+4. if attempts remain, re-run the homepage optimizer and read `validation.withheld`.
+
+These are explicit user actions in the UI, or approved runs. Each counts against the 10-per-day limit. M6 stays a
+proposal until its plan is approved.

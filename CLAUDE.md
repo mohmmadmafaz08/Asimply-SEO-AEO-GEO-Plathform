@@ -31,6 +31,17 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
     the test's own project or organization.
   - Bump the engine version (`seo-v1`, `intent-v1`, `content-v1`) whenever a rule or threshold changes.
   - The DataForSEO part of `docs/architecture/m5-brief.md` waits for an account and a spend cap.
+- M5 AI Intelligence (`docs/architecture/m5-ai-intelligence.md`, ADR 0007) is built for local development only, using
+  the Gemini free tier.
+  - The free tier may send only the owner's authorized demonstration project, through three server gates:
+    `AI_ALLOW_UNPAID_PROVIDER=local`, a local `SUPABASE_URL`, and an `ai_project_authorizations` row. Never add a
+    paid tier, an automatic fallback, or an authorization row for another project without explicit approval.
+  - Daily limits (10 per project, 20 per organization, retries included) are enforced in Postgres. Do not raise them
+    to finish a test.
+  - Every AI answer is validated on the server (`_shared/ai/validate.ts`, `claims.ts`). Bump `PROMPT_VERSION` on any
+    prompt, output schema or validation change.
+  - AI tables and functions are `service_role` only; browsers go through `seo-ai`. No AI feature writes to a website.
+  - Live AI calls go to Google and count against the limits: run them only on explicit user action or approval.
 - Full-site analysis is off by default. It runs only on a local stack with `ANALYSIS_SITE_SCOPE=local` (functions)
   and `VITE_SITE_ANALYSIS=local` (build); the server check in `start-analysis` is the gate, never the button. Do not
   enable it for hosted environments without approval. Real-provider runs (`tests/e2e/live/`, opt-in) spend
@@ -163,8 +174,8 @@ docs/                       DEVELOPMENT_STATUS.md, architecture/, adr/, testing/
 supabase/migrations/        append-only migrations
 supabase/tests/             pgTAP
 supabase/functions/         Edge Functions (Deno): create-verification, verify-site, start-analysis,
-                            firecrawl-test, search-console, inngest; shared server code in _shared/ (analysis/,
-                            crawl/, crawl/html/, seo/, dataforseo/)
+                            firecrawl-test, search-console, seo-ai, inngest; shared server code in _shared/ (ai/,
+                            analysis/, crawl/, crawl/html/, seo/, dataforseo/)
 src/app-routes/             routes
 src/components/, src/features/, src/lib/
 tests/                      unit tests (*.test.ts[x]), fixtures/, helpers/, e2e/ (Playwright),
@@ -188,7 +199,7 @@ Backend-only code lives in `supabase/functions/_shared` (the "server" rules abov
   described under "Data protection"
 - HTTP security probes: `npm run test:security` (local PostgREST only; refuses any non-local endpoint)
 - End to end: `npm run test:e2e` (isolated local Supabase; reload data with `npm run test:e2e:db -- load`; 3 workers locally)
-- Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts` and `deno check --config search-console/deno.json search-console/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
+- Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`, `deno check --config search-console/deno.json search-console/index.ts` and `deno check --config seo-ai/deno.json seo-ai/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
 - Secret scan: `npm run check:secrets` (tracked files) and `npm run check:secrets:history`
 - Audit query benchmarks (local stack only; `npm run db:local -- backup` first, then afterwards restore that backup
   with `npm run db:local -- restore <id> --confirm-replace-local-data` to remove the seed): seed with

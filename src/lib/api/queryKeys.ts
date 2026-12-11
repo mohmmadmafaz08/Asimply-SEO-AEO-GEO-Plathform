@@ -30,6 +30,14 @@ export const queryKeys = {
   seoConfigured: () => ['seo', 'configured'] as const,
   seoProperties: (projectId: string) => ['seo', projectId, 'properties'] as const,
   seoData: (projectId: string, kind: string, input: object) => ['seo', projectId, 'data', kind, input] as const,
+  ai: (projectId: string) => ['ai', projectId] as const,
+  aiStatus: (projectId: string) => ['ai', projectId, 'status'] as const,
+  aiLatest: (projectId: string, kind: string, pageKey: string | null) => ['ai', projectId, 'latest', kind, pageKey] as const,
+  aiConversations: (projectId: string) => ['ai', projectId, 'conversations'] as const,
+  aiConversation: (projectId: string, id: string) => ['ai', projectId, 'conversation', id] as const,
+  aiSuggestions: (projectId: string, pageKey: string | null) => ['ai', projectId, 'suggestions', pageKey] as const,
+  aiTasks: (projectId: string) => ['ai', projectId, 'tasks'] as const,
+  aiTaskEvents: (projectId: string, taskId: string) => ['ai', projectId, 'task-events', taskId] as const,
   // engine: the comparison contract the result was computed under (bumped with the comparison migration).
   auditComparison: (projectId: string, engine: string, baseRunId: string, runId: string, input: object) =>
     ['audit', projectId, 'compare', engine, baseRunId, runId, input] as const,

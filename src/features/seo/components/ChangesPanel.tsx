@@ -1,4 +1,7 @@
+import { Sparkles } from 'lucide-react';
+import { Button } from '@/src/components/ui/button';
 import type { SeoScope } from '@/src/lib/api/seoApi';
+import { useCopilot } from '@/src/features/ai/CopilotContext';
 import type { SeoChanges } from '@/src/lib/api/seoSchemas';
 import { errorMessage } from '@/src/features/audit/useAudit';
 import { useCursorPages } from '@/src/features/audit/cursorPages';
@@ -99,8 +102,15 @@ export function ChangesPanel({ view, scope, compact = false }: { view: SeoView; 
   const result = useSeoChanges(view.projectId, scope, { dimension, kind, minImpressions: MIN_IMPRESSIONS, cursor: compact ? null : pages.cursor,
     limit: compact ? 5 : PAGE_SIZE }, comparing);
   const data = result.data;
+  const copilot = useCopilot();
+  const explain = comparing && copilot && (
+    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => copilot.open(
+      'Explain the changes in my Google Search results between the last 28 days and the 28 days before. What likely caused them, and what should I check or do next?')}>
+      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />Explain these changes
+    </Button>
+  );
   return (
-    <Panel title="What changed" label={<MeasuredLabel>Measured · period comparison</MeasuredLabel>}
+    <Panel title="What changed" label={<><MeasuredLabel>Measured · period comparison</MeasuredLabel>{explain}</>}
       moreHref={compact ? view.href('performance') : undefined} moreLabel={compact ? 'Search Performance' : undefined}>
       {!comparing ? (
         <p className="text-[13px] text-[var(--text-secondary)]">Turn on the comparison with the previous period to see what changed.</p>

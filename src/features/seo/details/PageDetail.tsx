@@ -9,6 +9,7 @@ import { formatCount, formatPosition, RELEVANCE_LABELS, SOURCE_LABELS } from '..
 import { useSeoPage } from '../useSeo';
 import { listScope, searchDataReason, type SeoView } from '../view';
 import { CoverageNote, MeasuredLabel } from '../components/primitives';
+import { OptimizePanel } from '@/src/features/ai/optimize/OptimizePanel';
 import { GoogleIndexing } from './GoogleIndexing';
 import { DetailSheet, MetricGrid, RecommendationRefs } from './shared';
 
@@ -99,6 +100,8 @@ export function PageDetail({ view }: { view: SeoView }) {
             <GoogleIndexing view={view} pageKey={data.page_key} inspection={data.inspection} />
             {data.audit ? <AuditSection projectId={view.projectId} audit={data.audit} />
               : <DetailSection title="Website Audit"><p className="text-[13px] text-[var(--text-secondary)]">This URL is not in the latest Website Audit (or no audit has completed).</p></DetailSection>}
+            {data.audit ? <OptimizePanel projectId={view.projectId} pageKey={data.page_key} canEdit={view.canEdit} />
+              : <DetailSection title="AI On-Page Optimizer"><p className="text-[13px] text-[var(--text-secondary)]">AI suggestions need this page in the latest Website Audit.</p></DetailSection>}
             <DetailSection title="Opportunities for this page">
               <RecommendationRefs items={data.recommendations} onOpen={(id) => view.update({ page: null, rec: id })} empty="No open opportunity mentions this page." />
             </DetailSection>
