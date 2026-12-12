@@ -1,7 +1,7 @@
-# M6: WordPress integration and action engine (plan, awaiting approval)
+# M6: WordPress integration and action engine
 
-Status: **proposal, 2026-12-09. Nothing here is implemented.** No code that can modify a website is written before
-this plan is approved.
+Status: **approved 2026-12-12 with amendments (§11), in implementation.** §11 overrides §2–§9 where they differ.
+No write to a real website without a separate explicit approval.
 
 Goal: complete Analyse → Recommend → Approve → Apply → Verify → Report for a first customer pilot on WordPress, with
 the smallest set of actions that is safe and useful.
@@ -322,3 +322,115 @@ One milestone, two reviewable commits, with a stop between them, as you asked:
 4. **Proposed values.** Written by a person and checked deterministically. No AI until a provider and budget are
    approved. *Recommended.*
 5. **Two commits with a review stop after M6a.** *Recommended*, because M6b is the first code that changes a website.
+
+## 11. Approved design and contract (2026-12-12)
+
+Approved: decisions 1–11 of the 2026-12-12 decision summary. Amendments to §2–§9:
+
+**Reuse.** No `action_tasks` table: executable tasks are `seo_tasks` rows with an `action_type`, and their history is
+`seo_task_events` (extended). Proposed values may start from a saved AI optimizer suggestion (`seo_ai_suggestions`
+with `action_type`); no new AI call. No second task system, no second AI system.
+
+**Approval binding.** An approval is bound to the project, the WordPress connection, the target object
+(`post` or `page` id), the field, the before-value hash, the proposed value, the task revision and the approving user.
+The server stores a digest of these at approval and recomputes it before every write; any difference refuses the write.
+Proposing a new value (or a new before-value) increments the revision and clears the approval. Approvers: owner or
+admin, checked in SQL against `organization_members`, not only in the Edge Function.
+
+**Atomic conflict detection at the connector.** `POST /seo` compares and swaps under a per-post, per-field lock
+inside WordPress (no separate read-then-write). Every write carries a durable `operation_key`; the connector stores
+the first result per key and returns it on replay. A timeout is `uncertain`, never `failed`: the worker reconciles
+by reading the field and comparing hashes (new value → applied; old value → retry with the same key; anything
+else → conflict).
+
+**Values.** Rejected: empty, over 300 (title) or 1000 (description) characters, HTML tags, control characters,
+template-variable syntax (`%%var%%`, `%var%`), identical to the current value. Length outside the guidance ranges and
+duplicates of another page's value in the latest audit are **warnings** that need review, never refusals. Unicode is
+kept (NFC); values are escaped by WordPress on output.
+
+**Limits.** `organization_usage_limits.max_wp_writes_per_site_day` (default 10, hard ceiling 50) and
+`max_wp_rollbacks_per_site_day` (default 10, ceiling 50), counted atomically under a row lock on the connection;
+at least one second between writes to one site. Rollbacks have their own counter so recovery stays possible.
+
+**Connector (`wordpress/asimply-connector/`, versioned, installable on its own).** Routes under `asimply/v1` only:
+`GET status`, `GET resolve?url=` (parsed locally with `url_to_postid`, own host only, never fetched),
+`GET seo?post=&field=`, `POST seo`. Every route: authenticated user, `current_user_can('edit_post', id)` for the
+object, post types `post` and `page` only, fields `title` and `description` only (mapped to fixed Yoast or Rank
+Math meta keys; no arbitrary keys), supported SEO plugin versions only (unsupported or both active → refuse).
+No PHP evaluation, SQL input, filesystem access or outbound requests. The Editor role can edit every post; the
+connector narrows what Asimply can do, and the setup guide documents that WordPress itself does not.
+
+**Credentials.** The existing AES-256-GCM code with a separate purpose in the associated data
+(`wp-app-password:v1:<connectionId>:<projectId>`); Google ciphertexts unchanged. Never returned, logged, sent to an
+AI provider or put in an error. Disconnect deletes the secret and tells the owner how to revoke the Application
+Password in WordPress (Users → Profile → Application Passwords).
+
+### 11.1 Ownership
+
+| Area | Owner |
+|---|---|
+| Migrations `20261221090000+`, pgTAP, `audit_privileges_test.sql`, HTTP probes | M6 backend |
+| `supabase/functions/wordpress/`, `_shared/wordpress/`, `_shared/actions/`, `outbound.ts` POST extension, crypto purpose, `seo-ai` task changes, Inngest `wpApply`/`wpVerify`, `wordpress/asimply-connector/`, `tests/wordpress/` | M6 backend |
+| `src/lib/api/wordpress*.ts`, `aiSchemas.ts` task fields, `src/features/wordpress/`, `src/features/ai/plan/*`, Integrations tab, M6 E2E specs | M6 frontend |
+| `package.json` test list, merges, commits | coordinator |
+
+### 11.2 Task shape (seo-ai `tasks`, `task_create`, and every `wordpress` task action)
+
+Existing fields unchanged. `source` gains `audit_finding`. New fields:
+
+```ts
+action_type: 'set_seo_title' | 'set_meta_description' | null   // null: manual task (unchanged behaviour)
+execution: null | {
+  state: 'needs_value' | 'awaiting_approval' | 'approved' | 'applying' | 'rolling_back' | 'uncertain'
+       | 'applied_not_verified' | 'verified' | 'conflict' | 'failed' | 'rolled_back' | 'rejected';
+  revision: number;                       // increments on every new proposal
+  field: 'title' | 'description';
+  wp_object: { type: 'post' | 'page'; id: number } | null;
+  before_value: string | null;            // read from WordPress when the value was proposed
+  proposed_value: string | null;
+  approved_revision: number | null;
+  approved_by: string | null;             // display label of the approver
+  approved_at: string | null;
+  applied_at: string | null;
+  verified_at: string | null;
+  last_check_at: string | null;
+  next_check_at: string | null;
+  verify_attempts: number;
+  last_observed_value: string | null;     // what the public page showed at the last check
+  failure_code: string | null;            // e.g. WP_CONFLICT, WP_AUTH, WP_UNREACHABLE, WP_LIMIT
+  failure_message: string | null;
+  warnings: { code: string; message: string }[];
+  can_rollback: boolean;
+}
+```
+
+`state` is computed on the server and is the only value the UI uses to label a task. `task_events` items gain
+`details: Record<string, unknown> | null` (masked: hashes, HTTP status, codes, observed values; never credentials),
+and `event` gains `proposed`, `approved`, `apply_attempt`, `applied`, `uncertain`, `verify_attempt`, `verified`,
+`verify_failed`, `rollback_attempt`, `rolled_back`, `conflict`, `error`.
+
+`task_create` gains `{ type: 'finding', findingId }` (findings `metadata.title.*` → `set_seo_title`,
+`metadata.description.*` → `set_meta_description`); a saved suggestion with an `action_type` creates an executable
+task with that suggestion's text as the first proposal.
+
+### 11.3 `wordpress` Edge Function (POST JSON, Clerk bearer, envelope `{ success: false, error: { code, message } }`)
+
+| Action | Body | Role | Response |
+|---|---|---|---|
+| `status` | `projectId` | any member | `{ configured, not_configured_reason?, connection, limits }` |
+| `connect` | `projectId, username, applicationPassword` | owner, admin | `{ connected, connection, checks }` (nothing stored unless every check passes) |
+| `test` | `projectId` | owner, admin | `{ connected, connection, checks }` |
+| `disconnect` | `projectId` | owner, admin | `{ disconnected: true, revoke_instructions }` |
+| `task_preview` | `projectId, taskId` | owner, admin, editor | `{ current: { value, hash, read_at } \| null, proposed, warnings, wp_object, unsupported_reason? }` |
+| `task_propose` | `projectId, taskId, proposed` | owner, admin, editor | `{ task, warnings }` |
+| `task_approve` | `projectId, taskId, revision` | owner, admin | `{ task }` |
+| `task_reject` | `projectId, taskId` | owner, admin, editor | `{ task }` |
+| `task_apply` | `projectId, taskId, revision` | owner, admin | `{ task }` (queued; state `applying`) |
+| `task_rollback` | `projectId, taskId` | owner, admin | `{ task }` |
+| `task_verify` | `projectId, taskId` | owner, admin, editor | `{ task }` ("Check again") |
+
+`connection`: `{ status: 'active' | 'reauth_required' | 'disconnected', site_url, connector_version, wp_version,
+seo_plugin: 'yoast' | 'rank_math' | 'none', seo_plugin_version, seo_plugin_supported, checks, last_checked_at,
+connected_at, last_error_code }`. `checks`: `{ id: 'https' | 'domain' | 'reachable' | 'auth' | 'connector' |
+'connector_version' | 'capability' | 'seo_plugin', ok, message }[]`. `limits`: `{ writes_per_day, writes_used,
+rollbacks_per_day, rollbacks_used }`.
