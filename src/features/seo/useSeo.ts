@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/src/lib/api/queryKeys';
 import {
-  type CandidateFilters, type ChangeInput, getSeoCandidates, getSeoChanges, getSeoPage, getSeoPages, getSeoPerformance, getSeoQuery, getSeoRecommendation,
+  type CandidateFilters, type ChangeInput, getSeoCandidates, getSeoChanges, getSeoKeywordIdeas, getSeoPage, getSeoPages, getSeoPerformance, getSeoQuery, getSeoRecommendation,
   getSeoRecommendations, getSeoRows, getSeoSavedKeywords, getSeoStatus, type RecommendationFilters, type RowDimension, type RowFilters,
   type RowSort, type SavedFilters, type SeoPageFilters, type SeoPageSort, type SeoScope,
 } from '@/src/lib/api/seoApi';
@@ -98,6 +98,11 @@ export function useSeoChanges(projectId: string, scope: SeoScope | null, input: 
 export function useSeoCandidates(projectId: string, input: { filters: CandidateFilters; sort: 'pages' | 'phrase'; cursor: string | null }) {
   return useProjectData(projectId, 'candidates', input, true,
     async (signal) => unwrap(await getSeoCandidates(projectId, input, { signal }), 'Could not load content candidates.'), 'Content candidates');
+}
+
+export function useSeoKeywordIdeas(projectId: string) {
+  return useProjectData(projectId, 'ideas', {}, true,
+    async (signal) => unwrap(await getSeoKeywordIdeas(projectId, { signal }), 'Could not load keyword ideas.'), 'Keyword ideas');
 }
 
 export function useSeoSavedKeywords(projectId: string, scope: SeoScope | null, input: { filters: SavedFilters; cursor: string | null }) {

@@ -30,7 +30,9 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
     tags they change.
   - pgTAP runs beside real development data: every assertion that reads as `service_role` (no RLS) must filter by
     the test's own project or organization.
-  - Bump the engine version (`seo-v1`, `intent-v1`, `content-v1`) whenever a rule or threshold changes.
+  - Bump the engine version (now `seo-v3`, `intent-v1`, `content-v2`, `ideas-v1`) whenever a rule or threshold changes.
+  - Keyword ideas come from the business context. Never merge them with measured queries or add volume, difficulty, cost
+    or ranking figures.
   - The DataForSEO part of `docs/architecture/m5-brief.md` waits for an account and a spend cap.
 - M5 AI Intelligence (`docs/architecture/m5-ai-intelligence.md`, ADR 0007) is built for local development only, using
   the Gemini free tier.

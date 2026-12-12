@@ -131,6 +131,14 @@ export const candidateSchema = z.object({
 });
 export const candidatesSchema = z.object({ status: z.literal('ok'), items: z.array(candidateSchema), ...listFields });
 
+export const keywordIdeaSchema = z.object({
+  phrase: z.string(), phrase_hash: z.string(), cluster: z.string(), kind: z.enum(['service', 'service_location', 'service_audience']),
+  coverage: z.enum(['covered', 'partial', 'none']), missing_terms: z.array(z.string()), ideas_version: z.string(),
+  page: z.object({ url: z.string().nullable(), page_key: z.string().nullable(), title: z.string().nullable() }).nullable(),
+  intent: intentSchema, intent_signals: z.array(intentSignalSchema), observed_in_search_console: z.boolean(), saved: savedRefSchema,
+});
+export const keywordIdeasSchema = z.object({ status: z.literal('ok'), items: z.array(keywordIdeaSchema).max(100) });
+
 export const savedSourceSchema = z.enum(['search_console', 'content', 'manual']);
 export const savedKeywordSchema = z.object({
   id: z.string().uuid(), keyword: z.string(), key_hash: z.string(), source: savedSourceSchema, tags: z.array(z.string()), created_at: z.string(),
@@ -195,6 +203,8 @@ export type SeoPageItem = z.infer<typeof pageItemSchema>;
 export type SeoPageDetail = z.infer<typeof pageDetailSchema>;
 export type SeoCandidates = z.infer<typeof candidatesSchema>;
 export type SeoCandidate = z.infer<typeof candidateSchema>;
+export type SeoKeywordIdeas = z.infer<typeof keywordIdeasSchema>;
+export type SeoKeywordIdea = z.infer<typeof keywordIdeaSchema>;
 export type SeoSavedKeywords = z.infer<typeof savedKeywordsSchema>;
 export type SeoSavedKeyword = z.infer<typeof savedKeywordSchema>;
 export type SeoRecommendation = z.infer<typeof recommendationSchema>;

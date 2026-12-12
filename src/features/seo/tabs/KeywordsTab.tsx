@@ -2,17 +2,18 @@ import { KEYWORD_VIEWS, type KeywordView } from '../seoParams';
 import type { SeoView } from '../view';
 import { SearchDataState } from '../components/SearchDataState';
 import { ContentCandidates } from './keywords/ContentCandidates';
+import { KeywordIdeas } from './keywords/KeywordIdeas';
 import { KeywordOpportunities } from './keywords/KeywordOpportunities';
 import { QueryList } from './keywords/QueryList';
 import { SavedKeywords } from './keywords/SavedKeywords';
 import { cn } from '@/src/lib/utils';
 import { StrategyPanel } from '@/src/features/ai/StrategyPanel';
 
-const VIEW_LABELS: Record<KeywordView, string> = { queries: 'Search Console queries', opportunities: 'Keyword opportunities',
+const VIEW_LABELS: Record<KeywordView, string> = { queries: 'Search Console queries', ideas: 'Keyword ideas', opportunities: 'Keyword opportunities',
   content: 'Content candidates', saved: 'Saved keywords', strategy: 'AI strategy' };
 
 /**
- * Separate keyword views, never merged: measured queries, opportunities derived from them, phrases from the site's content,
+ * Separate keyword views, never merged: measured queries, ideas from the business context, opportunities derived from them, phrases from the site's content,
  * and saved keywords.
  */
 export function KeywordsTab({ view }: { view: SeoView }) {
@@ -31,6 +32,7 @@ export function KeywordsTab({ view }: { view: SeoView }) {
       </div>
       <div role="tabpanel" aria-label={VIEW_LABELS[active]}>
         {active === 'strategy' ? <StrategyPanel projectId={view.projectId} canEdit={view.canEdit} />
+          : active === 'ideas' ? <KeywordIdeas view={view} />
           : active === 'content' ? <ContentCandidates view={view} />
           : active === 'saved' ? <SavedKeywords view={view} />
           : active === 'opportunities' ? <KeywordOpportunities view={view} />

@@ -103,6 +103,7 @@ INSERT INTO expected_reads VALUES
   ('seo_content_candidates', 'id,project_id,organization_id,run_id,phrase,phrase_hash,page_count,occurrences,page_ids,business_terms,relevance,extractor_version,created_at'),
   ('seo_insight_state', 'project_id,organization_id,engine_version,classifier_version,extractor_version,generated_at,audit_run_id,search_console_included,period_start,period_end,compare_start,compare_end,recommendations_open,candidates,thresholds'),
   ('seo_keyword_intents', 'project_id,organization_id,keyword,keyword_hash,intent,signals,classifier_version,classified_at'),
+  ('seo_keyword_ideas', 'id,project_id,organization_id,run_id,position,phrase,phrase_hash,cluster,kind,coverage,target_page_id,missing_terms,ideas_version,created_at'),
   ('seo_recommendations', 'id,project_id,organization_id,fingerprint,type,engine_version,status,priority,priority_basis,subject_kind,subject_query,subject_topic,subject_page_key_hash,subject_page_display,audit_page_id,title,explanation,next_action,limitations,evidence_display,sources,period_start,period_end,compare_start,compare_end,first_detected_at,last_detected_at,effort,validation,related'),
   ('seo_saved_keywords', 'id,project_id,organization_id,keyword,keyword_hash,source,tags,created_by,created_at,updated_at'),
   ('seo_settings', 'project_id,organization_id,thresholds,updated_at'),
@@ -162,7 +163,7 @@ SELECT is(
   || 'audit_finding_facets(uuid,uuid,jsonb), audit_finding_pages(uuid,uuid,uuid,jsonb,text,integer), audit_findings(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_history(uuid,jsonb,text,integer), audit_link_referrers(uuid,uuid,bigint,text,integer), audit_link_target(uuid,uuid,bigint), audit_link_targets(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text), '
-  || 'seo_candidates(uuid,jsonb,text,text,integer), seo_changes(uuid,text,text,text,date,date,date,date,integer,text,integer), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
+  || 'seo_candidates(uuid,jsonb,text,text,integer), seo_changes(uuid,text,text,text,date,date,date,date,integer,text,integer), seo_keyword_ideas(uuid), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
   || 'seo_performance(uuid,text,date,date,date,date), seo_query(uuid,text,text,date,date,date,date), seo_recommendation(uuid,uuid), seo_recommendation_list(uuid,jsonb,text,integer), '
   || 'seo_rows(uuid,text,text,date,date,date,date,jsonb,text,text,integer), seo_saved_keywords_list(uuid,text,date,date,date,date,jsonb,text,integer), seo_status(uuid)',
   'authenticated executes only the audit and SEO reads, organization creation and the RLS membership helper');

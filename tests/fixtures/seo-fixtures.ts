@@ -1,7 +1,7 @@
 // Synthetic SEO Intelligence responses for browser tests, in the shapes the public.seo_* RPCs and the search-console
 // Edge Function return. Values are generated from fixed formulas (no real site or Google data). Test-only.
 
-export type SeoScenario = 'connected' | 'empty' | 'disconnected' | 'not_configured' | 'reauth';
+export type SeoScenario = 'connected' | 'unseen' | 'empty' | 'disconnected' | 'not_configured' | 'reauth';
 
 export const LAST_DAY = '2026-12-03';
 const DAY_MS = 86_400_000;
@@ -33,8 +33,9 @@ export function statusFor(scenario: SeoScenario) {
       data: [], insights: null };
   }
   if (scenario === 'empty') return { ...base, connection: CONNECTION, data: [], insights: null };
+  const inspections = scenario === 'unseen' ? { total: 1, by_verdict: { NEUTRAL: 1 }, last_inspected_at: '2026-12-05T09:00:00Z' } : null;
   return {
-    ...base, connection: CONNECTION,
+    ...base, connection: CONNECTION, inspections,
     sync: { id: uuid(800), status: 'succeeded', trigger: 'manual', range_start: '2026-09-05', range_end: LAST_DAY, rows_written: 1840, requests_made: 12,
       error_code: null, error_message: null, created_at: '2026-12-05T05:58:00Z', finished_at: '2026-12-05T06:00:00Z' },
     data: [{ search_type: 'web', first_date: '2026-09-05', last_date: LAST_DAY, days_fetched: 90 },
@@ -107,6 +108,25 @@ function rows(args: Args) {
     property: totals(String(args.p_start), String(args.p_end), 1), ...list(limited, items.length) };
 }
 
+/** A new site: every day was collected and Google reported nothing. */
+function unseenPerformance(args: Args) {
+  const zero = (value: { start: string; end: string; days_in_range: number; days_fetched: number } | null) =>
+    value && { ...value, days_with_data: 0, clicks: 0, impressions: 0, ctr: null, position: null };
+  const full = performance(args);
+  return { ...full, current: zero(full.current), previous: zero(full.previous), series: full.series.map((day) => ({ ...day, clicks: day.fetched ? 0 : null,
+    impressions: day.fetched ? 0 : null, position: null, previous_clicks: day.previous_fetched ? 0 : null, previous_impressions: day.previous_fetched ? 0 : null,
+    previous_position: null })) };
+}
+
+const INDEXING = { type: 'indexing_conflict', priority: 'high', title: 'Google has not indexed the homepage', subject_kind: 'page', subject_query: null,
+  evidence: { google_verdict: 'NEUTRAL', google_coverage_state: 'URL is unknown to Google' }, next_action: 'Open URL Inspection in Search Console and choose Request indexing.' };
+
+const IDEAS = [['running shoes', 'service', 'covered', []], ['running shoes in pune', 'service_location', 'partial', ['pune']],
+  ['custom insoles', 'service', 'none', ['custom', 'insoles']]].map(([phrase, kind, coverage, missing], index) => ({
+  phrase, phrase_hash: hex(String(phrase)), cluster: index === 2 ? 'Custom insoles' : 'Running shoes', kind, coverage, missing_terms: missing, ideas_version: 'ideas-v1',
+  page: coverage === 'none' ? null : { url: PAGES[1], page_key: hex(PAGES[1]), title: 'Running shoes | Shop Example' },
+  intent: index === 1 ? 'transactional' : 'unknown', intent_signals: [], observed_in_search_console: false, saved: null }));
+
 const RECOMMENDATIONS = [
   { type: 'low_ctr', priority: 'high', title: 'Low click-through rate for “running shoes”', subject_kind: 'query_page', subject_query: 'running shoes',
     evidence: { clicks: 168, impressions: 4200, ctr: 0.04, position: 3.2, position_bucket: '1–3', bucket_median_ctr: 0.11, bucket_queries: 6, threshold_factor: 0.5 } },
@@ -134,11 +154,12 @@ const RECOMMENDATIONS = [
 
 function recommendationList(scenario: SeoScenario, args: Args) {
   const filters = (args.p_filters ?? {}) as { priority?: string[]; type?: string[]; status?: string };
-  const all = scenario === 'connected' ? RECOMMENDATIONS : [];
+  const all = scenario === 'connected' ? RECOMMENDATIONS
+    : scenario === 'unseen' ? [{ ...RECOMMENDATIONS[2], ...INDEXING, id: uuid(950), subject_topic: null, subject_page: PAGES[0], page_key: hex(PAGES[0]) }, RECOMMENDATIONS[2]] : [];
   const items = all.filter((item) => (!filters.priority?.length || filters.priority.includes(item.priority))
     && (!filters.type?.length || filters.type.includes(item.type)) && (filters.status ?? 'open') === item.status);
   const count = (key: 'type' | 'priority') => all.reduce<Record<string, number>>((acc, item) => ({ ...acc, [item[key]]: (acc[item[key]] ?? 0) + 1 }), {});
-  const insights = scenario === 'connected' ? { generated_at: '2026-12-05T06:01:00Z', engine_version: 'seo-v1', search_console_included: true,
+  const insights = scenario === 'connected' || scenario === 'unseen' ? { generated_at: '2026-12-05T06:01:00Z', engine_version: 'seo-v1', search_console_included: true,
     audit_run_id: RUN_ID, period_start: '2026-11-06', period_end: LAST_DAY, compare_start: null, compare_end: null } : null;
   return { status: 'ok', counts: { by_type: count('type'), by_priority: count('priority') }, insights, ...list(items.slice(0, Number(args.p_limit ?? 25))) };
 }
@@ -213,8 +234,9 @@ function pages(scenario: SeoScenario, args: Args) {
 export function seoRpc(fn: string, args: Args, scenario: SeoScenario): unknown {
   switch (fn) {
     case 'seo_status': return statusFor(scenario);
-    case 'seo_performance': return performance(args);
-    case 'seo_rows': return rows(args);
+    case 'seo_performance': return scenario === 'unseen' ? unseenPerformance(args) : performance(args);
+    case 'seo_rows': return scenario === 'unseen' ? { ...rows(args), ...list([]) } : rows(args);
+    case 'seo_keyword_ideas': return { status: 'ok', items: scenario === 'connected' || scenario === 'unseen' ? IDEAS : [] };
     case 'seo_query': return queryDetail(args);
     case 'seo_pages': return pages(scenario, args);
     case 'seo_page': return pageDetail(args);

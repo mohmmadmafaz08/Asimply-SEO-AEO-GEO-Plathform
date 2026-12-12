@@ -12,6 +12,10 @@ import { CoverageNote, MeasuredLabel } from '../components/primitives';
 import { RowTable } from '../components/RowTable';
 import { SearchDataState } from '../components/SearchDataState';
 import { LazyTrendChart } from '../components/LazyTrendChart';
+import { isUnseen } from '../components/NoVisibility';
+import { Notice } from '@/src/components/shared/Notice';
+import { Button } from '@/src/components/ui/button';
+import { Link } from 'react-router-dom';
 
 const DEVICE_LABELS: Record<string, string> = { DESKTOP: 'Desktop', MOBILE: 'Mobile', TABLET: 'Tablet' };
 // Search Console reports countries as ISO 3166-1 alpha-3 codes; they are shown as reported.
@@ -57,6 +61,12 @@ export function PerformanceTab({ view }: { view: SeoView }) {
   }
   return (
     <div className="space-y-10">
+      {isUnseen(performance.data) && (
+        <Notice title="Google reported no impressions in this range"
+          action={<Button asChild variant="outline"><Link to={view.href('overview')}>See what to do next</Link></Button>}>
+          The days below were collected, so these are real zeros.
+        </Notice>
+      )}
       <Panel title="Totals" label={<MeasuredLabel />}>
         <KpiTiles performance={performance.data} />
       </Panel>

@@ -402,3 +402,38 @@ is intended. `seo_disconnect` returns `rows_deleted`, which counts only `gsc_dim
 (read in `index.ts`, never returned to the browser or logged), so it is documented, not changed.
 
 M5 is complete for local development. Production readiness needs §11 items 1 (on hosted) to 6.
+
+## 14. seo-v3: websites without search traffic (2026-12-11)
+
+A new website has no impressions, so the Search Console rules have nothing to fire on. Migration
+`20261220090000_seo_keyword_ideas.sql`; engine `seo-v3`, extractor `content-v2`, ideas `ideas-v1`. No external request.
+
+**Rules**
+- `indexing_conflict`: when Google has not indexed a page that the audit found indexable and that has no impressions, the
+  item says so in plain words. It is high priority for the homepage and medium for other pages (it was low). The advice
+  depends on the cause: "unknown to Google" leads to requesting indexing, a sitemap and links; "crawled, not indexed"
+  leads to the page itself. Real conflicts keep the earlier wording.
+- `topic_coverage`: names the closest page and the words it lacks. Medium priority while the site has no impressions in
+  the period, otherwise as before.
+- Content candidates leave out slogans, phrases joined by "and" or "&", and single words.
+
+**Keyword ideas** (`keyword-ideas.ts`, `coverage.ts`, table `seo_keyword_ideas`, read `seo_keyword_ideas(uuid)`)
+- Each offering alone, with up to three target locations and up to two target customers; at most 100 per project.
+- Stored: phrase, offering (topic cluster), kind, coverage (`covered`, `partial`, `none`), closest page, missing words.
+  Intent comes from `intent-v1`. The action text is derived in the browser (`keywordIdeas.ts`).
+- Coverage compares titles, descriptions and main headings only. "Named on a page" does not mean the page answers it.
+- They are suggestions. They are never merged with measured queries, and no volume, difficulty, cost or position is stored.
+
+**Screens**
+- Overview, when the collected days have zero impressions: what Google reported, the next steps, the offerings as
+  keywords, audit issues, the AI summary and links to the AI tools. The numbers and the chart are behind a disclosure.
+- Keywords › Keyword ideas. Search Performance and the project Overview say that the zeros are real.
+
+### Free data sources (official pages read on 2026-12-11; none is integrated)
+
+| Source | Access and cost | Useful now |
+|---|---|---|
+| [PageSpeed Insights API](https://developers.google.com/speed/docs/insights/v5/get-started) | Google Cloud API key. The pages read state no quota and no price. Lab data from Lighthouse works for any public page. Google plans to remove real-user data from this API and names the CrUX API instead | Yes: speed and mobile findings need no traffic |
+| [CrUX API](https://developer.chrome.com/docs/crux/api) | API key; 150 queries a minute per project, "offered without charge", and more cannot be bought. Data is CC BY 4.0 | Not for a new site: pages below a popularity threshold are not included |
+| [Google Trends API](https://developers.google.com/search/apis/trends) | Alpha, by application, limited testers. No price or quota stated. Scaled interest, not volume | Not plannable; applying costs nothing |
+| [Google Ads API keyword planning](https://developers.google.com/google-ads/api/docs/api-policy/access-levels) | Needs Basic or Standard access and brand verification. The permitted use is tools that help create and manage Google Ads campaigns | No: an SEO-only tool does not fit the stated use |

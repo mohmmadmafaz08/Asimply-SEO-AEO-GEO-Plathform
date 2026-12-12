@@ -46,8 +46,9 @@ export function QueryList({ view, scope }: { view: SeoView; scope: SeoScope }) {
         : rows.isError || !rows.data ? <InlineError message={errorMessage(rows.error, 'Could not load queries.')} onRetry={() => void rows.refetch()} />
         : rows.data.total === 0 ? (
           <EmptyState title={filtered ? 'No queries match these filters' : 'No queries in this range'}
-            description={filtered ? 'Clear a filter or search for another term.' : 'Search Console reported no queries with impressions for the selected range.'}
-            actionLabel={filtered ? 'Clear filters' : undefined} onAction={() => view.update({ q: null, intent: null, saved: null })} />
+            description={filtered ? 'Clear a filter or search for another term.' : 'Search Console reported no queries with impressions for the selected range. Keyword ideas from your business context do not need search traffic.'}
+            actionLabel={filtered ? 'Clear filters' : 'See keyword ideas'}
+            onAction={() => view.update(filtered ? { q: null, intent: null, saved: null } : { view: 'ideas', sort: null })} />
         ) : (
           <>
             <p className="text-xs text-muted">{rows.data.total.toLocaleString('en')} queries · intent is inferred from the wording by rules, not reported by Google.</p>

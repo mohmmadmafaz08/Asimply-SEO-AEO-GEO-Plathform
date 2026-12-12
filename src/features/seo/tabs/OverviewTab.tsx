@@ -14,6 +14,9 @@ import { RowTable } from '../components/RowTable';
 import { SearchDataState } from '../components/SearchDataState';
 import { TopOpportunities } from '../components/TopOpportunities';
 import { LazyTrendChart } from '../components/LazyTrendChart';
+import { AiShortcuts, ServiceKeywords } from '../components/NewSiteGuide';
+import { isUnseen, NoVisibility } from '../components/NoVisibility';
+import { FixFirstSection } from '@/src/features/overview/FixFirstSection';
 
 function SearchSummary({ view, scope }: { view: SeoView; scope: SeoScope }) {
   const performance = useSeoPerformance(view.projectId, scope);
@@ -51,6 +54,19 @@ function TopRows({ view, scope, dimension }: { view: SeoView; scope: SeoScope; d
 
 export function OverviewTab({ view }: { view: SeoView }) {
   const scope = view.webScope;
+  const performance = useSeoPerformance(view.projectId, scope);
+  if (scope && performance.data && isUnseen(performance.data)) {
+    return (
+      <div className="space-y-10">
+        <NoVisibility view={view} performance={performance.data} />
+        <TopOpportunities view={view} title="What to do next" />
+        <ServiceKeywords view={view} />
+        <FixFirstSection projectId={view.projectId} />
+        <AiSummaryPanel projectId={view.projectId} />
+        <AiShortcuts view={view} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-10">
       {scope ? <SearchSummary view={view} scope={scope} /> : <SearchDataState view={view} />}

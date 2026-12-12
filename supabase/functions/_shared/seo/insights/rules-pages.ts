@@ -4,6 +4,7 @@ import type { EngineContext } from './context.ts';
 import { auditPageFor, h1Of } from './context.ts';
 import type { AuditFinding, AuditPage } from './inputs.ts';
 import { demandPriority, type Draft, formatCount, formatPercent, type Priority, quoted, SEARCH_CONSOLE_LIMITATIONS } from './recommendation.ts';
+import { pageCoverage } from './coverage.ts';
 import { stemSet, significantStems } from './text.ts';
 
 // Fixed parts; the decline thresholds are project thresholds (change_min_clicks, change_drop_ratio in thresholds.ts).
@@ -173,22 +174,31 @@ function topicCoverage(context: EngineContext): Draft[] {
   if (offerings.length === 0 || pages.length === 0) return [];
   const covered = stemSet(...pages.flatMap((page) => [page.title, page.meta_description, ...h1Of(page)]));
   const queryStems = stemSet(...(context.search?.queries ?? []).map((row) => row.query));
+  // A site Google has not shown yet has no demand to rank by: naming the offerings comes first (seo-v3).
+  const unseen = context.search?.current.impressions === 0;
   return offerings.filter((offering) => {
     const wanted = significantStems(offering);
     return wanted.length > 0 && !wanted.every((item) => covered.has(item));
   }).slice(0, 20).map((offering) => {
     const searched = significantStems(offering).every((item) => queryStems.has(item));
+    const closest = pageCoverage(pages, offering);
+    const missing = closest.missing.map(quoted).join(', ');
     return {
-      type: 'topic_coverage', subjectKey: offering.toLowerCase(), priority: searched ? 'medium' : 'low',
-      priority_basis: searched ? 'The offering’s words also appear in Search Console queries for the site.' : 'Listed in the business context only.',
-      subject_kind: 'topic', subject_query: null, subject_topic: offering, subject_page: null, subject_page_key_hash: null, audit_page_id: null,
+      type: 'topic_coverage', subjectKey: offering.toLowerCase(), priority: searched || unseen ? 'medium' : 'low',
+      priority_basis: searched ? 'The offering’s words also appear in Search Console queries for the site.'
+        : unseen ? 'Listed in the business context. The site has no search impressions yet, so naming its offerings clearly comes first.'
+        : 'Listed in the business context only.',
+      subject_kind: 'topic', subject_query: null, subject_topic: offering, subject_page: closest.page?.url ?? null,
+      subject_page_key_hash: closest.page?.url_key_hash ?? null, audit_page_id: closest.page?.id ?? null,
       title: `No page title or main heading covers ${quoted(offering)}`,
       explanation: `The business context lists ${quoted(offering)}, but no audited page mentions it in its title, meta description or main heading `
-        + `(${pages.length} pages checked).`,
-      next_action: 'If this offering matters, make sure one page is clearly about it, with the offering named in its title and main heading.',
+        + `(${pages.length} pages checked).${closest.page ? ` The closest page is ${quoted(closest.page.title ?? 'Untitled page')}; it does not name ${missing}.` : ''}`,
+      next_action: closest.page
+        ? `If the closest page covers this offering, name ${missing} in its title and main heading. Otherwise create a page about ${quoted(offering)} and link to it.`
+        : `If this offering matters, create a page about ${quoted(offering)}, name it in the title and main heading, and link to it from the homepage.`,
       limitations: ['Only titles, meta descriptions and H1 headings were checked; page body text is not stored.',
         'The audit covers the crawled pages only, not the whole site.'],
-      evidence: { offering, pages_checked: pages.length, in_search_queries: searched },
+      evidence: { offering, pages_checked: pages.length, in_search_queries: searched, closest_page: closest.page?.title ?? null, missing_words: closest.missing },
       sources: searched ? ['business_context', 'website_audit', 'search_console'] : ['business_context', 'website_audit'],
       usesPeriod: searched,
     } satisfies Draft;

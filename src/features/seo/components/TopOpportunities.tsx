@@ -21,10 +21,10 @@ export function RefreshInsightsButton({ view, label = 'Refresh insights' }: { vi
 }
 
 /** The five highest-priority open recommendations (server order: priority, then demand). */
-export function TopOpportunities({ view }: { view: SeoView }) {
+export function TopOpportunities({ view, title = 'Top opportunities' }: { view: SeoView; title?: string }) {
   const result = useSeoRecommendations(view.projectId, { filters: { status: 'open' }, cursor: null, limit: 5 });
   return (
-    <Panel title="Top opportunities" moreHref={view.href('opportunities')} moreLabel="All opportunities">
+    <Panel title={title} moreHref={view.href('opportunities')} moreLabel="All opportunities">
       {result.isPending ? <InlineLoading label="Loading opportunities" />
         : result.isError || !result.data ? <InlineError message={errorMessage(result.error, 'Could not load opportunities.')} onRetry={() => void result.refetch()} />
         : result.data.insights === null ? (

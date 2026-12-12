@@ -43,8 +43,9 @@ export function KeywordOpportunities({ view }: { view: SeoView }) {
           <EmptyState title={search.q || selected.length ? 'No keyword opportunities match these filters' : 'No keyword opportunities'}
             description={!data.insights ? 'Generate insights on the Opportunities tab to evaluate the rules.'
               : !data.insights.search_console_included ? 'The last generation had no Search Console data; keyword opportunities need measured queries.'
-              : 'No query met the evidence thresholds in the last generation. More Search Console history can change this.'}
-            actionLabel={search.q || selected.length ? 'Clear filters' : undefined} onAction={() => view.update({ q: null, recType: null })} />
+              : 'No measured query met the evidence thresholds in the last generation. Until Google shows the site more often, use the keyword ideas.'}
+            actionLabel={search.q || selected.length ? 'Clear filters' : 'See keyword ideas'}
+            onAction={() => view.update(search.q || selected.length ? { q: null, recType: null } : { view: 'ideas' })} />
         ) : (
           <>
             <RecommendationItems items={data.items} onOpen={(id) => view.update({ rec: id })} />

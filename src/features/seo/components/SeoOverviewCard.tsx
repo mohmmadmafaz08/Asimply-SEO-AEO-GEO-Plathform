@@ -7,6 +7,7 @@ import { formatCount, formatCtr, formatPosition } from '../format';
 import { seoPath } from '../seoParams';
 import { useGscConfigured, useSeoPerformance, useSeoStatus } from '../useSeo';
 import { connectionText } from './SeoHeader';
+import { indexingSummary, isUnseen } from './NoVisibility';
 import { MeasuredLabel } from './primitives';
 
 function Totals({ current }: { current: SeoPerformance['current'] }) {
@@ -45,7 +46,11 @@ export function SeoOverviewCard({ projectId }: { projectId: string }) {
         : status.isError ? <p className="text-sm text-secondary">The Search Console status could not be loaded.</p>
         : (
           <div className="space-y-2">
-            {scope && (performance.data ? <Totals current={performance.data.current} />
+            {scope && (performance.data && isUnseen(performance.data) ? (
+              <p className="text-sm text-primary">
+                Google did not show this website in web search in this period. <span className="text-secondary">{indexingSummary(status.data.inspections)}</span>
+              </p>
+            ) : performance.data ? <Totals current={performance.data.current} />
               : performance.isError ? <p className="text-sm text-secondary">Search performance could not be loaded.</p>
               : <Skeleton className="h-32 w-full" />)}
             <p className={scope ? 'text-xs text-muted' : 'text-sm text-secondary'}>

@@ -17,7 +17,7 @@ export const isSeoTab = (value: string | undefined): value is SeoTabId => SEO_TA
 export const RANGE_PRESETS = [7, 28, 90, 180, 365] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
 export const SEARCH_TYPES: SearchType[] = ['web', 'image', 'video', 'news'];
-export const KEYWORD_VIEWS = ['queries', 'opportunities', 'content', 'saved', 'strategy'] as const;
+export const KEYWORD_VIEWS = ['queries', 'ideas', 'opportunities', 'content', 'saved', 'strategy'] as const;
 export const CHANGE_KINDS = ['losses', 'gains', 'new', 'lost'] as const;
 export type ChangeKindParam = (typeof CHANGE_KINDS)[number];
 export type KeywordView = (typeof KEYWORD_VIEWS)[number];

@@ -4,8 +4,9 @@ import { ACTION_PLAN, consolidate, linkSamePage } from './action-plan.ts';
 import { type Candidate, EXTRACTOR_VERSION, extractCandidates } from './candidates.ts';
 import { buildContext } from './context.ts';
 import type { EngineInputs } from './inputs.ts';
-import { CLASSIFIER_VERSION, type IntentSignal } from './intent.ts';
+import { CLASSIFIER_VERSION, classifyIntent, type IntentSignal } from './intent.ts';
 import { type Draft, ENGINE_VERSION, finalize, type Recommendation } from './recommendation.ts';
+import { IDEAS_VERSION, type KeywordIdea, keywordIdeas } from './keyword-ideas.ts';
 import { changeRules } from './rules-changes.ts';
 import { contentGapRules } from './rules-content.ts';
 import { indexingRules } from './rules-indexing.ts';
@@ -27,6 +28,9 @@ export type InsightPayload = {
   period: { start: string; end: string; compare_start: string; compare_end: string } | null;
   thresholds: Thresholds;
   candidates: Candidate[];
+  /** Phrases built from the business context (ideas-v1), never observed searches. */
+  keyword_ideas: KeywordIdea[];
+  ideas_version: string;
   intents: { keyword: string; intent: string; signals: IntentSignal[] }[];
   recommendations: Recommendation[];
 };
@@ -66,6 +70,10 @@ export async function generateInsights(inputs: EngineInputs): Promise<InsightPay
   ]);
   const chosen = select(drafts);
   linkSamePage(chosen);
+  const candidates = extractCandidates(inputs.audit.pages, inputs.business, context.intentContext.brandTerms);
+  const ideas = keywordIdeas(context);
+  const intents = new Map(context.intents);
+  for (const { phrase } of [...ideas, ...candidates]) if (!intents.has(phrase)) intents.set(phrase, classifyIntent(phrase, context.intentContext));
   const recommendations = await Promise.all(chosen.map((draft) => finalize(draft, searchIncluded ? inputs.period : null, ACTION_PLAN[draft.type])));
   return {
     engine_version: ENGINE_VERSION,
@@ -76,8 +84,10 @@ export async function generateInsights(inputs: EngineInputs): Promise<InsightPay
     period: searchIncluded && inputs.period ? { start: inputs.period.start, end: inputs.period.end,
       compare_start: inputs.period.compareStart, compare_end: inputs.period.compareEnd } : null,
     thresholds: context.thresholds,
-    candidates: extractCandidates(inputs.audit.pages, inputs.business, context.intentContext.brandTerms),
-    intents: [...context.intents].filter(([keyword]) => keyword.length <= 500).slice(0, MAX_INTENTS).map(([keyword, result]) => ({ keyword, intent: result.intent, signals: result.signals })),
+    candidates,
+    keyword_ideas: ideas,
+    ideas_version: IDEAS_VERSION,
+    intents: [...intents].filter(([keyword]) => keyword.length <= 500).slice(0, MAX_INTENTS).map(([keyword, result]) => ({ keyword, intent: result.intent, signals: result.signals })),
     recommendations,
   };
 }

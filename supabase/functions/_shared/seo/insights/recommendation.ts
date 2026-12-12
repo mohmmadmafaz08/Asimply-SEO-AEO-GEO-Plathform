@@ -2,7 +2,7 @@
 // their evidence, sources, period, priority (with the reason), next action and limitations. Text never contains
 // URLs; the subject page travels in subject_page and is masked for members by the database.
 
-export const ENGINE_VERSION = 'seo-v2';
+export const ENGINE_VERSION = 'seo-v3';
 
 export type RecommendationType = 'low_ctr' | 'near_first_page' | 'declining_performance' | 'metadata_alignment' | 'possible_overlap'
   | 'weak_metadata' | 'technical_issue_with_demand' | 'intent_mismatch' | 'topic_coverage' | 'emerging_query' | 'declining_query'

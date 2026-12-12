@@ -2,8 +2,8 @@ import type { ApiResult } from '@/src/lib/types';
 import { apiErr } from './client';
 import { callAudit, compactFilters, type PageRequest, pageArgs, pageRequestError, type RpcOptions, validIds } from './auditRpc';
 import {
-  candidatesSchema, type ChangeKind, changesSchema, pageDetailSchema, pagesSchema, performanceSchema, queryDetailSchema, recommendationDetailSchema,
-  recommendationListSchema, rowsSchema, savedKeywordsSchema, type SearchType, type SeoCandidates, type SeoChanges, type SeoPageDetail, type SeoPages,
+  candidatesSchema, type ChangeKind, changesSchema, keywordIdeasSchema, pageDetailSchema, pagesSchema, performanceSchema, queryDetailSchema, recommendationDetailSchema,
+  recommendationListSchema, rowsSchema, savedKeywordsSchema, type SearchType, type SeoCandidates, type SeoChanges, type SeoKeywordIdeas, type SeoPageDetail, type SeoPages,
   type SeoPerformance, type SeoQueryDetail, type SeoRecommendation, type SeoRecommendationList, type SeoRows, type SeoSavedKeywords,
   type SeoStatus, statusSchema,
 } from './seoSchemas';
@@ -84,6 +84,12 @@ export function getSeoCandidates(projectId: string, input: { filters: CandidateF
   if (problem) return Promise.resolve(invalid(problem));
   return callAudit('seo_candidates', { p_project_id: projectId, p_filters: compactFilters(input.filters), p_sort: input.sort,
     ...pageArgs(input) }, candidatesSchema, options);
+}
+
+/** Phrases built from the business context and compared with the audited pages. Suggestions, never measured queries. */
+export function getSeoKeywordIdeas(projectId: string, options: RpcOptions = {}): Promise<ApiResult<SeoKeywordIdeas | null>> {
+  if (!validIds(projectId)) return Promise.resolve(invalid('INVALID_PROJECT_ID'));
+  return callAudit('seo_keyword_ideas', { p_project_id: projectId }, keywordIdeasSchema, options);
 }
 
 export type SavedFilters = { q?: string; tag?: string[]; source?: string[] };

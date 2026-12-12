@@ -4,7 +4,7 @@ import { errorMessage } from '@/src/features/audit/useAudit';
 import { useRemoveKeyword, useSaveKeyword } from '../useSeo';
 import type { SeoView } from '../view';
 
-type Props = { view: SeoView; keyword: string; source: 'search_console' | 'content'; savedId: string | null };
+type Props = { view: SeoView; keyword: string; source: 'search_console' | 'content' | 'manual'; savedId: string | null };
 
 /** Save or remove a keyword. Editors only; the database enforces the same rule (RLS), the button only hides it. */
 export function SaveKeywordButton({ view, keyword, source, savedId }: Props) {

@@ -1,7 +1,44 @@
 # Development status
 
-Last updated: 2026-12-11. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-12. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
+
+## SEO for websites without search traffic (2026-12-11): COMPLETE FOR LOCAL DEVELOPMENT
+
+Details: `docs/architecture/m5-seo-intelligence.md` §14. Engine `seo-v3`, one new table (`seo_keyword_ideas`, migration
+`20261220090000`, applied locally with `supabase migration up`; not applied to hosted).
+
+**Real data of the demonstration project, checked read-only:**
+- Search Console is connected and up to date. All 91 days from 2026-09-11 to 2026-12-10 were fetched for every dimension,
+  none truncated: zero clicks and impressions, and no query or page rows. The zero is genuine.
+- URL Inspection of the homepage (2026-12-11): "URL is unknown to Google". The other three pages are not inspected.
+- Latest audit: 4 pages, all indexable; 4 pages without a canonical URL and 3 with little text (all low severity). The
+  crawl found no sitemap URL.
+- AI: summary, plan and homepage suggestions are stored (2026-12-10); strategy and Copilot have never succeeded live.
+
+**Fixed:** the missing homepage ranked as a low-priority "conflict" with advice about robots directives; keyword
+candidates were mostly slogans and never used locations or customers; the Overview led with an empty chart.
+
+**The stored insights are still `seo-v2`** until an editor presses "Refresh insights" on the Opportunities tab. A dry run
+on the real inputs gave the homepage item first, three missing offerings and 24 keyword ideas.
+
+**Regression:**
+
+| Check | Result |
+|---|---|
+| Typecheck, build, Deno check of the three changed functions | clean |
+| Unit | 687/687 (5 new) |
+| pgTAP | 1120/1120, 26 files (18 new) |
+| E2E, SEO specs (`seo-new-site`, `seo`; desktop, tablet, mobile; 2026-12-12) | 56/56 |
+| HTTP probes (553xx ports exported in the shell, so `supabase status` reports them) | 17/17 |
+
+The first full E2E run (2026-12-11) never finished: Docker stopped during it, and about 30 tablet tests then failed
+on "Loading your workspace…" with `ECONNRESET` against the local API (infrastructure, not code). After a restart, only
+the specs this change touches were run again. The only shared test file change (`support.ts`) adds `seo_keyword_ideas`
+to the allowed read RPCs.
+
+Backup before the migration: `20261211T102018Z` (50 tables, 1162 rows, verified). Spend: zero; no Gemini, Firecrawl or
+Google API request was made by this work.
 
 ## Design system and frontend overhaul (2026-12-11): COMPLETE FOR LOCAL DEVELOPMENT
 
