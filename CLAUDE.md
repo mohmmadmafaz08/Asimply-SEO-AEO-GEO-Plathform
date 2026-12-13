@@ -19,7 +19,8 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M4 are built: M4 is complete for local development (M4.9 real-world
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M6 are built for local development (M6 is the latest; no later milestone is
+  started). M1–M4 in detail: M4 is complete for local development (M4.9 real-world
   validation, architecture §15.11) but not production-ready (open release gates are listed in the status document).
 - M5 SEO Intelligence (Google Search Console) is built for local development and validated with fixtures only:
   `docs/architecture/m5-seo-intelligence.md`, ADR 0006. Never describe fixture tests as proof of the live Google
@@ -45,6 +46,16 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
     prompt, output schema or validation change.
   - AI tables and functions are `service_role` only; browsers go through `seo-ai`. No AI feature writes to a website.
   - Live AI calls go to Google and count against the limits: run them only on explicit user action or approval.
+- M6 WordPress integration and action engine (`docs/architecture/m6-wordpress-action-engine.md` §11–§12, ADR 0009)
+  is built for local development, validated only against the Docker sites in `docs/testing/wordpress-local.md`.
+  - Never connect or write to a real WordPress site without the user's explicit approval for that site.
+  - Only SEO title and meta description are written, through the Asimply Connector's compare-and-swap with a durable
+    operation key. Never add a write path that skips `wp_claim_write` (approval digest and role re-check) or the
+    before-value hash; never mark an uncertain write failed; never overwrite or roll back over a human edit.
+  - `wp_connections`, `seo_task_executions`, `wp_write_operations` and the `wp_*`/`seo_action_*` functions are
+    `service_role` only; `seo_task_events` is append-only. Transitions live in `ai_internal.action_transition_allowed`.
+  - Plain HTTP and private addresses are allowed only with `WORDPRESS_LOCAL_TEST=local` on a local stack
+    (`npm run dev:backend -- --wordpress-local`).
 - Full-site analysis is off by default. It runs only on a local stack with `ANALYSIS_SITE_SCOPE=local` (functions)
   and `VITE_SITE_ANALYSIS=local` (build); the server check in `start-analysis` is the gate, never the button. Do not
   enable it for hosted environments without approval. Real-provider runs (`tests/e2e/live/`, opt-in) spend
@@ -189,8 +200,9 @@ docs/                       DEVELOPMENT_STATUS.md, architecture/, adr/, testing/
 supabase/migrations/        append-only migrations
 supabase/tests/             pgTAP
 supabase/functions/         Edge Functions (Deno): create-verification, verify-site, start-analysis,
-                            firecrawl-test, search-console, seo-ai, inngest; shared server code in _shared/ (ai/,
-                            analysis/, crawl/, crawl/html/, seo/, dataforseo/)
+                            firecrawl-test, search-console, seo-ai, wordpress, inngest; shared server code in _shared/
+                            (ai/, analysis/, crawl/, crawl/html/, seo/, dataforseo/, wordpress/)
+wordpress/asimply-connector/  the WordPress connector plugin (PHP); local test sites in tests/wordpress/
 src/app-routes/             routes
 src/components/, src/features/, src/lib/
 tests/                      unit tests (*.test.ts[x]), fixtures/, helpers/, e2e/ (Playwright),
@@ -214,7 +226,7 @@ Backend-only code lives in `supabase/functions/_shared` (the "server" rules abov
   described under "Data protection"
 - HTTP security probes: `npm run test:security` (local PostgREST only; refuses any non-local endpoint)
 - End to end: `npm run test:e2e` (isolated local Supabase; reload data with `npm run test:e2e:db -- load`; 3 workers locally)
-- Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`, `deno check --config search-console/deno.json search-console/index.ts` and `deno check --config seo-ai/deno.json seo-ai/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
+- Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`, `deno check --config search-console/deno.json search-console/index.ts` and `deno check --config seo-ai/deno.json seo-ai/index.ts`, `deno check --config wordpress/deno.json wordpress/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
 - Secret scan: `npm run check:secrets` (tracked files) and `npm run check:secrets:history`
 - Audit query benchmarks (local stack only; `npm run db:local -- backup` first, then afterwards restore that backup
   with `npm run db:local -- restore <id> --confirm-replace-local-data` to remove the seed): seed with

@@ -115,11 +115,17 @@ export function listTaskEvents(projectId: string, taskId: string) {
 
 export type TaskSource =
   | { type: 'plan'; generationId: string; index: number }
-  | { type: 'recommendation'; id: string }
+  /** actionType (M6): a WordPress task to set this page's SEO title or meta description; the server checks the type. */
+  | { type: 'recommendation'; id: string; actionType?: 'set_seo_title' | 'set_meta_description' }
   | { type: 'suggestion'; id: string }
+  /** M6: a metadata.title.* or metadata.description.* audit finding becomes an executable task (server-side mapping). */
+  | { type: 'finding'; findingId: string }
   | { type: 'manual'; title: string; action: string; priority: 'high' | 'medium' | 'low'; horizon: 'now' | 'week' | 'month' };
 
 export function createTask(projectId: string, from: TaskSource) {
+  if (from.type === 'finding' && !uuidSchema.safeParse(from.findingId).success) {
+    return Promise.resolve(apiErr<{ id: string; created: boolean }>('INVALID_FINDING', 'The finding is invalid.', false));
+  }
   return invoke({ action: 'task_create', projectId, from }, success({ id: z.string().uuid(), created: z.boolean() }), 'Could not add the task.');
 }
 

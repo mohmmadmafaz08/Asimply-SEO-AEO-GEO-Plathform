@@ -1,10 +1,11 @@
-// Saved suggestions and Action Plan tasks. Nothing here writes to a website: a saved title or description is stored
-// in a structure a future integration could apply after its own approval flow.
+// Saved suggestions and Action Plan tasks. Nothing here writes to a website: executable tasks are changed only through
+// the wordpress function's approval flow and the worker.
 import { cleanOutput } from '../_shared/ai/sanitize.ts';
 import type { ProjectContext } from './generate.ts';
 import type { SeoAiRequest } from './handler.ts';
 import { failure, jsonResponse, unavailable } from './responses.ts';
 import { taskFrom } from './task-sources.ts';
+import { executionView } from '../_shared/wordpress/execution.ts';
 
 type ItemRequest = Exclude<SeoAiRequest, { action: 'status' | 'latest' | 'generate' | 'ask' | 'conversations' | 'messages' }>;
 type Item = Record<string, unknown>;
@@ -86,8 +87,13 @@ export async function runItemAction(context: ProjectContext, body: ItemRequest):
       return updated.value ? jsonResponse({ success: true }) : notFound('Suggestion');
     }
     case 'tasks': {
-      const list = await store.tasks(projectId);
-      return list.ok ? jsonResponse({ success: true, tasks: list.value }) : unavailable('load tasks');
+      const [list, executions] = await Promise.all([store.tasks(projectId), store.executions(projectId)]);
+      if (!list.ok || !executions.ok) return unavailable('load tasks');
+      // M6: executable tasks carry the execution view computed here; its state is the only label the UI uses.
+      const byTask = new Map(executions.value.map((row) => [row.task_id, row]));
+      return jsonResponse({ success: true, tasks: list.value.map((task) => ({ ...task, action_type: task.action_type ?? null,
+        execution: task.action_type ? executionView({ status: String(task.status), completion_source: (task.completion_source ?? null) as string | null },
+          byTask.get(String(task.id)) ?? null, context.subject) : null })) });
     }
     case 'task_events': {
       const events = await store.taskEvents(projectId, body.taskId);

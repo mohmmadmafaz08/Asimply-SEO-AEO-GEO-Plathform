@@ -1,7 +1,8 @@
 # M6: WordPress integration and action engine
 
-Status: **approved 2026-12-12 with amendments (§11), in implementation.** §11 overrides §2–§9 where they differ.
-No write to a real website without a separate explicit approval.
+Status: **built for local development 2026-12-13 (§12).** Approved 2026-12-12 with amendments (§11); §11 overrides
+§2–§9 where they differ. Validated against local Docker WordPress sites only. No write to a real website without a
+separate explicit approval.
 
 Goal: complete Analyse → Recommend → Approve → Apply → Verify → Report for a first customer pilot on WordPress, with
 the smallest set of actions that is safe and useful.
@@ -434,3 +435,44 @@ seo_plugin: 'yoast' | 'rank_math' | 'none', seo_plugin_version, seo_plugin_suppo
 connected_at, last_error_code }`. `checks`: `{ id: 'https' | 'domain' | 'reachable' | 'auth' | 'connector' |
 'connector_version' | 'capability' | 'seo_plugin', ok, message }[]`. `limits`: `{ writes_per_day, writes_used,
 rollbacks_per_day, rollbacks_used }`.
+
+## 12. As built (2026-12-13, local development)
+
+Decisions made during implementation: ADR 0009. Local test environment: `docs/testing/wordpress-local.md`.
+
+**Database** (migrations `20261221090000_wordpress_action_engine`, `20261221090100_wordpress_action_functions`;
+applied locally with `supabase migration up --local` after verified backup `20261213T073520Z`; not applied to hosted).
+Tables `wp_connections` (one per project; Application Password as AES-256-GCM ciphertext and nonce, associated data
+`wp-app-password:v1:<connection>:<project>`), `seo_task_executions` (one per executable task: object, field,
+before/proposed values and hashes, revision, approval digest, verification schedule), `wp_write_operations` (durable
+operation keys and outcomes). `seo_task_events` gains `details` and is append-only (trigger `TE001`, and no update or
+delete privilege even for `service_role`). `organization_usage_limits` gains the two per-site daily limits. Every new
+table and function is `service_role` only; browsers reach M6 through the `wordpress` and `seo-ai` Edge Functions.
+Transitions: `ai_internal.action_transition_allowed` (one allow-list); every step goes through
+`ai_internal.action_step`, which writes the event.
+
+**Server.** `supabase/functions/wordpress/` (actions of §11.3), `_shared/wordpress/` (`values` validation, `digest`
+(pinned test vector shared with SQL), `secret`, `client` (connector protocol, zod), `checks`, `execution`, `verify`,
+`worker`, `store`/`records`, `transport` (SSRF-safe, own site only, HTTPS only outside local test mode)), Inngest
+`wpApply` (claim → compare-and-swap write → finish; backoff 10 s, 1 min, 5 min, 15 min, then uncertain) and `wpVerify`
+(public page now, then after 1, 5, 30 and 120 minutes; `unavailable` never counts as a mismatch). The `seo-ai` task
+actions return the §11.2 shape; `task_create` accepts findings, saved suggestions and Search Console recommendations
+(`weak_metadata`, `metadata_alignment`, `low_ctr` with a page).
+
+**Connector** `wordpress/asimply-connector/` 1.0.0 (PHP, no dependencies; served as a zip at
+`/downloads/asimply-connector.zip`, built reproducibly by `scripts/connector-zip.mjs`). Reports `seo_plugin_output`
+(ADR 0009 §4). Supported: Yoast SEO 20 to 99, Rank Math 1.0.100 to 1.x; validated with Yoast 29.0 and Rank Math 1.0.284
+on WordPress 7.0 and 7.2.
+
+**Frontend.** Settings → Integrations → WordPress (`src/features/wordpress/`: guide, connect form, checks, health,
+reconnect, disconnect with revoke instructions); Action Plan task panel (`src/features/ai/plan/`: preview with current
+and proposed values side by side, warnings, approve, apply, check again, rollback with confirmation, timeline with
+actors); "Create WordPress task" entries on audit findings, saved suggestions and SEO recommendations.
+
+**Validation.** Unit (`tests/wordpress-*.test.ts`), pgTAP (`supabase/tests/wordpress_action_engine_test.sql`, 118),
+HTTP probes (`tests/security/wordpress-boundary.test.ts`), live browser workflow against both plugins
+(`tests/e2e/live/wordpress-workflow.spec.ts`). Results: `docs/DEVELOPMENT_STATUS.md`.
+
+**Not validated live** (covered by unit and database tests with a scripted connector): a cached public page that shows
+the new value only later, a lost reply after WordPress saved, the daily limits, and HTTPS WordPress sites. No real
+website was written to.

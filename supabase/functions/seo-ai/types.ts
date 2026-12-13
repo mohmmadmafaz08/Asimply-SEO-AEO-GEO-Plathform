@@ -1,6 +1,7 @@
 // Dependencies of the seo-ai function, injected so the handler is tested without Clerk, a provider or a database.
 import type { AiAvailability, AiConfig } from '../_shared/ai/config.ts';
 import type { AiProvider } from '../_shared/ai/provider.ts';
+import type { ExecutionRow } from '../_shared/wordpress/execution.ts';
 
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
 const EDITOR_ROLES: readonly Role[] = ['owner', 'admin', 'editor'];
@@ -30,8 +31,12 @@ export type SuggestionInsert = { projectId: string; organizationId: string; gene
   pageKey: string | null; pageDisplay: string | null; currentValue: string | null; proposedValue: string; details: Record<string, unknown>;
   edited: boolean; actor: string };
 
-export type RecommendationRecord = { id: string; title: string; explanation: string | null; nextAction: string | null; priority: string;
-  effort: string | null; pageDisplay: string | null; pageKey: string | null };
+export type RecommendationRecord = { id: string; type: string; title: string; explanation: string | null; nextAction: string | null; priority: string;
+  effort: string | null; pageDisplay: string | null; pageKey: string | null; /** The audited page's original URL (service only). */ targetUrl: string | null };
+
+/** An audit finding with its page (original URL: service only, used as an executable task's target). */
+export type FindingRecord = { id: string; runId: string; ruleId: string; severity: string; title: string; description: string | null;
+  recommendation: string | null; pageDisplay: string | null; pageKey: string | null; pageUrl: string | null };
 
 export interface SeoAiStore {
   loadProject(id: string): Promise<Result<ProjectRecord | null>>;
@@ -57,6 +62,11 @@ export interface SeoAiStore {
   suggestion(projectId: string, id: string): Promise<Result<Record<string, unknown> | null>>;
   recommendation(projectId: string, id: string): Promise<Result<RecommendationRecord | null>>;
   tasks(projectId: string): Promise<Result<Record<string, unknown>[]>>;
+  /** Execution rows of the project's executable tasks (M6). */
+  executions(projectId: string): Promise<Result<ExecutionRow[]>>;
+  finding(projectId: string, id: string): Promise<Result<FindingRecord | null>>;
+  /** The original URL of a page key: the latest audited page, else the Search Console page. */
+  pageUrl(projectId: string, pageKey: string): Promise<Result<string | null>>;
   taskEvents(projectId: string, taskId: string): Promise<Result<Record<string, unknown>[]>>;
   createTask(projectId: string, task: Record<string, unknown>, actor: string): Promise<Result<{ id: string; created: boolean }>>;
   updateTask(projectId: string, id: string, changes: Record<string, unknown>, actor: string): Promise<Result<null>>;

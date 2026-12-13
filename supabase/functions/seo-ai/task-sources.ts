@@ -1,12 +1,30 @@
 // Builds Action Plan tasks from their sources. Every task is created from data the server loads itself (a stored plan,
-// an open recommendation, a saved suggestion), never from task text sent by the browser, except manual tasks.
+// an open recommendation, a saved suggestion, an audit finding), never from task text sent by the browser, except manual
+// tasks. Executable tasks (M6: set_seo_title, set_meta_description) also carry the page's original URL, read here on the
+// server; creating one changes nothing on the website.
 import type { ProjectContext } from './generate.ts';
 import type { Result } from './types.ts';
 
+export type ActionType = 'set_seo_title' | 'set_meta_description';
+/** Recommendation types that concern a page's SEO title or meta description (the user picks which field to change). */
+export const EXECUTABLE_RECOMMENDATIONS = new Set(['weak_metadata', 'metadata_alignment', 'low_ctr']);
+const FINDING_ACTIONS: [RegExp, ActionType][] = [[/^metadata\.title\./, 'set_seo_title'], [/^metadata\.description\./, 'set_meta_description']];
+const FIELD_TEXT: Record<ActionType, string> = { set_seo_title: 'SEO title', set_meta_description: 'meta description' };
+const HTTP_URL = /^https?:\/\//;
+
+/** The fixed outcome and verification of an executable task: a change on the live page, never a ranking claim. */
+function executable(actionType: ActionType, targetUrl: string): Task {
+  const field = FIELD_TEXT[actionType];
+  return { action_type: actionType, target_url: targetUrl.slice(0, 2048), effort: 'low',
+    expected_outcome: `The page's ${field} in WordPress is the approved text, and the live page shows it.`,
+    verification_method: `After applying, Asimply re-reads the public page and compares its ${field} with the approved text. This shows the change is live; it does not show rankings or clicks.` };
+}
+
 export type TaskSource =
   | { type: 'plan'; generationId: string; index: number }
-  | { type: 'recommendation'; id: string }
+  | { type: 'recommendation'; id: string; actionType?: ActionType }
   | { type: 'suggestion'; id: string }
+  | { type: 'finding'; findingId: string }
   | { type: 'manual'; title: string; action: string; priority: 'high' | 'medium' | 'low'; horizon: 'now' | 'week' | 'month' };
 
 type Task = Record<string, unknown>;
@@ -41,10 +59,21 @@ async function fromPlan(context: ProjectContext, source: Extract<TaskSource, { t
   } };
 }
 
-async function fromRecommendation(context: ProjectContext, id: string): Promise<Result<Task | null>> {
+async function fromRecommendation(context: ProjectContext, id: string, actionType?: ActionType): Promise<Result<Task | null>> {
   const rec = await context.deps.store.recommendation(context.project.id, id);
   if (!rec.ok || !rec.value) return rec.ok ? { ok: true, value: null } : rec;
   const value = rec.value;
+  if (actionType) {
+    // Only page recommendations about titles or descriptions, with a known page, become WordPress changes.
+    if (!EXECUTABLE_RECOMMENDATIONS.has(value.type) || !value.pageKey || !value.targetUrl || !HTTP_URL.test(value.targetUrl)) return { ok: true, value: null };
+    return { ok: true, value: {
+      source: 'recommendation', source_ref: `${value.id}:${actionType}`, title: `Set the ${FIELD_TEXT[actionType]}: ${value.title}`.slice(0, 200),
+      action: `Write a new ${FIELD_TEXT[actionType]} for this page. ${value.nextAction ?? ''}`.trim().slice(0, 2000),
+      rationale: value.explanation?.slice(0, 2000) ?? null, evidence: [{ type: 'recommendation', id: value.id, label: value.title.slice(0, 200) }],
+      page_display: value.pageDisplay, page_key: value.pageKey, priority: value.priority,
+      horizon: value.priority === 'high' ? 'now' : value.priority === 'medium' ? 'week' : 'month', ...executable(actionType, value.targetUrl),
+    } };
+  }
   return { ok: true, value: {
     source: 'recommendation', source_ref: value.id, title: value.title.slice(0, 200), action: (value.nextAction ?? value.title).slice(0, 2000),
     rationale: value.explanation?.slice(0, 2000) ?? null, evidence: [{ type: 'recommendation', id: value.id, label: value.title.slice(0, 200) }],
@@ -62,6 +91,22 @@ async function fromSuggestion(context: ProjectContext, id: string): Promise<Resu
   const label = KIND_LABEL[String(value.kind)] ?? 'page';
   const page = str(value.page_display, 2048);
   const proposed = String(value.proposed_value);
+  const actionType = value.action_type === 'set_seo_title' || value.action_type === 'set_meta_description' ? value.action_type as ActionType : null;
+  const pageKey = typeof value.page_key_hex === 'string' ? value.page_key_hex : null;
+  if (actionType && pageKey) {
+    const url = await context.deps.store.pageUrl(context.project.id, pageKey);
+    if (!url.ok) return url;
+    if (url.value && HTTP_URL.test(url.value)) {
+      // The saved suggestion's text is the first draft; an editor still proposes it against the live value.
+      return { ok: true, value: {
+        source: 'suggestion', source_ref: String(value.id), title: (str(details.title, 200) ?? `Set the ${FIELD_TEXT[actionType]}`).slice(0, 200),
+        action: `Set the ${FIELD_TEXT[actionType]}${page ? ` of ${page}` : ''} to the reviewed text.`.slice(0, 2000),
+        rationale: join([str(details.problem, 990), str(details.why_it_matters, 1000)], 2000) || null,
+        evidence: Array.isArray(details.sources) ? details.sources.slice(0, 20) : [], page_display: page, page_key: pageKey,
+        priority: details.priority ?? 'medium', horizon: 'week', draft_value: proposed.slice(0, 2000), ...executable(actionType, url.value),
+      } };
+    }
+  }
   return { ok: true, value: {
     source: 'suggestion', source_ref: String(value.id), title: (str(details.title, 200) ?? `Update the ${label}`).slice(0, 200),
     action: (value.kind === 'content_brief' ? `Write and publish new content from this brief:\n\n${proposed}`
@@ -73,11 +118,31 @@ async function fromSuggestion(context: ProjectContext, id: string): Promise<Resu
   } };
 }
 
+const SEVERITY_PRIORITY: Record<string, string> = { critical: 'high', high: 'high', medium: 'medium' };
+
+/** A Website Audit finding about one page's title or meta description (M6). Site-wide findings have no page to change. */
+async function fromFinding(context: ProjectContext, id: string): Promise<Result<Task | null>> {
+  const found = await context.deps.store.finding(context.project.id, id);
+  if (!found.ok || !found.value) return found.ok ? { ok: true, value: null } : found;
+  const finding = found.value;
+  const actionType = FINDING_ACTIONS.find(([rule]) => rule.test(finding.ruleId))?.[1];
+  if (!actionType || !finding.pageUrl || !HTTP_URL.test(finding.pageUrl) || !finding.pageKey) return { ok: true, value: null };
+  const priority = SEVERITY_PRIORITY[finding.severity] ?? 'low';
+  return { ok: true, value: {
+    source: 'audit_finding', source_ref: finding.id, title: `${finding.title}`.slice(0, 200),
+    action: (finding.recommendation ?? `Write a new ${FIELD_TEXT[actionType]} for this page.`).slice(0, 2000),
+    rationale: finding.description?.slice(0, 2000) ?? null, evidence: [{ kind: 'audit_finding', runId: finding.runId, id: finding.id }],
+    page_display: finding.pageDisplay, page_key: finding.pageKey, priority, horizon: priority === 'high' ? 'now' : priority === 'medium' ? 'week' : 'month',
+    ...executable(actionType, finding.pageUrl),
+  } };
+}
+
 export function taskFrom(context: ProjectContext, source: TaskSource): Promise<Result<Task | null>> {
   switch (source.type) {
     case 'plan': return fromPlan(context, source);
-    case 'recommendation': return fromRecommendation(context, source.id);
+    case 'recommendation': return fromRecommendation(context, source.id, source.actionType);
     case 'suggestion': return fromSuggestion(context, source.id);
+    case 'finding': return fromFinding(context, source.findingId);
     case 'manual': return Promise.resolve({ ok: true, value: { source: 'manual', source_ref: null, title: source.title, action: source.action,
       priority: source.priority, horizon: source.horizon } });
   }

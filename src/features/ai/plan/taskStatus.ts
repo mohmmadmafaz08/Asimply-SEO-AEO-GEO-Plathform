@@ -35,10 +35,14 @@ export function taskActions(task: Pick<SeoTask, 'status' | 'completion_source'>)
 }
 
 export const HORIZON_LABELS = { now: 'Now', week: 'This week', month: 'This month' } as const;
-export const SOURCE_LABELS: Record<SeoTask['source'], string> = { ai_plan: 'AI plan', recommendation: 'Opportunity', suggestion: 'Saved suggestion', manual: 'Added manually' };
+export const SOURCE_LABELS: Record<SeoTask['source'], string> = { ai_plan: 'AI plan', recommendation: 'Opportunity', suggestion: 'Saved suggestion',
+  manual: 'Added manually', audit_finding: 'Website Audit finding' };
 
 export type TaskFilter = 'open' | 'done' | 'rejected';
-export function taskGroup(task: SeoTask): TaskFilter {
+/** Executable tasks are grouped by execution.state (the server's view); a failed or conflicting change still needs attention. */
+export function taskGroup(task: Pick<SeoTask, 'status' | 'execution'>): TaskFilter {
+  const state = task.execution?.state;
+  if (state) return state === 'applied_not_verified' || state === 'verified' ? 'done' : state === 'rejected' || state === 'rolled_back' ? 'rejected' : 'open';
   if (task.status === 'applied' || task.status === 'verified') return 'done';
   if (task.status === 'rejected' || task.status === 'failed' || task.status === 'rolled_back') return 'rejected';
   return 'open';

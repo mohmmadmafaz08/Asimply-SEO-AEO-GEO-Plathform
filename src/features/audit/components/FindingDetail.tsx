@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
 import type { AuditFindingDetail } from '@/src/lib/api/auditSchemas';
 import { formatDateTime } from '@/src/lib/utils';
+import { FindingTaskEntry, findingSupportsTask } from '@/src/features/wordpress/TaskEntry';
 import { EVIDENCE_LABELS as LEVELS } from '../evidenceLevels';
 import { ATTRIBUTION_LABELS, CATEGORY_LABELS } from '../model';
 import { ruleName, whyItMatters } from '../ruleCatalog';
@@ -77,8 +78,8 @@ export function AffectedPages({ projectId, runId, findingId, total, pageHref }: 
   );
 }
 
-/** The evidence, explanation and recommendation for one finding. Exported for tests. */
-export function FindingInspection({ finding, pageHref, affected }: { finding: AuditFindingDetail; pageHref: string | null; affected?: ReactNode }) {
+/** The evidence, explanation and recommendation for one finding. Exported for tests. action: e.g. "Create task" (M6). */
+export function FindingInspection({ finding, pageHref, affected, action }: { finding: AuditFindingDetail; pageHref: string | null; affected?: ReactNode; action?: ReactNode }) {
   const entries = evidenceEntries(finding.evidence);
   const why = whyItMatters(finding.rule_id);
   return (
@@ -129,6 +130,7 @@ export function FindingInspection({ finding, pageHref, affected }: { finding: Au
           {finding.recommendation}
         </p>
         <p className="text-xs text-muted">From the deterministic rule. Not AI-generated.</p>
+        {action}
       </DetailSection>
     </>
   );
@@ -157,6 +159,7 @@ export function FindingDetail({ projectId, runId, findingId, pageHref, onClose }
             : result.isError ? <InlineError message={errorMessage(result.error, 'Could not load the finding.')} onRetry={() => void result.refetch()} />
             : finding ? (
               <FindingInspection finding={finding} pageHref={finding.page ? pageHref(finding.page.id) : null}
+                action={findingSupportsTask(finding) ? <FindingTaskEntry projectId={projectId} finding={finding} /> : undefined}
                 affected={finding.affected_pages > 0
                   ? <AffectedPages projectId={projectId} runId={runId} findingId={finding.id} total={finding.affected_pages} pageHref={pageHref} />
                   : undefined} />

@@ -10,6 +10,7 @@ import { useWorkspace } from '@/src/features/workspace/ProjectWorkspace';
 import { connectionText } from '@/src/features/seo/components/SeoHeader';
 import { useGscConfigured, useSeoStatus } from '@/src/features/seo/useSeo';
 import { seoPath } from '@/src/features/seo/seoParams';
+import { WordpressRow } from '@/src/features/wordpress/WordpressRow';
 
 const CONNECTION_TONES: Record<string, Tone> = { active: 'success', authorized: 'medium', reauth_required: 'critical' };
 
@@ -17,7 +18,6 @@ const CONNECTION_TONES: Record<string, Tone> = { active: 'success', authorized: 
 const NOT_AVAILABLE = [
   { name: 'Google Analytics 4', purpose: 'Measured visits and engagement.' },
   { name: 'Bing Webmaster Tools', purpose: 'Measured Bing search performance.' },
-  { name: 'WordPress', purpose: 'Applying approved changes to your website.' },
 ];
 
 function IntegrationRow({ name, purpose, status, action }: { name: string; purpose: string; status: ReactNode; action?: ReactNode }) {
@@ -73,6 +73,7 @@ export function IntegrationsTab() {
     >
       <ul className="divide-y divide-line border-y border-line">
         <SearchConsoleRow />
+        <WordpressRow />
         {NOT_AVAILABLE.map((item) => (
           <IntegrationRow key={item.name} name={item.name} purpose={item.purpose}
             status={<p className="pt-1 text-xs text-muted">Not available yet</p>} />

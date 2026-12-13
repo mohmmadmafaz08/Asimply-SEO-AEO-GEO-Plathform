@@ -71,6 +71,8 @@ const OUTBOUND_TO_VERIFICATION: Record<OutboundErrorCode, VerificationErrorCode>
   HTTP_ERROR_STATUS: 'INVALID_WEBSITE_RESPONSE',
   // Only link checks set a send window; verification requests never raise this.
   SEND_WINDOW_EXPIRED: 'WEBSITE_UNREACHABLE',
+  // Only authenticated requests (fetchVerifiedRequest, WordPress) refuse a request before sending; verification never does.
+  REQUEST_REFUSED: 'INVALID_WEBSITE_URL',
 };
 
 export function ownershipFailureFromOutbound(error: OutboundError): OwnershipFailure {

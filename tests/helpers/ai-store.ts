@@ -81,6 +81,9 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
     suggestion: async (_projectId, id) => ok(suggestions.find((row) => row.id === id) ?? null),
     recommendation: async () => ok(null),
     tasks: async () => ok(tasks),
+    executions: async () => ok([]),
+    finding: async () => ok(null),
+    pageUrl: async () => ok(null),
     taskEvents: async () => ok([]),
     createTask: async (_projectId, task) => {
       const existing = tasks.find((row) => row.source_ref && row.source_ref === task.source_ref && row.status !== 'rejected');

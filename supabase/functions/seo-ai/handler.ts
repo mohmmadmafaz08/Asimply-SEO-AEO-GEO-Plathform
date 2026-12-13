@@ -18,8 +18,9 @@ const horizon = z.enum(['now', 'week', 'month']);
 
 const taskSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('plan'), generationId: id, index: z.number().int().min(0).max(20) }).strict(),
-  z.object({ type: z.literal('recommendation'), id }).strict(),
+  z.object({ type: z.literal('recommendation'), id, actionType: z.enum(['set_seo_title', 'set_meta_description']).optional() }).strict(),
   z.object({ type: z.literal('suggestion'), id }).strict(),
+  z.object({ type: z.literal('finding'), findingId: id }).strict(),
   z.object({ type: z.literal('manual'), title: z.string().trim().min(1).max(200), action: z.string().trim().min(1).max(2000), priority,
     horizon }).strict(),
 ]);

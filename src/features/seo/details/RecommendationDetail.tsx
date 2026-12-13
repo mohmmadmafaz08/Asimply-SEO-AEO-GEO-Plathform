@@ -15,6 +15,7 @@ import { evidenceRows } from './evidence';
 import { DetailSheet } from './shared';
 import { useCreateTask } from '@/src/features/ai/useAi';
 import { projectPath } from '@/src/features/workspace/sections';
+import { RecommendationTaskEntry, recommendationSupportsTask } from '@/src/features/wordpress/TaskEntry';
 
 /** Adds the opportunity to the Action Plan (once; a second click finds the open task). Nothing is applied to the site. */
 function AddToPlan({ projectId, recommendationId }: { projectId: string; recommendationId: string }) {
@@ -73,6 +74,11 @@ export function RecommendationDetail({ view }: { view: SeoView }) {
                     </li>
                   ))}
                 </ul>
+              </DetailSection>
+            )}
+            {view.canEdit && item.status === 'open' && recommendationSupportsTask(item) && (
+              <DetailSection title="WordPress">
+                <RecommendationTaskEntry projectId={view.projectId} recommendationId={item.id} />
               </DetailSection>
             )}
             <DetailSection title="Evidence">

@@ -1,7 +1,64 @@
 # Development status
 
-Last updated: 2026-12-12. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-13. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
+
+## M6 WordPress integration and action engine (2026-12-13): COMPLETE FOR LOCAL DEVELOPMENT
+
+Design `docs/architecture/m6-wordpress-action-engine.md` (§11 approved contract, §12 as built), ADR 0009, local test
+environment `docs/testing/wordpress-local.md`. Not production-ready: nothing is deployed, the two migrations are applied
+locally only, and no real website has been connected or written to.
+
+**Built:** Asimply Connector 1.0.0 (WordPress plugin, zip download), Application Password connection with eight server
+checks (HTTPS, verified domain, reachable, auth, connector, version, capability, SEO plugin), Yoast and Rank Math
+detection including a plugin that prints no tags, health, reconnect, disconnect with revoke instructions; executable
+`seo_tasks` for SEO title and meta description from audit findings, Search Console recommendations, saved AI
+suggestions or by hand; preview, propose, approve (owner/admin, digest-bound), apply (durable operation key,
+compare-and-swap in WordPress, retries, uncertain reconciliation, per-site limits), verification of the public page
+(schedule up to two hours), rollback (refused if a person changed the value since), append-only history.
+
+**Live validation** (local Docker: Yoast SEO 29.0, Rank Math 1.0.284), `--project=wordpress`, 4/4 workflow tests
+(plus Clerk setup), on WordPress 7.0 (4.0 min) and again on 7.2 (2.9 min; the final run, with stricter checks that each
+refusal comes from the intended check). WordPress updated its own core from 7.0 to 7.2 during one run and answered `503`
+(maintenance) meanwhile; Asimply refused the connection and stored nothing. Automatic updates are now off in the test
+sites. For both plugins: invalid password refused, Author refused, Editor connected,
+plugin detected, task from a real finding, preview of the current value, propose, approve without touching the site,
+duplicate apply (one accepted, one `409`), verified against the public page and the post meta, history, rollback to
+the original. Yoast: an edit in WordPress after approval → Conflict, nothing overwritten; rollback refused after a later
+human edit, the edit kept. Rank Math without front-end output → tasks manual with the setup instruction. Revoked
+Application Password → Reconnect. Screenshots: `tests/wordpress/.local/screenshots/` (local, git-ignored).
+
+**Regression (2026-12-13):**
+
+| Check | Result |
+|---|---|
+| Typecheck (`npm run lint`), build | clean (existing chunk-size warning only) |
+| Deno check, all eight Edge Functions | clean |
+| Unit | 715/715 |
+| pgTAP | 1238/1238, 27 files (118 new in `wordpress_action_engine_test.sql`) |
+| HTTP probes | 20/20 (3 new in `wordpress-boundary.test.ts`) |
+| Secret scan (tracked files) | clean |
+| E2E default suite (3 workers) | 240 passed, 40 failed, 62 skipped (opt-in live specs) |
+| The 40, again with 1 worker and the WordPress containers stopped | 40/40 passed |
+
+The 40 failures were pages stuck on "Loading your workspace…": the Docker VM (3.5 GiB) ran the Edge runtime at about
+1.9 GiB and 1100 % CPU and its supervisor cancelled requests, the same infrastructure symptom as the 2026-12-11 run. All
+40 passed when run alone. The Edge runtime also reloads every function when it sees file-system events under
+`supabase/functions/`; a request that arrives during a reload fails once (seen as `502` or an empty status).
+
+**Not validated live:** HTTPS WordPress sites (local sites are HTTP, allowed only with `WORDPRESS_LOCAL_TEST=local` on a
+local stack); a cached page that shows the change only later; a reply lost after WordPress saved; the daily limits.
+These are covered by unit tests with a scripted connector and by pgTAP. The validation projects are marked verified by
+the seed script (no domain verification for `*.wp.test`), and their findings come from the product's audit rules
+applied to the live local pages, not from a Firecrawl crawl.
+
+**Known limitations:** only SEO title and meta description are automated; everything else stays a manual task.
+WordPress lets an Editor edit every post: the connector narrows what Asimply does, WordPress does not. Supported
+versions: Yoast 20–99, Rank Math 1.0.100–1.x. A `503` from a site in maintenance is reported as "WordPress answered
+with an unexpected error (WP_HTTP)", without naming maintenance.
+
+Backup before the migrations: `20261213T073520Z` (verified). Spend: zero; no Firecrawl, Gemini, Google or real website
+request was made.
 
 ## SEO for websites without search traffic (2026-12-11): COMPLETE FOR LOCAL DEVELOPMENT
 
@@ -278,8 +335,7 @@ are unchanged.
 isolated restore. Restore: `npm run db:local -- restore <id> --confirm-replace-local-data`
 (runbook `docs/runbook/local-database-safety.md`).
 
-**M6.** `docs/architecture/m6-wordpress-action-engine.md` is an unapproved proposal, committed separately as a
-document only. Nothing of M6 is implemented.
+**M6.** (As of 2026-12-10: proposal only. Approved 2026-12-12 and built 2026-12-13: see the top of this document.)
 
 ## Local database safety (`9884980`, 2026-12-07; checked again 2026-12-09)
 
@@ -314,6 +370,9 @@ document only. Nothing of M6 is implemented.
 The development workspace is being recreated through the normal onboarding (see M5 live validation below).
 
 ## Current milestone
+
+**Latest: M6 WordPress integration and action engine, complete for local development (2026-12-13), see the top of
+this document. No next milestone has been started.** The history below is kept as written at the time.
 
 **M5 seo-v2 (advanced SEO intelligence) built for local development (2026-12-07). Live validated and complete for local
 development on 2026-12-10 (see "M5 acceptance" at the top).**
@@ -1605,7 +1664,8 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 3. **Production release gates** listed above: each needs explicit approval (deployment, hosted migrations,
    production auth).
 4. **Optional:** bring the hosted development project to M4 and M5. Local development does not need it.
-5. **M6 plan** (`docs/architecture/m6-wordpress-action-engine.md` §10): five decisions, not approved.
+5. **M6 release gates:** a first connection to a real (HTTPS) WordPress site, each with explicit approval; hosted
+   migrations `20261221090000/090100` and the `wordpress` and `inngest` deploys; a production encryption key.
 6. **M5 AI release gates** (`m5-ai-intelligence.md` §10):
    - a paid or enterprise AI tier, with data-use terms and a currency budget;
    - hosted migrations and the `seo-ai` deploy;

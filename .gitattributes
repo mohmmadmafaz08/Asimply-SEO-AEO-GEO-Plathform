@@ -1,0 +1,2 @@
+# Shell scripts run inside Linux containers (tests/wordpress/provision.sh): keep LF on every checkout.
+*.sh text eol=lf

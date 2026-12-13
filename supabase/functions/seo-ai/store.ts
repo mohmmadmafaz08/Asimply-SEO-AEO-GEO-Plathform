@@ -2,6 +2,7 @@
 // to the signed-in user). bytea values travel as PostgREST hex literals.
 import { z } from 'zod';
 import type { getServiceSupabase } from '../_shared/supabase.ts';
+import { EXECUTION_COLUMNS, executionRowSchema } from '../_shared/wordpress/execution.ts';
 import type { GenerationRecord, MessageRecord, Result, SeoAiStore } from './types.ts';
 
 const bytea = (hex: string) => `\\x${hex}`;
@@ -30,7 +31,7 @@ function withHexKey(row: Record<string, unknown>): Record<string, unknown> {
 }
 
 const SUGGESTION_COLUMNS = 'id,kind,action_type,page_key,page_display,current_value,proposed_value,details,status,edited,created_at,updated_at,generation_id';
-const TASK_COLUMNS = 'id,source,source_ref,title,action,rationale,evidence,page_display,page_key,priority,effort,horizon,dependencies,expected_outcome,verification_method,notes,status,completion_source,created_at,updated_at,status_changed_at';
+const TASK_COLUMNS = 'id,source,source_ref,title,action,rationale,evidence,page_display,page_key,priority,effort,horizon,dependencies,expected_outcome,verification_method,notes,status,completion_source,created_at,updated_at,status_changed_at,action_type';
 
 export function createSeoAiStore(db: ReturnType<typeof getServiceSupabase>): SeoAiStore {
   const now = () => new Date().toISOString();
@@ -155,20 +156,63 @@ export function createSeoAiStore(db: ReturnType<typeof getServiceSupabase>): Seo
     },
     recommendation: async (projectId, id) => {
       const { data, error } = await db.from('seo_recommendations')
-        .select('id,title,explanation,next_action,priority,effort,subject_page_display,subject_page_key_hash')
+        .select('id,type,title,explanation,next_action,priority,effort,subject_page,subject_page_display,subject_page_key_hash,audit_page_id')
         .eq('project_id', projectId).eq('id', id).eq('status', 'open').maybeSingle();
       if (error) return err(error);
-      return ok(data ? { id: String(data.id), title: String(data.title), explanation: data.explanation ?? null, nextAction: data.next_action ?? null,
-        priority: String(data.priority), effort: data.effort ?? null, pageDisplay: data.subject_page_display ?? null,
-        pageKey: hexOf(data.subject_page_key_hash) } : null);
+      if (!data) return ok(null);
+      let targetUrl: string | null = null;
+      if (data.audit_page_id) {
+        const page = await db.from('analysis_pages').select('url').eq('project_id', projectId).eq('id', String(data.audit_page_id)).maybeSingle();
+        if (page.error) return err(page.error);
+        targetUrl = typeof page.data?.url === 'string' ? page.data.url : null;
+      }
+      if (!targetUrl && typeof data.subject_page === 'string' && /^https?:\/\//.test(data.subject_page)) targetUrl = data.subject_page;
+      return ok({ id: String(data.id), type: String(data.type), title: String(data.title), explanation: data.explanation ?? null,
+        nextAction: data.next_action ?? null, priority: String(data.priority), effort: data.effort ?? null, pageDisplay: data.subject_page_display ?? null,
+        pageKey: hexOf(data.subject_page_key_hash), targetUrl });
     },
     tasks: async (projectId) => {
       const { data, error } = await db.from('seo_tasks').select(TASK_COLUMNS).eq('project_id', projectId)
         .order('created_at', { ascending: false }).limit(200);
       return error ? err(error) : ok((data ?? []).map((row) => withHexKey(row as Record<string, unknown>)));
     },
+    executions: async (projectId) => {
+      const { data, error } = await db.from('seo_task_executions').select(EXECUTION_COLUMNS).eq('project_id', projectId).limit(500);
+      if (error) return err(error);
+      const rows = z.array(executionRowSchema).safeParse(data ?? []);
+      return rows.success ? ok(rows.data) : err(null);
+    },
+    finding: async (projectId, id) => {
+      const { data, error } = await db.from('analysis_findings')
+        .select('id,run_id,page_id,rule_id,severity,title,description_display,recommendation_display').eq('project_id', projectId).eq('id', id).maybeSingle();
+      if (error) return err(error);
+      if (!data) return ok(null);
+      type PageRow = { url: string; url_display: string | null; url_key_hash: string | null };
+      let page: PageRow | null = null;
+      if (data.page_id) {
+        const loaded = await db.from('analysis_pages').select('url,url_display,url_key_hash').eq('project_id', projectId).eq('id', String(data.page_id)).maybeSingle();
+        if (loaded.error) return err(loaded.error);
+        page = (loaded.data ?? null) as PageRow | null;
+      }
+      return ok({ id: String(data.id), runId: String(data.run_id), ruleId: String(data.rule_id), severity: String(data.severity), title: String(data.title),
+        description: data.description_display ?? null, recommendation: data.recommendation_display ?? null, pageDisplay: page?.url_display ?? null,
+        pageKey: hexOf(page?.url_key_hash), pageUrl: page?.url ?? null });
+    },
+    pageUrl: async (projectId, pageKey) => {
+      const audit = await db.from('analysis_pages').select('url').eq('project_id', projectId).eq('url_key_hash', bytea(pageKey))
+        .order('fetched_at', { ascending: false }).limit(1).maybeSingle();
+      if (audit.error) return err(audit.error);
+      if (typeof audit.data?.url === 'string') return ok(audit.data.url);
+      for (const column of ['page_key_hash', 'key_hash'] as const) {
+        const search = await db.from('gsc_dimension_daily').select('key').eq('project_id', projectId).eq('dimension', 'page')
+          .eq(column, bytea(pageKey)).limit(1).maybeSingle();
+        if (search.error) return err(search.error);
+        if (typeof search.data?.key === 'string' && /^https?:\/\//.test(search.data.key)) return ok(search.data.key);
+      }
+      return ok(null);
+    },
     taskEvents: async (projectId, taskId) => {
-      const { data, error } = await db.from('seo_task_events').select('id,event,from_status,to_status,completion_source,actor,created_at')
+      const { data, error } = await db.from('seo_task_events').select('id,event,from_status,to_status,completion_source,actor,created_at,details')
         .eq('project_id', projectId).eq('task_id', taskId).order('id').limit(100);
       return error ? err(error) : ok((data ?? []) as Record<string, unknown>[]);
     },

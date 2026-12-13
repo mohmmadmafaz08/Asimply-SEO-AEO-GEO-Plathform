@@ -55,6 +55,12 @@ export type FetchVerifiedTextOptions = {
    * connection; throw an OutboundError to refuse the destination (e.g. crawl scope).
    */
   validateUrl?: (url: URL) => void;
+  /**
+   * Local tests only (WORDPRESS_LOCAL_TEST, gated on a local Supabase stack by the caller): also accept loopback and
+   * RFC 1918 addresses, such as a WordPress container on the Docker network. Link-local, metadata and every other
+   * reserved range stay refused.
+   */
+  allowPrivateAddresses?: boolean;
 };
 
 export type VerifiedTextResponse = {
@@ -85,21 +91,34 @@ export type OutboundErrorCode =
   | 'RESPONSE_READ_FAILED'
   | 'INVALID_HTTP_RESPONSE'
   | 'HTTP_ERROR_STATUS'
-  | 'SEND_WINDOW_EXPIRED';
+  | 'SEND_WINDOW_EXPIRED'
+  | 'REQUEST_REFUSED';
 
 export class OutboundError extends Error {
+  /** fetchVerifiedRequest only: whether any request byte may have reached the server (a timeout after that is uncertain). */
+  requestSent: boolean;
+
   constructor(
     readonly code: OutboundErrorCode,
     message: string,
     readonly httpStatus?: number,
   ) {
     super(message);
+    this.requestSent = false;
     this.name = 'OutboundError';
   }
 }
 
 /** One definition of "not a public address" for every outbound path (public-website-url.ts). */
 export const isUnsafeIp = isUnsafeAddress;
+
+/** IPv4 loopback and RFC 1918 only (used for local tests); never link-local (169.254/16, metadata) or IPv6. */
+export function isPrivateLanAddress(address: string): boolean {
+  const parts = address.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+  const [a, b] = parts;
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
 
 async function resolveSystemAddresses(hostname: string): Promise<string[]> {
   const resolved = await lookup(hostname, { all: true, verbatim: true });
@@ -198,7 +217,8 @@ async function resolveSafeAddresses(
     if (error instanceof OutboundError) throw error;
     throw new OutboundError('DNS_RESOLUTION_FAILED', 'The website hostname could not be resolved');
   }
-  const safe = [...new Set(resolved)].filter((address) => !isUnsafeIp(address));
+  const acceptable = (address: string) => !isUnsafeIp(address) || (options.allowPrivateAddresses === true && isPrivateLanAddress(address));
+  const safe = [...new Set(resolved)].filter(acceptable);
   options.onDiagnostic?.('dns_resolution_completed', {
     hostname,
     resolved_count: resolved.length,
@@ -343,31 +363,37 @@ function getSocketRuntime(): OutboundSocketRuntime {
   return runtime.Deno;
 }
 
+type RequestExtras = { headers?: Array<[string, string]>; body?: Uint8Array };
+
 async function sendRequest(
   socket: OutboundSocket,
   url: URL,
-  method: 'GET' | 'HEAD',
+  method: 'GET' | 'HEAD' | 'POST',
   options: FetchVerifiedTextOptions & { writeBy?: number },
   deadline: Deadline,
+  extras: RequestExtras = {},
 ): Promise<void> {
   // An authorized link check must be written inside its window, or not at all (crawl delay).
   if (options.writeBy !== undefined && Date.now() > options.writeBy) {
     throw new OutboundError('SEND_WINDOW_EXPIRED', 'The request was not sent within its authorized window');
   }
   // URL.host omits the scheme's default port, as the Host header requires.
-  const request = [
+  const head = [
     `${method} ${url.pathname || '/'}${url.search} HTTP/1.1`,
     `Host: ${url.host}`,
     `User-Agent: ${options.userAgent ?? DEFAULT_USER_AGENT}`,
     `Accept: ${options.accept ?? DEFAULT_ACCEPT}`,
     'Accept-Encoding: identity',
     'Connection: close',
+    ...(extras.headers ?? []).map(([name, value]) => `${name}: ${value}`),
+    ...(extras.body ? [`Content-Length: ${extras.body.length}`] : []),
     '',
     '',
   ].join('\r\n');
+  const request = extras.body ? concatChunks([new TextEncoder().encode(head), extras.body]) : new TextEncoder().encode(head);
   const writer = socket.writable.getWriter();
   try {
-    await deadline.race(writer.write(new TextEncoder().encode(request)));
+    await deadline.race(writer.write(request));
   } catch (error) {
     if (error instanceof OutboundError) throw error;
     options.onDiagnostic?.('request_write_failed', errorDetails(error));
@@ -538,4 +564,68 @@ export async function fetchVerifiedText(
     contentType: response.headers.get('content-type') ?? '',
     text: new TextDecoder().decode(response.body),
   };
+}
+
+const MAX_REQUEST_BODY_BYTES = 16 * 1024;
+const HEADER_VALUE = /^[\x20-\x7e]{1,1024}$/;
+
+export type VerifiedRequestOptions = FetchVerifiedTextOptions & {
+  method: 'GET' | 'POST';
+  /** The Authorization header value (never logged or put in an error). */
+  authorization: string;
+  /** A JSON request body (at most 16 KiB); sent with Content-Type: application/json. */
+  json?: string;
+  /** The only path prefix this request may use, e.g. /wp-json/asimply/v1/. */
+  pathPrefix: string;
+};
+
+export type VerifiedRequestResponse = { status: number; headers: Headers; body: Uint8Array };
+
+/**
+ * One authenticated GET or POST over a pinned, validated connection (the same DNS checks, IP pinning, size and time
+ * caps as fetchVerified). Redirects are never followed: a redirect would carry the credentials to another URL, so a
+ * 3xx is returned to the caller, which refuses it. Only the fixed headers plus Authorization and Content-Type are sent,
+ * and only paths under pathPrefix. Errors carry requestSent: false when no request byte can have reached the server.
+ */
+export async function fetchVerifiedRequest(rawUrl: string, options: VerifiedRequestOptions): Promise<VerifiedRequestResponse> {
+  const url = parseTargetUrl(rawUrl);
+  if (!options.pathPrefix.startsWith('/') || !options.pathPrefix.endsWith('/') || !url.pathname.startsWith(options.pathPrefix)) {
+    throw new OutboundError('REQUEST_REFUSED', 'The request path is not allowed');
+  }
+  if (url.hash) throw new OutboundError('REQUEST_REFUSED', 'The request URL must not have a fragment');
+  if (!HEADER_VALUE.test(options.authorization)) throw new OutboundError('REQUEST_REFUSED', 'The authorization header is invalid');
+  const body = options.json === undefined ? undefined : new TextEncoder().encode(options.json);
+  if (body && body.length > MAX_REQUEST_BODY_BYTES) throw new OutboundError('REQUEST_REFUSED', 'The request body is too large');
+  if (body && options.method !== 'POST') throw new OutboundError('REQUEST_REFUSED', 'Only POST requests carry a body');
+  options.validateUrl?.(url);
+  const headers: Array<[string, string]> = [['Authorization', options.authorization]];
+  if (body) headers.push(['Content-Type', 'application/json; charset=utf-8']);
+  const deadline = createDeadline(options.timeoutMs ?? TOTAL_TIMEOUT_MS);
+  let sent = false;
+  try {
+    const addresses = await resolveSafeAddresses(bareHostname(url), options, deadline);
+    const socket = await connectPinned(url, addresses, options, deadline);
+    try {
+      sent = true;
+      await sendRequest(socket, url, options.method, { ...options, accept: 'application/json' }, deadline, { headers, body });
+      const bytes = await readAll(socket, options, deadline);
+      try {
+        const response = parseHttpResponse(bytes);
+        return { status: response.status, headers: new Headers([...response.headers.entries()]), body: response.body };
+      } catch (error) {
+        if (error instanceof InvalidHttpResponseError) {
+          throw new OutboundError('INVALID_HTTP_RESPONSE', 'The website returned an invalid HTTP response');
+        }
+        throw error;
+      }
+    } finally {
+      closeQuietly(socket, options);
+    }
+  } catch (error) {
+    const failure = error instanceof OutboundError ? error : new OutboundError('WEBSITE_UNREACHABLE', 'The request to the website failed');
+    failure.requestSent = sent;
+    throw failure;
+  } finally {
+    deadline.clear();
+  }
 }

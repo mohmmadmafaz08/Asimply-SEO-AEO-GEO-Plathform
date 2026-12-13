@@ -41,7 +41,10 @@ if (base.FIRECRAWL_API_KEY && !base.FIRECRAWL_API_URL) console.warn('Analyses us
 
 const dir = mkdtempSync(join(tmpdir(), 'asimply-functions-'));
 const envFile = join(dir, 'functions.env');
-writeFileSync(envFile, Object.entries(functionsEnv(base, { apiUrl, clerk })).map(([k, v]) => `${k}=${v}`).join('\n'),
+// --wordpress-local: the local WordPress test sites (tests/wordpress, docs/testing/wordpress-local.md) over plain HTTP.
+const wordpressLocal = process.argv.includes('--wordpress-local');
+if (wordpressLocal) console.warn('WORDPRESS_LOCAL_TEST=local: WordPress connections may use plain HTTP and private Docker addresses.');
+writeFileSync(envFile, Object.entries(functionsEnv(base, { apiUrl, clerk, wordpressLocal })).map(([k, v]) => `${k}=${v}`).join('\n'),
   { mode: 0o600 });
 
 const children = [

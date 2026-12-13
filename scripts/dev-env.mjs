@@ -74,10 +74,11 @@ export function missingRpcsMessage(target, host, missing) {
 }
 
 /** Environment for `supabase functions serve` on the local stack. Base values (secrets) come from the user's file. */
-export function functionsEnv(base, { apiUrl, clerk }) {
+export function functionsEnv(base, { apiUrl, clerk, wordpressLocal = false }) {
   if (!isLocalUrl(apiUrl)) throw new Error('Edge Functions are served only against a local stack.');
-  // SUPABASE_* comes from the local stack itself; a copied hosted value would mix backends.
-  const own = Object.fromEntries(Object.entries(base).filter(([key]) => !key.startsWith('SUPABASE_')));
+  // SUPABASE_* comes from the local stack itself; a copied hosted value would mix backends. WORDPRESS_LOCAL_TEST
+  // (plain HTTP and private Docker addresses for the local WordPress test sites) is set only by the explicit flag.
+  const own = Object.fromEntries(Object.entries(base).filter(([key]) => !key.startsWith('SUPABASE_') && key !== 'WORDPRESS_LOCAL_TEST'));
   return {
     ...own,
     INNGEST_DEV: '1',
@@ -87,5 +88,6 @@ export function functionsEnv(base, { apiUrl, clerk }) {
     CLERK_JWKS_URL: `https://${clerk}/.well-known/jwks.json`,
     CLERK_JWT_ISSUER: `https://${clerk}`,
     ANALYSIS_SITE_SCOPE: 'local',
+    ...(wordpressLocal ? { WORDPRESS_LOCAL_TEST: 'local' } : {}),
   };
 }

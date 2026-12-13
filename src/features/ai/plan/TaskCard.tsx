@@ -13,9 +13,9 @@ import { PriorityPill } from '@/src/features/seo/components/primitives';
 import { seoPath } from '@/src/features/seo/seoParams';
 import { Fact } from '../components/RecommendationCard';
 import { useTaskEvents, useTransitionTask, useUpdateTask } from '../useAi';
+import { ACTION_LABELS, executionView, TONE_BADGE } from './executionState';
+import { eventLabel } from './taskEvents';
 import { HORIZON_LABELS, SOURCE_LABELS, statusView, taskActions } from './taskStatus';
-
-const BADGE = { neutral: 'neutral', active: 'accent', done: 'medium', verified: 'success', closed: 'neutral' } as const;
 
 function History({ projectId, taskId }: { projectId: string; taskId: string }) {
   const events = useTaskEvents(projectId, taskId);
@@ -23,13 +23,7 @@ function History({ projectId, taskId }: { projectId: string; taskId: string }) {
   if (events.isError) return <p className="text-xs text-critical">{errorMessage(events.error, 'Could not load the task history.')}</p>;
   return (
     <ol className="space-y-0.5 text-xs text-secondary">
-      {events.data.map((event) => (
-        <li key={event.id}>
-          {formatDateTime(event.created_at)}: {event.event === 'created' ? 'Created' : event.event === 'edited' ? 'Edited'
-            : `${statusView({ status: (event.from_status ?? 'suggested') as SeoTask['status'], completion_source: null }).label} → ${statusView({
-              status: (event.to_status ?? 'suggested') as SeoTask['status'], completion_source: event.completion_source as SeoTask['completion_source'] }).label}`}
-        </li>
-      ))}
+      {events.data.map((event) => <li key={event.id}>{formatDateTime(event.created_at)}: {eventLabel(event)}</li>)}
     </ol>
   );
 }
@@ -57,7 +51,8 @@ function EditForm({ task, onSave, onCancel, pending }: { task: SeoTask; onSave: 
   );
 }
 
-function Details({ projectId, task }: { projectId: string; task: SeoTask }) {
+/** What to do, the page, and the why/outcome/verify facts of a task. Also used by the task panel. */
+export function TaskDetails({ projectId, task }: { projectId: string; task: SeoTask }) {
   const more = task.rationale || task.expected_outcome || task.verification_method || task.notes || task.dependencies.length > 0;
   return (
     <div className="space-y-2">
@@ -87,12 +82,20 @@ function Details({ projectId, task }: { projectId: string; task: SeoTask }) {
   );
 }
 
-export function TaskCard({ projectId, task, canEdit }: { projectId: string; task: SeoTask; canEdit: boolean }) {
+export const taskStatusView = (task: SeoTask) => (task.execution ? executionView(task.execution) : statusView(task));
+
+/**
+ * One task in the list. Manual tasks change status here, as before. An executable (WordPress) task is labelled from
+ * execution.state and opens its panel; without a working WordPress connection it can still be marked done by hand.
+ */
+export function TaskCard({ projectId, task, canEdit, wpConnected }: { projectId: string; task: SeoTask; canEdit: boolean; wpConnected: boolean }) {
   const [editing, setEditing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const transition = useTransitionTask(projectId);
   const update = useUpdateTask(projectId);
-  const status = statusView(task);
+  const execution = task.execution;
+  const status = taskStatusView(task);
+  const manualActions = !execution ? taskActions(task) : wpConnected ? [] : taskActions(task).filter((action) => action.to !== 'rejected');
   const error = transition.error ?? update.error;
   return (
     <li className="space-y-3 py-4">
@@ -105,18 +108,24 @@ export function TaskCard({ projectId, task, canEdit }: { projectId: string; task
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <PriorityPill priority={task.priority} />
-          <Badge title={status.detail} variant={BADGE[status.tone]}>{status.label}<span className="sr-only">. {status.detail}</span></Badge>
+          <Badge title={status.detail} variant={TONE_BADGE[status.tone]}>{status.label}<span className="sr-only">. {status.detail}</span></Badge>
         </div>
       </div>
       {editing ? (
         <EditForm task={task} pending={update.isPending} onCancel={() => setEditing(false)}
           onSave={(changes) => update.mutate({ id: task.id, changes }, { onSuccess: () => setEditing(false) })} />
-      ) : <Details projectId={projectId} task={task} />}
-      {task.status === 'applied' && task.completion_source === 'manual' && (
+      ) : <TaskDetails projectId={projectId} task={task} />}
+      {execution && task.action_type && (
+        <p className="break-words text-xs text-secondary">
+          {ACTION_LABELS[task.action_type]} in WordPress · {execution.proposed_value ? `Proposed: “${execution.proposed_value}”` : 'No value proposed yet'}
+        </p>
+      )}
+      {!execution && task.status === 'applied' && task.completion_source === 'manual' && (
         <p className="text-xs text-secondary">{status.detail} Check the page yourself, or re-run the Website Audit to see whether the related finding is gone.</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {canEdit && !editing && taskActions(task).map((action) => (
+        {execution && <Button asChild size="sm" variant="outline"><Link to={{ search: `?task=${task.id}` }}>Open task<span className="sr-only">: {task.title}</span></Link></Button>}
+        {canEdit && !editing && manualActions.map((action) => (
           <Button key={action.to} size="sm" variant={action.to === 'rejected' ? 'ghost' : 'outline'}
             disabled={transition.isPending} onClick={() => transition.mutate({ id: task.id, to: action.to })}>{action.label}</Button>
         ))}

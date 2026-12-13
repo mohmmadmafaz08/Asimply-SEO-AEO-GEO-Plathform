@@ -51,3 +51,6 @@ playwright/.clerk/
 playwright/.local/
 # Local database backups hold real data (npm run db:local). Never commit them.
 backups/
+
+# Local WordPress test sites: generated Application Passwords (local Docker only)
+tests/wordpress/.local/

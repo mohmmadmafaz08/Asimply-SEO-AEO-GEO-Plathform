@@ -14,15 +14,18 @@ function displayUrl(url: string): string {
   }
 }
 
-export function SerpPreview({ url, title, description, label }: { url: string; title: string | null; description: string | null; label: string }) {
+/** title or description undefined: not known here, so that line is left out rather than shown as missing. */
+export function SerpPreview({ url, title, description, label }: { url: string; title: string | null | undefined; description: string | null | undefined; label: string }) {
   return (
-    <figure className="space-y-1 rounded-md border border-line bg-surface p-3">
+    <figure className="min-w-0 space-y-1 rounded-md border border-line bg-surface p-3">
       <figcaption className="text-xs text-muted">{label}</figcaption>
       <p className="truncate text-xs text-secondary">{displayUrl(url)}</p>
-      <p className="text-lg text-info">{title ? cut(title, TITLE_MAX) : <em className="text-muted">No title</em>}</p>
-      <p className="text-sm text-secondary">
-        {description ? cut(description, DESCRIPTION_MAX) : <em className="text-muted">No meta description: Google chooses text from the page.</em>}
-      </p>
+      {title !== undefined && <p className="break-words text-lg text-info">{title ? cut(title, TITLE_MAX) : <em className="text-muted">No title</em>}</p>}
+      {description !== undefined && (
+        <p className="break-words text-sm text-secondary">
+          {description ? cut(description, DESCRIPTION_MAX) : <em className="text-muted">No meta description: Google chooses text from the page.</em>}
+        </p>
+      )}
     </figure>
   );
 }

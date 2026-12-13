@@ -3,15 +3,35 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'node:url';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+import {CONNECTOR_ZIP_PATH, connectorZip} from './scripts/connector-zip.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const connectorDir = path.resolve(__dirname, 'wordpress/asimply-connector');
+
+/** The Asimply Connector plugin zip, built from wordpress/asimply-connector (served in dev, emitted by the build). */
+function connectorDownload(): Plugin {
+  return {
+    name: 'asimply-connector-zip',
+    configureServer(server) {
+      server.middlewares.use(`/${CONNECTOR_ZIP_PATH}`, (_req, res) => {
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', 'attachment; filename="asimply-connector.zip"');
+        res.end(connectorZip(connectorDir));
+      });
+    },
+    generateBundle() {
+      this.emitFile({type: 'asset', fileName: CONNECTOR_ZIP_PATH, source: connectorZip(connectorDir)});
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      connectorDownload(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

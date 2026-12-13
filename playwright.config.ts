@@ -75,7 +75,12 @@ export default defineConfig({
     { name: 'signed-in-mobile', testMatch: /authenticated\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Pixel 7'], ...signedIn } },
     // M4.9 live workflow: only with LIVE_SITE_WORKFLOW=1 (real Firecrawl credits; docs/testing/live-site-workflow.md).
     ...(process.env.LIVE_SITE_WORKFLOW === '1'
-      ? [{ name: 'live', testMatch: /live\/.*\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Desktop Chrome'], ...signedIn } }]
+      ? [{ name: 'live', testMatch: /live\/site-workflow\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect, use: { ...devices['Desktop Chrome'], ...signedIn } }]
+      : []),
+    // M6 WordPress workflow: only with WORDPRESS_WORKFLOW=1 (local WordPress test sites; docs/testing/wordpress-local.md).
+    ...(process.env.WORDPRESS_WORKFLOW === '1'
+      ? [{ name: 'wordpress', testMatch: /live\/wordpress-workflow\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect,
+        use: { ...devices['Desktop Chrome'], ...signedIn } }]
       : []),
   ],
   webServer: {

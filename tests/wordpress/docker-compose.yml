@@ -1,0 +1,102 @@
+# Local WordPress sites for validating the M6 WordPress integration (docs/testing/wordpress-local.md).
+# Two sites, one per supported SEO plugin, sharing one MariaDB. They join the local Supabase Docker network under the
+# names yoast.wp.test and rankmath.wp.test, so the local Edge Functions reach them (with WORDPRESS_LOCAL_TEST=local);
+# the host reaches them on 127.0.0.1:8081 and :8082 only. Disposable test data; never a real site.
+name: asimply-wordpress-test
+
+# Automatic updates are off in both sites: a background core update put a site into maintenance mode (503) in the
+# middle of a test run.
+x-site-env: &site-env
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_PASSWORD: local-test-only
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: local-test-only
+    volumes:
+      - db:/var/lib/mysql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    networks: [wp]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  yoast:
+    image: wordpress:7.0-php8.3-apache
+    depends_on:
+      db: { condition: service_healthy }
+    environment: &yoast-env
+      <<: *site-env
+      WORDPRESS_DB_USER: wp_yoast
+      WORDPRESS_DB_NAME: wp_yoast
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        define('AUTOMATIC_UPDATER_DISABLED', true);
+        define('WP_HOME', 'http://yoast.wp.test');
+        define('WP_SITEURL', 'http://yoast.wp.test');
+    volumes:
+      - yoast:/var/www/html
+      - ../../wordpress/asimply-connector:/var/www/html/wp-content/plugins/asimply-connector:ro
+    ports: ["127.0.0.1:8081:80"]
+    networks:
+      wp: {}
+      supabase: { aliases: [yoast.wp.test] }
+
+  rankmath:
+    image: wordpress:7.0-php8.3-apache
+    depends_on:
+      db: { condition: service_healthy }
+    environment: &rankmath-env
+      <<: *site-env
+      WORDPRESS_DB_USER: wp_rankmath
+      WORDPRESS_DB_NAME: wp_rankmath
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        define('AUTOMATIC_UPDATER_DISABLED', true);
+        define('WP_HOME', 'http://rankmath.wp.test');
+        define('WP_SITEURL', 'http://rankmath.wp.test');
+    volumes:
+      - rankmath:/var/www/html
+      - ../../wordpress/asimply-connector:/var/www/html/wp-content/plugins/asimply-connector:ro
+    ports: ["127.0.0.1:8082:80"]
+    networks:
+      wp: {}
+      supabase: { aliases: [rankmath.wp.test] }
+
+  # WP-CLI for provisioning and for test steps that act as a person in wp-admin (for example a concurrent edit).
+  cli-yoast:
+    image: wordpress:cli-php8.3
+    profiles: [tools]
+    user: "33:33"
+    environment: *yoast-env
+    volumes:
+      - yoast:/var/www/html
+      - ../../wordpress/asimply-connector:/var/www/html/wp-content/plugins/asimply-connector:ro
+      - ./provision.sh:/provision.sh:ro
+    networks: [wp]
+
+  cli-rankmath:
+    image: wordpress:cli-php8.3
+    profiles: [tools]
+    user: "33:33"
+    environment: *rankmath-env
+    volumes:
+      - rankmath:/var/www/html
+      - ../../wordpress/asimply-connector:/var/www/html/wp-content/plugins/asimply-connector:ro
+      - ./provision.sh:/provision.sh:ro
+    networks: [wp]
+
+volumes:
+  db: {}
+  yoast: {}
+  rankmath: {}
+
+networks:
+  wp: {}
+  supabase:
+    external: true
+    name: supabase_network_searchos-ai

@@ -120,14 +120,56 @@ export const savedSuggestionSchema = z.object({
 export type SavedSuggestion = z.infer<typeof savedSuggestionSchema>;
 
 export const TASK_STATUSES = ['suggested', 'awaiting_approval', 'approved', 'in_progress', 'applied', 'verified', 'failed', 'rejected', 'rolled_back'] as const;
+
+// M6 (docs/architecture/m6-wordpress-action-engine.md §11.2). An executable task has an action_type and an execution
+// computed on the server; execution.state is the only value the UI uses to label it. Both are absent on servers from
+// before M6, so they default to null (a manual task, unchanged behaviour).
+export const ACTION_TYPES = ['set_seo_title', 'set_meta_description'] as const;
+export type ActionType = (typeof ACTION_TYPES)[number];
+export const EXECUTION_STATES = ['needs_value', 'awaiting_approval', 'approved', 'applying', 'rolling_back', 'uncertain', 'applied_not_verified',
+  'verified', 'conflict', 'failed', 'rolled_back', 'rejected'] as const;
+export type ExecutionState = (typeof EXECUTION_STATES)[number];
+const orNull = <T extends z.ZodTypeAny>(schema: T) => schema.nullable().default(null);
+export const taskWarningSchema = z.object({ code: z.string().max(80), message: z.string().max(1000) });
+export type TaskWarning = z.infer<typeof taskWarningSchema>;
+export const wpObjectSchema = z.object({ type: z.enum(['post', 'page']), id: z.number().int().positive() });
+export const executionSchema = z.object({
+  state: z.enum(EXECUTION_STATES),
+  revision: z.number().int().min(0),
+  field: z.enum(['title', 'description']),
+  wp_object: orNull(wpObjectSchema),
+  before_value: orNull(text),
+  proposed_value: orNull(text),
+  approved_revision: orNull(z.number().int().min(0)),
+  approved_by: orNull(z.string().max(200)),
+  approved_at: orNull(z.string()),
+  applied_at: orNull(z.string()),
+  verified_at: orNull(z.string()),
+  last_check_at: orNull(z.string()),
+  next_check_at: orNull(z.string()),
+  verify_attempts: z.number().int().min(0).default(0),
+  last_observed_value: orNull(text),
+  failure_code: orNull(z.string().max(80)),
+  failure_message: orNull(z.string().max(1000)),
+  warnings: z.array(taskWarningSchema).max(20).default([]),
+  can_rollback: z.boolean().default(false),
+});
+export type TaskExecution = z.infer<typeof executionSchema>;
+
+export const TASK_SOURCES = ['ai_plan', 'recommendation', 'suggestion', 'manual', 'audit_finding'] as const;
 export const taskSchema = z.object({
-  id: z.string().uuid(), source: z.enum(['ai_plan', 'recommendation', 'suggestion', 'manual']), source_ref: z.string().nullable(), title: z.string(),
+  id: z.string().uuid(), source: z.enum(TASK_SOURCES), source_ref: z.string().nullable(), title: z.string(),
   action: z.string(), rationale: z.string().nullable(), evidence: z.array(z.unknown()).catch([]), page_display: z.string().nullable(),
   page_key_hex: z.string().nullable(), priority: priority, effort: z.enum(['low', 'medium', 'high']).nullable(), horizon: z.enum(['now', 'week', 'month']),
   dependencies: z.array(z.string()).catch([]), expected_outcome: z.string().nullable(), verification_method: z.string().nullable(),
   notes: z.string().nullable(), status: z.enum(TASK_STATUSES), completion_source: z.enum(['manual', 'integration']).nullable(),
   created_at: z.string(), updated_at: z.string(), status_changed_at: z.string(),
+  action_type: orNull(z.enum(ACTION_TYPES)),
+  execution: orNull(executionSchema),
 });
 export type SeoTask = z.infer<typeof taskSchema>;
+/** details: masked by the server (hashes, HTTP status, codes, observed values; never credentials). */
 export const taskEventSchema = z.object({ id: z.number(), event: z.string(), from_status: z.string().nullable(), to_status: z.string().nullable(),
-  completion_source: z.string().nullable(), actor: z.string(), created_at: z.string() });
+  completion_source: z.string().nullable(), actor: z.string(), created_at: z.string(),
+  details: z.record(z.string(), z.unknown()).nullable().catch(null) });
+export type TaskEvent = z.infer<typeof taskEventSchema>;
