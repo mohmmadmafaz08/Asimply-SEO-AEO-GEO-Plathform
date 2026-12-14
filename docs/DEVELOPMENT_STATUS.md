@@ -8,7 +8,7 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 Design and as-built record `docs/architecture/m8-algorithm-updates.md`, ADR 0011, local validation
 `docs/testing/algorithm-updates-local.md`. Not production-ready: nothing is pushed or deployed. Migration
 `20261223090000_algorithm_updates.sql` is applied locally only (`supabase migration up --local`); backup before it
-`20261214T152537Z` (verified). **M8 commit: see the next status commit** (local `main`, not pushed).
+`20261214T152537Z` (verified). **M8 commit: `7cc2caa`** (local `main`, not pushed).
 
 **Built:**
 - *Official update ingestion.* Google Search Status Dashboard feed (`incidents.json`) only. Records have stable IDs and
