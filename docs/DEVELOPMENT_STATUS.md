@@ -7,7 +7,8 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 
 Design and as-built record `docs/architecture/m7-search-monitoring.md`, ADR 0010, local validation
 `docs/testing/monitoring-local.md`. Not production-ready: nothing is pushed or deployed. The three migrations
-(`20261222090000`, `20261222090100`, `20261222090200`) are applied locally only. Commit: see "M7 commit" below.
+(`20261222090000`, `20261222090100`, `20261222090200`) are applied locally only. **M7 commit: `01bd6ad`** (local
+`main`, not pushed).
 
 **Built:** hourly Inngest schedule (`seo-gsc-schedule`, `seo_monitoring_due`) on top of the M5 incremental sync;
 deterministic rules `monitor-v1` (7 vs 7 final days on the same weekdays, 28-day persistence, volume floors, 5-of-7
