@@ -3,7 +3,7 @@
 // the prompts, the output schemas or the output validation: it is part of the cache key of stored generations.
 import type { AiKind } from './schemas.ts';
 
-export const PROMPT_VERSION = 'ai-v2';
+export const PROMPT_VERSION = 'ai-v3';
 
 const SYSTEM = `You are the SEO analyst inside Asimply, a product that helps a business improve its website for search.
 You write for the business owner: plain language, specific to their services, locations and audience.
@@ -43,6 +43,13 @@ most valuable gaps, each with an outline, questions to answer, internal links an
   plan: `Turn the evidence into an action plan: tasks for now (today), this week and this month, ordered by business
 impact and effort. Each task is one concrete change a person can carry out and verify. Prefer fixing pages that
 matter to the main services. Use dependencies only to reference titles of other tasks in this plan.`,
+  event: `Explain the SUBJECT EVENT, a change that Asimply's deterministic monitoring rules detected in Google Search
+Console data. Say what happened and when, what was affected most (from the contributor items) and which evidence shows
+it. Then list possible explanations to investigate: each one is a hypothesis worded with "may" or "could", with how to
+check it. Never state a cause as fact: Asimply cannot see Google algorithm updates, competitors, seasonality or user
+behaviour, and a website change recorded near the same time is a lead to check, not proof. Search Console clicks are not
+website visits, and average position is not a live ranking. Suggest up to 3 next steps a person can carry out and
+verify, and list what the data cannot tell.`,
 };
 
 export type PromptInput = { kind: AiKind; evidenceJson: string; limitations: string[]; question?: string; subjectRef?: string;
@@ -50,7 +57,7 @@ export type PromptInput = { kind: AiKind; evidenceJson: string; limitations: str
 
 export function buildPrompt(input: PromptInput): { system: string; prompt: string } {
   const parts = [`TASK\n${TASKS[input.kind]}`];
-  if (input.subjectRef) parts.push(`SUBJECT PAGE\nThe evidence item with ref ${input.subjectRef}.`);
+  if (input.subjectRef) parts.push(`SUBJECT ${input.kind === 'event' ? 'EVENT' : 'PAGE'}\nThe evidence item with ref ${input.subjectRef}.`);
   if (input.history?.length) {
     parts.push(`EARLIER CONVERSATION (context only)\n${input.history.map((turn) => `${turn.role}: ${turn.content}`).join('\n')}`);
   }

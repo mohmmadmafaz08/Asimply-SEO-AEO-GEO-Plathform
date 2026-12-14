@@ -12,6 +12,7 @@ export function evidenceHref(projectId: string, link: EvidenceLink): string | nu
     case 'audit_finding': return auditPath(projectId, 'issues', { runId: link.runId, findingId: link.id });
     case 'audit': return auditPath(projectId, 'overview', { runId: link.runId });
     case 'seo_performance': return seoPath(projectId, 'performance');
+    case 'seo_event': return seoPath(projectId, 'monitoring', undefined, { event: link.id });
     case 'business_context': return projectPath(projectId, 'settings', 'business-context');
     case 'none': return null;
   }

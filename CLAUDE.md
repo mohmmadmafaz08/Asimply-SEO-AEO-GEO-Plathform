@@ -19,7 +19,7 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M6 are built for local development (M6 is the latest; no later milestone is
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M7 are built for local development (M7 is the latest; no later milestone is
   started). M1–M4 in detail: M4 is complete for local development (M4.9 real-world
   validation, architecture §15.11) but not production-ready (open release gates are listed in the status document).
 - M5 SEO Intelligence (Google Search Console) is built for local development and validated with fixtures only:
@@ -56,6 +56,18 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
     `service_role` only; `seo_task_events` is append-only. Transitions live in `ai_internal.action_transition_allowed`.
   - Plain HTTP and private addresses are allowed only with `WORDPRESS_LOCAL_TEST=local` on a local stack
     (`npm run dev:backend -- --wordpress-local`).
+- M7 Search Console monitoring (`docs/architecture/m7-search-monitoring.md`, ADR 0010) is built for local development.
+  Detection and the alert lifecycle are validated on the synthetic organization in `docs/testing/monitoring-local.md`;
+  the only real property has no traffic.
+  - Rules are deterministic (`monitor-v1`, `_shared/seo/monitoring/`). Bump `MONITOR_RULE_VERSION` on any rule,
+    default, window or severity change. Never evaluate incomplete periods or treat missing days as zero.
+  - Never attribute a cause to an alert, in code, copy or AI output; evidence and explanations stay separate.
+  - Monitoring tables and writer functions are `service_role` only. Members read through the `seo_monitoring_status`,
+    `seo_events`, `seo_event` and `seo_monitored` RPCs (masked evidence); `seo_performance_event_history` is append-only.
+  - Alert tasks are manual `seo_tasks` (source `performance_event`); monitoring never changes a website.
+  - Store evaluations only through `seo_store_monitoring` with a generation from `seo_monitoring_begin`, taken before
+    the inputs load; never bypass its stale check. Manual re-evaluation claims `seo_monitoring_reserve`.
+  - The hourly scheduler syncs every due project with an active connection, which calls Google Search Console.
 - Full-site analysis is off by default. It runs only on a local stack with `ANALYSIS_SITE_SCOPE=local` (functions)
   and `VITE_SITE_ANALYSIS=local` (build); the server check in `start-analysis` is the gate, never the button. Do not
   enable it for hosted environments without approval. Real-provider runs (`tests/e2e/live/`, opt-in) spend

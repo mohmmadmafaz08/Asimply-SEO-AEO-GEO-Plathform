@@ -6,7 +6,7 @@ import type { ExecutionRow } from '../_shared/wordpress/execution.ts';
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
 const EDITOR_ROLES: readonly Role[] = ['owner', 'admin', 'editor'];
 export const canEdit = (role: Role) => EDITOR_ROLES.includes(role);
-export type GenerationKind = 'summary' | 'copilot' | 'optimize' | 'strategy' | 'plan';
+export type GenerationKind = 'summary' | 'copilot' | 'optimize' | 'strategy' | 'plan' | 'event';
 export type Result<T> = { ok: true; value: T } | { ok: false; code?: string | null };
 
 export type ProjectRecord = { id: string; organizationId: string; verificationStatus: string; archived: boolean };
@@ -69,6 +69,10 @@ export interface SeoAiStore {
   pageUrl(projectId: string, pageKey: string): Promise<Result<string | null>>;
   taskEvents(projectId: string, taskId: string): Promise<Result<Record<string, unknown>[]>>;
   createTask(projectId: string, task: Record<string, unknown>, actor: string): Promise<Result<{ id: string; created: boolean }>>;
+  /** A performance event's masked facts and evidence (public.seo_event_ai_evidence), or null when not in the project. */
+  event(projectId: string, eventId: string): Promise<Result<unknown>>;
+  /** Links a task to its event (idempotent; a new event moves to investigating). */
+  eventTaskCreated(projectId: string, eventId: string, taskId: string, actor: string): Promise<Result<null>>;
   updateTask(projectId: string, id: string, changes: Record<string, unknown>, actor: string): Promise<Result<null>>;
   transitionTask(projectId: string, id: string, to: string, actor: string): Promise<Result<{ status: string; completionSource: string | null }>>;
 }

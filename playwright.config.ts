@@ -82,6 +82,11 @@ export default defineConfig({
       ? [{ name: 'wordpress', testMatch: /live\/wordpress-workflow\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect,
         use: { ...devices['Desktop Chrome'], ...signedIn } }]
       : []),
+    // M7 monitoring workflow: only with MONITORING_WORKFLOW=1 (synthetic seed; docs/testing/monitoring-local.md).
+    ...(process.env.MONITORING_WORKFLOW === '1'
+      ? [{ name: 'monitoring', testMatch: /live\/monitoring-workflow\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect,
+        use: { ...devices['Desktop Chrome'], ...signedIn } }]
+      : []),
   ],
   webServer: {
     // Tests run against the production build (what users get), served by `vite preview`.

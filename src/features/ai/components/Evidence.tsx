@@ -6,7 +6,8 @@ import { evidenceHref } from '../links';
 const TYPE_LABELS: Record<string, string> = {
   site: 'Website', business: 'Business context', audit: 'Website Audit', page: 'Audited page', finding: 'Audit finding',
   search_totals: 'Search Console', query: 'Search query', search_page: 'Search Console page', recommendation: 'Opportunity',
-  inspection: 'URL Inspection', candidate: 'Phrase on the site',
+  inspection: 'URL Inspection', candidate: 'Phrase on the site', performance_event: 'Monitoring alert', event_contributor: 'Search Console change',
+  website_change: 'Website change (Asimply)',
 };
 
 /** The evidence an AI item cites, each linked to the screen where it can be checked. */
@@ -38,7 +39,7 @@ export function EvidenceChips({ projectId, refs, sources }: { projectId: string;
 
 /** Replaces evidence references in AI text (for example "P-3f2a1b") with the label of the item they name. */
 export function withLabels(text: string, sources: AiSource[]): string {
-  return text.replace(/\b([A-Z]-[0-9a-f]{6,32}|[A-Z]\d{1,3})\b/g, (ref) => {
+  return text.replace(/\b([A-Z]-[0-9a-f]{6,32}|[A-Z]{1,2}\d{1,3})\b/g, (ref) => {
     const source = sources.find((item) => item.ref === ref);
     return source ? source.label.replace(/^Page /, '') : ref;
   });

@@ -29,6 +29,7 @@ const SCREENS = [
   ['audit-history', '/audit/history'],
   ['seo-overview', '/seo'],
   ['seo-performance', '/seo/performance'],
+  ['seo-monitoring', '/seo/monitoring'],
   ['seo-keywords', '/seo/keywords'],
   ['seo-strategy', '/seo/keywords?view=strategy'],
   ['seo-pages', '/seo/pages'],

@@ -64,7 +64,13 @@ async function createTask(context: ProjectContext, body: Extract<ItemRequest, { 
   if (!task.ok) return unavailable('load the task source');
   if (!task.value) return notFound('Task source');
   const created = await context.deps.store.createTask(context.project.id, task.value, context.subject);
-  return created.ok ? jsonResponse({ success: true, ...created.value }) : unavailable('create the task');
+  if (!created.ok) return unavailable('create the task');
+  if (body.from.type === 'event') {
+    // Idempotent: an existing task for this event is linked again without a second history entry.
+    const linked = await context.deps.store.eventTaskCreated(context.project.id, body.from.eventId, created.value.id, context.subject);
+    if (!linked.ok) return unavailable('link the task to the alert');
+  }
+  return jsonResponse({ success: true, ...created.value });
 }
 
 export async function runItemAction(context: ProjectContext, body: ItemRequest): Promise<Response> {

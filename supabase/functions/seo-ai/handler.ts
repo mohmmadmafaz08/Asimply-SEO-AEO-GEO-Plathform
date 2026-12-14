@@ -11,7 +11,7 @@ const MAX_BODY_BYTES = 8_192;
 const projectId = z.string().uuid();
 const id = z.string().uuid();
 const pageKey = z.string().regex(/^[0-9a-f]{64}$/);
-const stored = z.enum(['summary', 'optimize', 'strategy', 'plan']);
+const stored = z.enum(['summary', 'optimize', 'strategy', 'plan', 'event']);
 const priority = z.enum(['high', 'medium', 'low']);
 const effort = z.enum(['low', 'medium', 'high']);
 const horizon = z.enum(['now', 'week', 'month']);
@@ -21,14 +21,15 @@ const taskSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('recommendation'), id, actionType: z.enum(['set_seo_title', 'set_meta_description']).optional() }).strict(),
   z.object({ type: z.literal('suggestion'), id }).strict(),
   z.object({ type: z.literal('finding'), findingId: id }).strict(),
+  z.object({ type: z.literal('event'), eventId: id }).strict(),
   z.object({ type: z.literal('manual'), title: z.string().trim().min(1).max(200), action: z.string().trim().min(1).max(2000), priority,
     horizon }).strict(),
 ]);
 
 export const requestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status'), projectId }).strict(),
-  z.object({ action: z.literal('latest'), projectId, kind: stored, pageKey: pageKey.optional() }).strict(),
-  z.object({ action: z.literal('generate'), projectId, kind: stored, pageKey: pageKey.optional() }).strict(),
+  z.object({ action: z.literal('latest'), projectId, kind: stored, pageKey: pageKey.optional(), eventId: id.optional() }).strict(),
+  z.object({ action: z.literal('generate'), projectId, kind: stored, pageKey: pageKey.optional(), eventId: id.optional() }).strict(),
   z.object({ action: z.literal('ask'), projectId, conversationId: id.optional(), question: z.string().trim().min(2).max(1000) }).strict(),
   z.object({ action: z.literal('conversations'), projectId }).strict(),
   z.object({ action: z.literal('messages'), projectId, conversationId: id }).strict(),

@@ -7,6 +7,7 @@ import type { SearchType } from '@/src/lib/api/seoSchemas';
 export const SEO_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'performance', label: 'Search Performance' },
+  { id: 'monitoring', label: 'Monitoring' },
   { id: 'keywords', label: 'Keywords' },
   { id: 'pages', label: 'Pages' },
   { id: 'opportunities', label: 'Opportunities' },
@@ -19,6 +20,11 @@ export type RangePreset = (typeof RANGE_PRESETS)[number];
 export const SEARCH_TYPES: SearchType[] = ['web', 'image', 'video', 'news'];
 export const KEYWORD_VIEWS = ['queries', 'ideas', 'opportunities', 'content', 'saved', 'strategy'] as const;
 export const CHANGE_KINDS = ['losses', 'gains', 'new', 'lost'] as const;
+/** Alert lists: open (new and investigating), resolved, ignored or all. */
+export const ALERT_VIEWS = ['open', 'resolved', 'ignored', 'all'] as const;
+export type AlertView = (typeof ALERT_VIEWS)[number];
+/** A custom range is at most this long (the longest preset). */
+export const MAX_CUSTOM_DAYS = 365;
 export type ChangeKindParam = (typeof CHANGE_KINDS)[number];
 export type KeywordView = (typeof KEYWORD_VIEWS)[number];
 
@@ -43,10 +49,16 @@ export type SeoSearch = {
   rec: string | null;
   change: ChangeKindParam;
   cdim: 'query' | 'page';
+  /** A custom range (both or neither); it replaces days when valid for the collected data. */
+  from: string | null;
+  to: string | null;
+  event: string | null;
+  alerts: AlertView;
 };
 
 const DIGEST = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const list = (value: string | null, allowed?: readonly string[]) =>
   (value ?? '').split(',').map((item) => item.trim()).filter((item) => item && (!allowed || allowed.includes(item))).slice(0, 10);
 
@@ -66,6 +78,10 @@ export function parseSeoSearch(params: URLSearchParams): SeoSearch {
   const query = params.get('query');
   const page = params.get('page');
   const rec = params.get('rec');
+  const event = params.get('event');
+  const from = params.get('from');
+  const to = params.get('to');
+  const custom = from !== null && to !== null && DATE.test(from) && DATE.test(to) && from <= to;
   return {
     days: (RANGE_PRESETS as readonly number[]).includes(days) ? (days as RangePreset) : 28,
     compare: params.get('compare') !== 'none',
@@ -87,6 +103,10 @@ export function parseSeoSearch(params: URLSearchParams): SeoSearch {
     rec: rec && UUID.test(rec) ? rec : null,
     change: (CHANGE_KINDS as readonly string[]).includes(params.get('change') ?? '') ? (params.get('change') as ChangeKindParam) : 'losses',
     cdim: params.get('cdim') === 'page' ? 'page' : 'query',
+    from: custom ? from : null,
+    to: custom ? to : null,
+    event: event && UUID.test(event) ? event : null,
+    alerts: (ALERT_VIEWS as readonly string[]).includes(params.get('alerts') ?? '') ? (params.get('alerts') as AlertView) : 'open',
   };
 }
 
@@ -94,7 +114,7 @@ export type SeoSearchChange = Partial<Record<keyof SeoSearch, string | string[] 
 
 const PARAM_NAMES: Partial<Record<keyof SeoSearch, string>> = { recType: 'rtype' };
 const DEFAULTS: Partial<Record<string, string>> = { days: '28', compare: 'previous', type: 'web', view: 'queries', status: 'open',
-  change: 'losses', cdim: 'query' };
+  change: 'losses', cdim: 'query', alerts: 'open' };
 
 function encode(key: keyof SeoSearch, value: SeoSearchChange[keyof SeoSearch]): string | null {
   if (value === null || value === undefined || value === '') return null;
@@ -119,7 +139,7 @@ export function applySeoChange(params: URLSearchParams, change: SeoSearchChange)
 /** The parameters that stay when moving between tabs: the reporting scope only. */
 export function seoPath(projectId: string, tab: SeoTabId = 'overview', keep?: URLSearchParams, extra: SeoSearchChange = {}): string {
   const scope = new URLSearchParams();
-  for (const name of ['days', 'compare', 'type']) {
+  for (const name of ['days', 'compare', 'type', 'from', 'to']) {
     const value = keep?.get(name);
     if (value) scope.set(name, value);
   }

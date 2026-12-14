@@ -11,6 +11,7 @@ import { listScope, searchDataReason, type SeoView } from '../view';
 import { CoverageNote, MeasuredLabel } from '../components/primitives';
 import { OptimizePanel } from '@/src/features/ai/optimize/OptimizePanel';
 import { GoogleIndexing } from './GoogleIndexing';
+import { MonitorPageButton } from '../monitoring/MonitorPageButton';
 import { DetailSheet, MetricGrid, RecommendationRefs } from './shared';
 
 const notReported = (value: string | number | null | undefined) => (value === null || value === undefined || value === '' ? 'Not reported' : String(value));
@@ -71,6 +72,7 @@ export function PageDetail({ view }: { view: SeoView }) {
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
               <PageUrl url={data.url} /><span>· {SOURCE_LABELS[data.source]}</span>
+              <span className="ml-auto"><MonitorPageButton view={view} pageKey={data.page_key} /></span>
             </div>
             <DetailSection title="Search Console">
               {reason ? <p className="text-sm text-secondary">{reason}</p> : (

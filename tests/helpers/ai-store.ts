@@ -10,8 +10,10 @@ type Generation = GenerationRecord & { inputHash: string; attempts: number; inpu
 const TRANSITIONS = new Set(['suggested>in_progress', 'suggested>applied', 'suggested>rejected', 'in_progress>applied', 'in_progress>suggested',
   'in_progress>rejected', 'rejected>suggested']);
 
-export function memoryStore(options: { role?: Role | null; authorized?: boolean; evidence?: unknown; projectLimit?: number; verified?: boolean } = {}) {
+export function memoryStore(options: { role?: Role | null; authorized?: boolean; evidence?: unknown; projectLimit?: number; verified?: boolean;
+  events?: Record<string, unknown> } = {}) {
   const generations: Generation[] = [];
+  const eventLinks: { eventId: string; taskId: string }[] = [];
   const tasks: Record<string, unknown>[] = [];
   const suggestions: Record<string, unknown>[] = [];
   const conversations: { id: string; userId: string; title: string }[] = [];
@@ -92,6 +94,11 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
       tasks.push({ id, status: 'suggested', completion_source: null, ...task });
       return ok({ id, created: true });
     },
+    event: async (_projectId, eventId) => ok(options.events?.[eventId] ?? null),
+    eventTaskCreated: async (_projectId, eventId, taskId) => {
+      if (!eventLinks.some((link) => link.eventId === eventId && link.taskId === taskId)) eventLinks.push({ eventId, taskId });
+      return ok(null);
+    },
     updateTask: async () => ok(null),
     transitionTask: async (_projectId, id, to) => {
       const task = tasks.find((row) => row.id === id);
@@ -102,5 +109,5 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
       return ok({ status: to, completionSource: to === 'applied' ? 'manual' : null });
     },
   };
-  return { store, generations, tasks, suggestions, messages };
+  return { store, generations, tasks, suggestions, messages, eventLinks };
 }

@@ -36,7 +36,7 @@ export function taskActions(task: Pick<SeoTask, 'status' | 'completion_source'>)
 
 export const HORIZON_LABELS = { now: 'Now', week: 'This week', month: 'This month' } as const;
 export const SOURCE_LABELS: Record<SeoTask['source'], string> = { ai_plan: 'AI plan', recommendation: 'Opportunity', suggestion: 'Saved suggestion',
-  manual: 'Added manually', audit_finding: 'Website Audit finding' };
+  manual: 'Added manually', audit_finding: 'Website Audit finding', performance_event: 'Monitoring alert' };
 
 export type TaskFilter = 'open' | 'done' | 'rejected';
 /** Executable tasks are grouped by execution.state (the server's view); a failed or conflicting change still needs attention. */

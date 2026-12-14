@@ -12,14 +12,15 @@ export type Validation = { rejected: number; removedSentences: number; relabelle
   problems: Partial<Record<ClaimProblem, number>>; withheld: Withheld[] };
 export type Validated<K extends AiKind> = { output: AiOutput<K> & { validation: Validation }; sources: EvidenceItem[] };
 
-const MEASURED: EvidenceType[] = ['search_totals', 'query', 'search_page', 'inspection'];
-const OBSERVED: EvidenceType[] = ['audit', 'page', 'finding', 'recommendation', 'candidate', 'site', 'business'];
+const MEASURED: EvidenceType[] = ['search_totals', 'query', 'search_page', 'inspection', 'performance_event', 'event_contributor'];
+const OBSERVED: EvidenceType[] = ['audit', 'page', 'finding', 'recommendation', 'candidate', 'site', 'business', 'website_change'];
 export const NOT_MEASURED = 'Search visibility is not measured: no Google Search Console data is available for this period.';
 
-class Checker {
+export class Checker {
   readonly used = new Map<string, EvidenceItem>();
   readonly stats: Validation = { rejected: 0, removedSentences: 0, relabelled: 0, problems: {}, withheld: [] };
-  constructor(readonly evidence: Evidence) {}
+  /** An additional sentence check applied to all explanatory text (event explanations: cause attribution). */
+  constructor(readonly evidence: Evidence, readonly extraCheck?: (sentence: string) => ClaimProblem | null) {}
 
   note(problem: ClaimProblem) {
     this.stats.problems[problem] = (this.stats.problems[problem] ?? 0) + 1;
@@ -44,8 +45,8 @@ class Checker {
   }
 
   /** Explanatory text: unsupported sentences removed. */
-  prose(text: string): string {
-    const result = scrubSentences(text, this.evidence.numbers);
+  prose(text: string, extra?: (sentence: string) => ClaimProblem | null): string {
+    const result = scrubSentences(text, this.evidence.numbers, extra ?? this.extraCheck);
     this.stats.removedSentences += result.problems.length;
     result.problems.forEach((problem) => this.note(problem));
     return result.text;

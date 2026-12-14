@@ -25,6 +25,7 @@ export type SyncDeps = {
   now: () => number;
   nonRetriable: (error: SyncError) => Error;
   refreshInsights?: (projectId: string) => Promise<unknown>;
+  evaluateMonitoring?: (projectId: string) => Promise<unknown>;
 };
 
 const DIMENSIONS: Record<DimensionSet, GscDimension[]> = {
@@ -168,6 +169,17 @@ export async function runGscSync(input: { runId: string }, step: SyncStepRunner,
         return { refreshed: true };
       } catch {
         return { refreshed: false };
+      }
+    });
+  }
+  if (deps.evaluateMonitoring) {
+    // Monitoring is derived data too: the evaluation records its own outcome; a failure leaves the previous one.
+    summary.monitoring = await step.run('monitoring', async () => {
+      try {
+        await deps.evaluateMonitoring?.(run.projectId);
+        return 'evaluated';
+      } catch {
+        return 'failed';
       }
     });
   }

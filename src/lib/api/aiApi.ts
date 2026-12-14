@@ -53,15 +53,27 @@ export function getAiStatus(projectId: string): Promise<ApiResult<AiStatus>> {
 
 export type StoredKind = Exclude<AiKind, 'copilot'>;
 
-export function getLatestGeneration<K extends StoredKind>(projectId: string, kind: K, pageKey?: string) {
-  if (pageKey !== undefined && !DIGEST.test(pageKey)) return Promise.resolve(apiErr<{ generation: AiGeneration<K> | null }>('INVALID_PAGE', 'The page is invalid.', false));
-  return invoke({ action: 'latest', projectId, kind, ...(pageKey ? { pageKey } : {}) },
+/**
+ * The subject of a stored result: a page key for optimize, an alert (performance event) id for event, none otherwise.
+ * Null when the subject is malformed for the kind.
+ */
+function subjectArgs(kind: StoredKind, subject: string | undefined): Record<string, string> | null {
+  if (subject === undefined) return {};
+  if (kind === 'event') return uuidSchema.safeParse(subject).success ? { eventId: subject } : null;
+  return DIGEST.test(subject) ? { pageKey: subject } : null;
+}
+
+export function getLatestGeneration<K extends StoredKind>(projectId: string, kind: K, subject?: string) {
+  const args = subjectArgs(kind, subject);
+  if (!args) return Promise.resolve(apiErr<{ generation: AiGeneration<K> | null }>('INVALID_SUBJECT', 'The page or alert is invalid.', false));
+  return invoke({ action: 'latest', projectId, kind, ...args },
     success({ generation: typedGeneration(kind).nullable() }), 'Could not load the stored AI result.');
 }
 
-export function generate<K extends StoredKind>(projectId: string, kind: K, pageKey?: string) {
-  if (pageKey !== undefined && !DIGEST.test(pageKey)) return Promise.resolve(apiErr<{ generation: AiGeneration<K>; cached: boolean }>('INVALID_PAGE', 'The page is invalid.', false));
-  return invoke({ action: 'generate', projectId, kind, ...(pageKey ? { pageKey } : {}) },
+export function generate<K extends StoredKind>(projectId: string, kind: K, subject?: string) {
+  const args = subjectArgs(kind, subject);
+  if (!args) return Promise.resolve(apiErr<{ generation: AiGeneration<K>; cached: boolean }>('INVALID_SUBJECT', 'The page or alert is invalid.', false));
+  return invoke({ action: 'generate', projectId, kind, ...args },
     success({ generation: typedGeneration(kind), cached: z.boolean() }), 'The AI request failed.');
 }
 
@@ -120,11 +132,13 @@ export type TaskSource =
   | { type: 'suggestion'; id: string }
   /** M6: a metadata.title.* or metadata.description.* audit finding becomes an executable task (server-side mapping). */
   | { type: 'finding'; findingId: string }
+  /** M7: an investigation task built on the server from a performance event (alert); linked to the alert once. */
+  | { type: 'event'; eventId: string }
   | { type: 'manual'; title: string; action: string; priority: 'high' | 'medium' | 'low'; horizon: 'now' | 'week' | 'month' };
 
 export function createTask(projectId: string, from: TaskSource) {
-  if (from.type === 'finding' && !uuidSchema.safeParse(from.findingId).success) {
-    return Promise.resolve(apiErr<{ id: string; created: boolean }>('INVALID_FINDING', 'The finding is invalid.', false));
+  if ((from.type === 'finding' && !uuidSchema.safeParse(from.findingId).success) || (from.type === 'event' && !uuidSchema.safeParse(from.eventId).success)) {
+    return Promise.resolve(apiErr<{ id: string; created: boolean }>('INVALID_SOURCE', 'The task source is invalid.', false));
   }
   return invoke({ action: 'task_create', projectId, from }, success({ id: z.string().uuid(), created: z.boolean() }), 'Could not add the task.');
 }

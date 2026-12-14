@@ -39,6 +39,34 @@ test('connected overview: measured totals, trend with a table view, top opportun
   expect(fixtures.refused).toEqual([]);
 });
 
+test('monitoring: open alerts with measured figures; an alert opens its evidence and states that no cause is attributed', async ({ page }) => {
+  const fixtures = await open(page, 'connected', '/monitoring');
+  await expect(page.getByRole('link', { name: /^Monitoring/ }).first()).toContainText('2');
+  await expect(page.getByRole('region', { name: 'Monitoring status' })).toContainText('monitor-v1');
+  const alerts = page.getByRole('list', { name: 'Alerts' });
+  await expect(alerts.getByRole('listitem')).toHaveCount(2);
+  await expect(alerts).toContainText('Clicks declined for https://shop.example/running-shoes');
+  await expect(alerts).toContainText('Average position worsened for “running shoes”');
+  await alerts.getByRole('button').first().click();
+  await expect(page).toHaveURL(/[?&]event=/);
+  await expect(dialog(page)).toContainText('6 of 7');
+  await expect(dialog(page)).toContainText('does not attribute a change');
+  await expect(dialog(page)).toContainText('Set the SEO title of the running shoes page');
+  // The E2E user is a viewer: no status control or task creation.
+  await expect(dialog(page).getByRole('button', { name: 'Save status' })).toHaveCount(0);
+  await expect(dialog(page).getByRole('button', { name: 'Create investigation task' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/event=/);
+  await expectNoPageOverflow(page, 'monitoring');
+  expect(fixtures.refused).toEqual([]);
+});
+
+test('monitoring without a connection: an honest state, no alerts invented', async ({ page }) => {
+  await open(page, 'disconnected', '/monitoring');
+  await expect(page.getByRole('list', { name: 'Alerts' })).toHaveCount(0);
+  await expect(page.getByText(/not connected/i).first()).toBeVisible();
+});
+
 test('keywords: search and intent filters live in the URL; a query opens its detail with landing pages and inferred intent', async ({ page }) => {
   await open(page, 'connected', '/keywords');
   await page.getByRole('searchbox', { name: 'Search queries' }).fill('running');

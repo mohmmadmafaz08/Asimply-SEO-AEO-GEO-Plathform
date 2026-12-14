@@ -1,8 +1,9 @@
 // Builds Action Plan tasks from their sources. Every task is created from data the server loads itself (a stored plan,
-// an open recommendation, a saved suggestion, an audit finding), never from task text sent by the browser, except manual
+// an open recommendation, a saved suggestion, an audit finding, a performance event), never from task text sent by the browser, except manual
 // tasks. Executable tasks (M6: set_seo_title, set_meta_description) also carry the page's original URL, read here on the
 // server; creating one changes nothing on the website.
 import type { ProjectContext } from './generate.ts';
+import { fromEvent } from './task-event.ts';
 import type { Result } from './types.ts';
 
 export type ActionType = 'set_seo_title' | 'set_meta_description';
@@ -25,6 +26,7 @@ export type TaskSource =
   | { type: 'recommendation'; id: string; actionType?: ActionType }
   | { type: 'suggestion'; id: string }
   | { type: 'finding'; findingId: string }
+  | { type: 'event'; eventId: string }
   | { type: 'manual'; title: string; action: string; priority: 'high' | 'medium' | 'low'; horizon: 'now' | 'week' | 'month' };
 
 type Task = Record<string, unknown>;
@@ -143,6 +145,7 @@ export function taskFrom(context: ProjectContext, source: TaskSource): Promise<R
     case 'recommendation': return fromRecommendation(context, source.id, source.actionType);
     case 'suggestion': return fromSuggestion(context, source.id);
     case 'finding': return fromFinding(context, source.findingId);
+    case 'event': return fromEvent(context, source.eventId);
     case 'manual': return Promise.resolve({ ok: true, value: { source: 'manual', source_ref: null, title: source.title, action: source.action,
       priority: source.priority, horizon: source.horizon } });
   }

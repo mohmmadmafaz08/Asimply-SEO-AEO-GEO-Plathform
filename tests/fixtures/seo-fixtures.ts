@@ -1,5 +1,6 @@
 // Synthetic SEO Intelligence responses for browser tests, in the shapes the public.seo_* RPCs and the search-console
 // Edge Function return. Values are generated from fixed formulas (no real site or Google data). Test-only.
+import { monitoringRpc } from './monitoring-fixtures';
 
 export type SeoScenario = 'connected' | 'unseen' | 'empty' | 'disconnected' | 'not_configured' | 'reauth';
 
@@ -251,7 +252,7 @@ export function seoRpc(fn: string, args: Args, scenario: SeoScenario): unknown {
       const found = RECOMMENDATIONS.find((item) => item.id === args.p_recommendation_id);
       return found ? { status: 'ok', recommendation: found } : { status: 'not_found' };
     }
-    default: return { status: 'not_found' };
+    default: return monitoringRpc(fn, args, scenario) ?? { status: 'not_found' };
   }
 }
 

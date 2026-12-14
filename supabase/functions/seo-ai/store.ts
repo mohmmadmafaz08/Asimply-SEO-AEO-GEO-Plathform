@@ -198,6 +198,14 @@ export function createSeoAiStore(db: ReturnType<typeof getServiceSupabase>): Seo
         description: data.description_display ?? null, recommendation: data.recommendation_display ?? null, pageDisplay: page?.url_display ?? null,
         pageKey: hexOf(page?.url_key_hash), pageUrl: page?.url ?? null });
     },
+    event: async (projectId, eventId) => {
+      const { data, error } = await db.rpc('seo_event_ai_evidence', { p_project_id: projectId, p_event_id: eventId });
+      return error ? err(error) : ok(data ?? null);
+    },
+    eventTaskCreated: async (projectId, eventId, taskId, actor) => {
+      const { error } = await db.rpc('seo_event_task_created', { p_project_id: projectId, p_event_id: eventId, p_task_id: taskId, p_actor: actor });
+      return error ? err(error) : ok(null);
+    },
     pageUrl: async (projectId, pageKey) => {
       const audit = await db.from('analysis_pages').select('url').eq('project_id', projectId).eq('url_key_hash', bytea(pageKey))
         .order('fetched_at', { ascending: false }).limit(1).maybeSingle();

@@ -25,10 +25,12 @@ async function sealedConnection(status: ConnectionRecord['status'] = 'active', p
 
 function harness(options: { role?: Role | null; connection?: ConnectionRecord | null; consumed?: ConsumedState; configured?: boolean;
   tokens?: { access_token: string; refresh_token?: string; scope?: string }; syncCode?: string; dispatchFails?: boolean;
-  pages?: Record<string, string>; reserve?: DbResult<{ reserved: boolean; inspectedAt: string | null }>; inspectFails?: GoogleErrorCode } = {}) {
+  pages?: Record<string, string>; reserve?: DbResult<{ reserved: boolean; inspectedAt: string | null }>; inspectFails?: GoogleErrorCode;
+  monitorCode?: string } = {}) {
   const calls: Record<string, unknown[]> = {};
   const record = (name: string, value: unknown) => { (calls[name] ??= []).push(value); };
   let connection = options.connection === undefined ? null : options.connection;
+  const reservation: { held: string | null; count: number } = { held: null, count: 0 };
   const deps: SearchConsoleDeps = {
     authenticate: async (request) => (request.headers.get('authorization') === 'Bearer good'
       ? { ok: true, subject: 'user_1' } : { ok: false, misconfigured: false }),
@@ -73,6 +75,23 @@ function harness(options: { role?: Role | null; connection?: ConnectionRecord | 
       return { ok: true, value: null }; },
     inspectionFailed: async (_projectId, pageKey, code) => { record('inspectionFailed', code); },
     saveSettings: async (_projectId, thresholds) => { record('saveSettings', thresholds); return { ok: true, value: null }; },
+    saveMonitoring: async (_projectId, input, subject) => { record('saveMonitoring', { input, subject });
+      return options.monitorCode ? { ok: false, code: options.monitorCode } : { ok: true, value: null }; },
+    setEventStatus: async (_projectId, eventId, status, subject, note) => { record('setEventStatus', { eventId, status, subject, note });
+      return options.monitorCode ? { ok: false, code: options.monitorCode } : { ok: true, value: { changed: true } }; },
+    // One reservation at a time, claimed synchronously (as the single SQL statement is atomic).
+    reserveEvaluation: async (_projectId, intervalSeconds) => {
+      record('reserveEvaluation', intervalSeconds);
+      if (reservation.held) return { ok: true, value: { reserved: false, token: null } };
+      reservation.held = `token-${++reservation.count}`;
+      return { ok: true, value: { reserved: true, token: reservation.held } };
+    },
+    releaseEvaluation: async (_projectId, token) => {
+      record('releaseEvaluation', token);
+      if (reservation.held === token) reservation.held = null;
+    },
+    evaluateMonitoring: async () => { record('evaluateMonitoring', true);
+      return { outcome: 'evaluated' as const, dataThrough: '2026-12-03', opened: 1, updated: 0, cleared: 0, stale: false }; },
     inspectUrl: async (_config, accessToken, siteUrl, pageUrl) => {
       record('inspectUrl', { accessToken, siteUrl, pageUrl });
       if (options.inspectFails) throw new GoogleApiError(options.inspectFails, 'failed', 429);
@@ -87,7 +106,7 @@ function harness(options: { role?: Role | null; connection?: ConnectionRecord | 
     const text = await response.text();
     return { status: response.status, text, json: JSON.parse(text) as ResponseBody };
   };
-  return { deps, calls, call, connection: () => connection };
+  return { deps, calls, call, connection: () => connection, reservation };
 }
 
 test('requests need a Clerk token, a known action and a strict body', async () => {
@@ -299,4 +318,73 @@ test('refresh_insights is rate limited per project', async () => {
   assert.equal((await h.call({ action: 'refresh_insights', projectId: PROJECT })).status, 429);
   h.deps.lastInsightsAt = async () => '2026-12-06T11:00:00Z';
   assert.equal((await h.call({ action: 'refresh_insights', projectId: PROJECT })).status, 200);
+});
+
+const EVENT = '9b2f7c1e-3d4a-4b5c-8d6e-7f8091a2b3c4';
+
+test('monitoring_settings: strict schedule and bounded thresholds; the role is enforced by the handler and SQL', async () => {
+  const { call, calls } = harness();
+  const base = { action: 'monitoring_settings', projectId: PROJECT, enabled: true, frequency: 'daily' };
+  assert.equal((await call({ ...base, frequency: 'hourly', thresholds: {} })).status, 400);
+  assert.equal((await call({ ...base, thresholds: { change_ratio: 0.05 } })).status, 400, 'below the bound');
+  assert.equal((await call({ ...base, thresholds: { site_min_clicks: 2.5 } })).status, 400, 'whole numbers only');
+  assert.equal((await call({ ...base, thresholds: { unknown: 1 } })).status, 400);
+  assert.equal(calls.saveMonitoring, undefined);
+  const saved = await call({ ...base, frequency: 'weekly', thresholds: { change_ratio: 0.3 } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(calls.saveMonitoring, [{ input: { enabled: true, frequency: 'weekly', thresholds: { change_ratio: 0.3 } }, subject: 'user_1' }]);
+  assert.equal((await harness({ role: 'viewer' }).call({ ...base, thresholds: {} })).status, 403);
+  assert.equal((await harness({ monitorCode: 'MS001' }).call({ ...base, thresholds: {} })).status, 403, 'SQL role re-check maps to 403');
+});
+
+test('event_status: validated status and note; unknown events are 404', async () => {
+  const { call, calls } = harness();
+  assert.equal((await call({ action: 'event_status', projectId: PROJECT, eventId: 'x', status: 'resolved' })).status, 400);
+  assert.equal((await call({ action: 'event_status', projectId: PROJECT, eventId: EVENT, status: 'fixed' })).status, 400);
+  assert.equal((await call({ action: 'event_status', projectId: PROJECT, eventId: EVENT, status: 'ignored', note: 'n'.repeat(501) })).status, 400);
+  const ok = await call({ action: 'event_status', projectId: PROJECT, eventId: EVENT, status: 'resolved', note: '  Title restored  ' });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(calls.setEventStatus, [{ eventId: EVENT, status: 'resolved', subject: 'user_1', note: 'Title restored' }]);
+  assert.equal((await harness({ monitorCode: 'P0002' }).call({ action: 'event_status', projectId: PROJECT, eventId: EVENT, status: 'resolved' })).status, 404);
+  assert.equal((await harness({ role: 'viewer' }).call({ action: 'event_status', projectId: PROJECT, eventId: EVENT, status: 'resolved' })).status, 403);
+});
+
+test('evaluate_monitoring: re-evaluates collected data after claiming the 2-minute reservation', async () => {
+  const h = harness();
+  const response = await h.call({ action: 'evaluate_monitoring', projectId: PROJECT });
+  assert.equal(response.status, 200);
+  assert.deepEqual(h.calls.reserveEvaluation, [120]);
+  assert.equal(h.calls.refreshAccessToken, undefined, 'no Google request');
+  const again = await h.call({ action: 'evaluate_monitoring', projectId: PROJECT });
+  assert.equal(again.status, 429, 'the reservation holds after a successful evaluation');
+  assert.equal(again.json.error?.code, 'MONITORING_RECENTLY_EVALUATED');
+  assert.equal(h.calls.evaluateMonitoring?.length, 1);
+  assert.equal(h.calls.releaseEvaluation, undefined, 'a successful evaluation keeps its reservation');
+});
+
+test('evaluate_monitoring: simultaneous requests run one evaluation; the others get 429', async () => {
+  const h = harness();
+  const replies = await Promise.all(Array.from({ length: 5 }, () => h.call({ action: 'evaluate_monitoring', projectId: PROJECT })));
+  assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 429, 429, 429, 429]);
+  assert.equal(h.calls.evaluateMonitoring?.length, 1, 'one evaluation for five requests');
+});
+
+test('evaluate_monitoring: a failed evaluation releases its own reservation; a failed reservation runs nothing', async () => {
+  const h = harness();
+  h.deps.evaluateMonitoring = async () => { throw new Error('db down'); };
+  assert.equal((await h.call({ action: 'evaluate_monitoring', projectId: PROJECT })).status, 503);
+  assert.deepEqual(h.calls.releaseEvaluation, ['token-1'], 'released with the token it was given');
+  h.deps.evaluateMonitoring = async () => ({ outcome: 'evaluated', dataThrough: '2026-12-03', opened: 0, updated: 0, cleared: 0, stale: false });
+  assert.equal((await h.call({ action: 'evaluate_monitoring', projectId: PROJECT })).status, 200, 'the person can retry at once');
+
+  const broken = harness();
+  broken.deps.reserveEvaluation = async () => ({ ok: false, code: null });
+  assert.equal((await broken.call({ action: 'evaluate_monitoring', projectId: PROJECT })).status, 503);
+  assert.equal(broken.calls.evaluateMonitoring, undefined, 'no evaluation without a reservation');
+
+  const releaseFails = harness();
+  releaseFails.deps.evaluateMonitoring = async () => { throw new Error('db down'); };
+  releaseFails.deps.releaseEvaluation = async () => { throw new Error('db still down'); };
+  assert.equal((await releaseFails.call({ action: 'evaluate_monitoring', projectId: PROJECT })).status, 503,
+    'a failed release is not an error for the person: the reservation expires');
 });

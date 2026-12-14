@@ -3,6 +3,7 @@
 // tokens, authorization codes or verifiers.
 import { z } from 'zod';
 import { thresholdOverridesSchema } from '../_shared/seo/insights/thresholds.ts';
+import { monitoringOverridesSchema } from '../_shared/seo/monitoring/thresholds.ts';
 import { authorizeProject, EDITOR_ROLES } from './access.ts';
 import { runCallback, runProjectAction } from './actions.ts';
 import { CORS_HEADERS, failure, jsonResponse } from './responses.ts';
@@ -26,6 +27,11 @@ export const requestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('refresh_insights'), projectId }).strict(),
   z.object({ action: z.literal('inspect'), projectId, pageKey: z.string().regex(/^[0-9a-f]{64}$/), force: z.boolean().optional() }).strict(),
   z.object({ action: z.literal('settings'), projectId, thresholds: thresholdOverridesSchema }).strict(),
+  z.object({ action: z.literal('monitoring_settings'), projectId, enabled: z.boolean(), frequency: z.enum(['daily', 'every_3_days', 'weekly']),
+    thresholds: monitoringOverridesSchema }).strict(),
+  z.object({ action: z.literal('event_status'), projectId, eventId: z.string().uuid(),
+    status: z.enum(['new', 'investigating', 'resolved', 'ignored']), note: z.string().trim().max(500).optional() }).strict(),
+  z.object({ action: z.literal('evaluate_monitoring'), projectId }).strict(),
 ]);
 export type SearchConsoleRequest = z.infer<typeof requestSchema>;
 

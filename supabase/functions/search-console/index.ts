@@ -8,6 +8,8 @@ import { SearchConsoleClient } from '../_shared/seo/google/search-console.ts';
 import { inspectUrl } from '../_shared/seo/google/url-inspection.ts';
 import { refreshInsights } from '../_shared/seo/insights/refresh.ts';
 import { createSupabaseInsightsStore } from '../_shared/seo/insights/supabase-store.ts';
+import { runMonitoring } from '../_shared/seo/monitoring/run.ts';
+import { createSupabaseMonitoringStore } from '../_shared/seo/monitoring/supabase-store.ts';
 import { gscSyncEvent } from '../_shared/seo/sync/events.ts';
 import { importTokenKey, toPgBytea } from '../_shared/seo/token-crypto.ts';
 import { handleSearchConsole } from './handler.ts';
@@ -171,6 +173,27 @@ function deps(): SearchConsoleDeps {
       const { error } = await db.rpc('seo_save_settings', { p_project_id: projectId, p_thresholds: thresholds, p_actor: subject });
       return error ? { ok: false, code: error.code ?? null } : { ok: true, value: null };
     },
+    saveMonitoring: async (projectId, input, subject) => {
+      const { error } = await db.rpc('seo_save_monitoring', { p_project_id: projectId, p_enabled: input.enabled, p_frequency: input.frequency,
+        p_thresholds: input.thresholds, p_actor: subject });
+      return error ? { ok: false, code: error.code ?? null } : { ok: true, value: null };
+    },
+    setEventStatus: async (projectId, eventId, status, subject, note) => {
+      const { data, error } = await db.rpc('seo_event_set_status', { p_project_id: projectId, p_event_id: eventId, p_status: status,
+        p_actor: subject, p_note: note });
+      if (error) return { ok: false, code: error.code ?? null };
+      return { ok: true, value: { changed: z.object({ changed: z.boolean() }).parse(data).changed } };
+    },
+    reserveEvaluation: async (projectId, intervalSeconds) => {
+      const { data, error } = await db.rpc('seo_monitoring_reserve', { p_project_id: projectId, p_interval_seconds: intervalSeconds });
+      const row = z.object({ reserved: z.boolean(), token: z.string().uuid().nullable().optional() }).safeParse(data);
+      if (error || !row.success) return { ok: false, code: error?.code ?? null };
+      return { ok: true, value: { reserved: row.data.reserved, token: row.data.token ?? null } };
+    },
+    releaseEvaluation: async (projectId, token) => {
+      await db.rpc('seo_monitoring_release', { p_project_id: projectId, p_token: token });
+    },
+    evaluateMonitoring: (projectId) => runMonitoring(createSupabaseMonitoringStore(), projectId),
     exchangeCode: (config, code, verifier, redirectUri) => exchangeCode(http, config, code, verifier, redirectUri),
     refreshAccessToken: (config, token) => refreshAccessToken(http, config, token),
     revokeToken: (config, token) => revokeToken(http, config, token),

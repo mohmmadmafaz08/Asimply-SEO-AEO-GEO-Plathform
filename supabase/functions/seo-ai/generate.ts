@@ -4,31 +4,45 @@
 import type { AiConfig } from '../_shared/ai/config.ts';
 import { buildEvidence, evidenceDigest, evidenceForPrompt, sha256, toHex, type Evidence, type EvidenceItem } from '../_shared/ai/evidence.ts';
 import { rawEvidenceSchema } from '../_shared/ai/evidence-schema.ts';
+import { addEventEvidence, rawEventSchema } from '../_shared/ai/event-evidence.ts';
 import { buildPrompt, PROMPT_VERSION } from '../_shared/ai/prompts.ts';
 import { AiProviderError } from '../_shared/ai/provider.ts';
 import { jsonSchemaFor, OUTPUT_SCHEMAS } from '../_shared/ai/schemas.ts';
 import { validateCopilot, validateOptimize, validatePlan, validateStrategy, validateSummary } from '../_shared/ai/validate.ts';
+import { validateEvent } from '../_shared/ai/validate-event.ts';
 import { failure, limitFailure, providerCode, providerFailure, unavailable } from './responses.ts';
 import type { GenerationKind, GenerationRecord, ProjectRecord, Role, SeoAiDeps } from './types.ts';
 
 export type ProjectContext = { deps: SeoAiDeps; subject: string; project: ProjectRecord; role: Role };
-export type GenerationRequest = { kind: GenerationKind; subjectKey: string; pageKey: string | null; question?: string;
+export type GenerationRequest = { kind: GenerationKind; subjectKey: string; pageKey: string | null; eventId?: string | null; question?: string;
   history?: { role: 'user' | 'assistant'; content: string }[] };
 export type Generated = { ok: true; record: GenerationRecord; cached: boolean } | { ok: false; response: Response };
 
-const MAX_OUTPUT_TOKENS: Record<GenerationKind, number> = { summary: 8192, copilot: 6144, optimize: 8192, strategy: 12288, plan: 12288 };
+const MAX_OUTPUT_TOKENS: Record<GenerationKind, number> = { summary: 8192, copilot: 6144, optimize: 8192, strategy: 12288, plan: 12288,
+  event: 6144 };
 const RETRY_CODES = new Set(['AI_TIMEOUT', 'AI_PROVIDER_UNAVAILABLE', 'AI_INVALID_OUTPUT']);
 
 export function sourceView(item: EvidenceItem) {
   return { ref: item.ref, type: item.type, label: item.label, asOf: item.asOf, link: item.link };
 }
 
-/** Loads and parses the evidence. A malformed evidence document is an error, never silently replaced. */
-export async function loadEvidence(context: ProjectContext, pageKey: string | null): Promise<Evidence | null> {
+/** Loads and parses the evidence. A malformed evidence document is an error, never silently replaced. With an event,
+ * its items are added (subject ref E1); 'event_not_found' when the event is not in this project. */
+export async function loadEvidence(context: ProjectContext, pageKey: string | null, eventId: string | null = null):
+  Promise<Evidence | null | 'event_not_found'> {
   const raw = await context.deps.store.evidence(context.project.id, pageKey);
   if (!raw.ok) return null;
   const parsed = rawEvidenceSchema.safeParse(raw.value);
-  return parsed.success ? buildEvidence(parsed.data) : null;
+  if (!parsed.success) return null;
+  const evidence = buildEvidence(parsed.data);
+  if (!eventId) return evidence;
+  const event = await context.deps.store.event(context.project.id, eventId);
+  if (!event.ok) return null;
+  if (event.value === null) return 'event_not_found';
+  const facts = rawEventSchema.safeParse(event.value);
+  if (!facts.success) return null;
+  addEventEvidence(evidence, facts.data);
+  return evidence;
 }
 
 async function gates(context: ProjectContext): Promise<{ ok: true; config: AiConfig } | { ok: false; response: Response }> {
@@ -53,6 +67,7 @@ function validated(kind: GenerationKind, parsed: unknown, evidence: Evidence, pa
     case 'strategy': return validateStrategy(parsed as never, evidence);
     case 'plan': return validatePlan(parsed as never, evidence);
     case 'optimize': return validateOptimize(parsed as never, evidence, evidence.pages.get(pageKey ?? '')!);
+    case 'event': return validateEvent(parsed as never, evidence, 'E1');
   }
 }
 
@@ -87,7 +102,8 @@ export async function generate(context: ProjectContext, request: GenerationReque
   if (!gate.ok) return gate;
   const { config } = gate;
   const store = context.deps.store;
-  const evidence = await loadEvidence(context, request.pageKey);
+  const evidence = await loadEvidence(context, request.pageKey, request.kind === 'event' ? request.eventId ?? null : null);
+  if (evidence === 'event_not_found') return { ok: false, response: failure(404, 'EVENT_NOT_FOUND', 'This alert does not exist in the project.') };
   if (!evidence) return { ok: false, response: unavailable('load the project evidence') };
   const page = request.pageKey ? evidence.pages.get(request.pageKey) : undefined;
   if (request.kind === 'optimize' && !page) {
@@ -96,7 +112,7 @@ export async function generate(context: ProjectContext, request: GenerationReque
 
   const evidenceJson = evidenceForPrompt(evidence);
   const prompt = buildPrompt({ kind: request.kind, evidenceJson, limitations: evidence.limitations, question: request.question,
-    history: request.history, subjectRef: page?.ref });
+    history: request.history, subjectRef: request.kind === 'event' ? 'E1' : page?.ref });
   const inputHash = toHex(await sha256(JSON.stringify([request.kind, request.subjectKey, PROMPT_VERSION, config.provider, config.model,
     prompt.system, prompt.prompt])));
   const reservation = await store.reserve({ projectId: context.project.id, kind: request.kind, subjectKey: request.subjectKey, inputHash,
@@ -144,9 +160,9 @@ export async function generate(context: ProjectContext, request: GenerationReque
  * The stored result with a staleness flag: stale when the evidence changed since it was generated, or when it was made
  * with an earlier prompt or validation version (PROMPT_VERSION), whose checks may differ from the current ones.
  */
-export async function withStaleness(context: ProjectContext, record: GenerationRecord, pageKey: string | null) {
+export async function withStaleness(context: ProjectContext, record: GenerationRecord, pageKey: string | null, eventId: string | null = null) {
   if (record.promptVersion !== PROMPT_VERSION) return { ...record, stale: true };
-  const evidence = await loadEvidence(context, pageKey);
-  const stale = evidence ? toHex(await evidenceDigest(evidence)) !== record.evidenceDigest : null;
+  const evidence = await loadEvidence(context, pageKey, eventId);
+  const stale = evidence && evidence !== 'event_not_found' ? toHex(await evidenceDigest(evidence)) !== record.evidenceDigest : null;
   return { ...record, stale };
 }

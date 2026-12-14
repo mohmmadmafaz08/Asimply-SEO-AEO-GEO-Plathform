@@ -54,3 +54,4 @@ backups/
 
 # Local WordPress test sites: generated Application Passwords (local Docker only)
 tests/wordpress/.local/
+tests/e2e/.local/

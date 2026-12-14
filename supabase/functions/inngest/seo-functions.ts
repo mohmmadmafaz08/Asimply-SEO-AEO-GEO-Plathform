@@ -2,9 +2,11 @@ import { NonRetriableError } from 'npm:inngest@4.27.0';
 import { z } from 'zod';
 import { inngest } from '../_shared/inngest.ts';
 import { googleConfig } from '../_shared/seo/google/config.ts';
+import { runMonitoring } from '../_shared/seo/monitoring/run.ts';
+import { createScheduledRun, createSupabaseMonitoringStore, dueProjects } from '../_shared/seo/monitoring/supabase-store.ts';
 import { refreshInsights } from '../_shared/seo/insights/refresh.ts';
 import { createSupabaseInsightsStore } from '../_shared/seo/insights/supabase-store.ts';
-import { GSC_SYNC_REQUESTED_EVENT } from '../_shared/seo/sync/events.ts';
+import { GSC_SYNC_REQUESTED_EVENT, gscSyncEvent } from '../_shared/seo/sync/events.ts';
 import { createSupabaseSyncStore, failStaleSyncRuns } from '../_shared/seo/sync/supabase-store.ts';
 import { SyncError } from '../_shared/seo/sync/types.ts';
 import { recordFailure, runGscSync, type SyncStepRunner, toSyncError } from '../_shared/seo/sync/worker.ts';
@@ -23,6 +25,7 @@ function syncDeps() {
     now: () => Date.now(),
     nonRetriable: (error: SyncError) => new NonRetriableError(`[${error.code}] ${error.message}`, { cause: error }),
     refreshInsights: (projectId: string) => refreshInsights(createSupabaseInsightsStore(), projectId),
+    evaluateMonitoring: (projectId: string) => runMonitoring(createSupabaseMonitoringStore(), projectId),
   };
 }
 
@@ -51,6 +54,32 @@ export const gscSync = inngest.createFunction(
     // Step results are plain JSON counts, so a replayed value equals the original (see worker.ts).
     const runner: SyncStepRunner = { run: <T>(id: string, fn: () => Promise<T>) => step.run(id, fn) as unknown as Promise<T> };
     return runGscSync({ runId: data.data.runId }, runner, syncDeps());
+  },
+);
+
+/** Projects examined per scheduler tick (each also limited per project and organization in SQL). */
+const SCHEDULE_BATCH = 20;
+
+// Scheduled monitoring: every hour, create a 'scheduled' run for each project whose schedule is due and send its
+// event. seo_create_sync_run refuses duplicates (one active run per project) and the 12-runs-per-day limit; a failed
+// scheduled run waits a full interval before the next attempt.
+export const gscSchedule = inngest.createFunction(
+  {
+    id: 'seo-gsc-schedule',
+    name: 'Search Console scheduled synchronization',
+    triggers: { cron: '17 * * * *' },
+    retries: 1,
+    concurrency: { limit: 1 },
+  },
+  async ({ step }) => {
+    const due = await step.run('due-projects', () => dueProjects(SCHEDULE_BATCH));
+    const runs: { runId: string; projectId: string }[] = [];
+    for (const { projectId } of due) {
+      const runId = await step.run(`create-run-${projectId}`, () => createScheduledRun(projectId));
+      if (runId) runs.push({ runId, projectId });
+    }
+    if (runs.length > 0) await step.sendEvent('dispatch-scheduled', runs.map((run) => gscSyncEvent(run.runId, run.projectId)));
+    return { due: due.length, scheduled: runs.length };
   },
 );
 

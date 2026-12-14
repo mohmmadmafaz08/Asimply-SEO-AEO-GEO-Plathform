@@ -1,7 +1,80 @@
 # Development status
 
-Last updated: 2026-12-13. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-14. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
+
+## M7 Search Console monitoring (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
+
+Design and as-built record `docs/architecture/m7-search-monitoring.md`, ADR 0010, local validation
+`docs/testing/monitoring-local.md`. Not production-ready: nothing is pushed or deployed. The three migrations
+(`20261222090000`, `20261222090100`, `20261222090200`) are applied locally only. Commit: see "M7 commit" below.
+
+**Built:** hourly Inngest schedule (`seo-gsc-schedule`, `seo_monitoring_due`) on top of the M5 incremental sync;
+deterministic rules `monitor-v1` (7 vs 7 final days on the same weekdays, 28-day persistence, volume floors, 5-of-7
+consistency, no evaluation of incomplete periods); alerts with fingerprint deduplication, clear and redetect; masked
+evidence (contributors, URL Inspection, audit findings, recorded M6 changes) and deterministic investigation steps that
+never name a cause; optional AI explanation (`seo-ai` kind `event`, prompt `ai-v3`, `validate-event.ts`); statuses New,
+Investigating, Resolved, Ignored with append-only history; manual investigation tasks (source `performance_event`);
+Monitoring tab, open-alert count, monitored pages and keyword topic groups, custom range up to 365 days.
+
+**Validation:** detection, the alert lifecycle and tasks only on the synthetic organization
+(`docs/testing/monitoring-local.md`): seed results match the expected table (decline 4 alerts, improvement 6, stable,
+low volume, missing days, new site and revoked as documented; the second engine run updates instead of duplicating).
+The only real property has no impressions (the zero-traffic path). No live AI explanation was generated: the synthetic
+projects have no AI authorization.
+
+**Regression (2026-12-14):**
+
+| Check | Result |
+|---|---|
+| Typecheck (`npm run lint`), build | clean (existing chunk-size warning only) |
+| Deno check, all eight Edge Functions | clean |
+| Unit | 745/745 |
+| pgTAP | 1324/1324, 28 files |
+| HTTP probes | 25/25 (Edge Functions served with the `dev:backend` environment, without Inngest) |
+| Secret scan (tracked files) | clean |
+| E2E default suite (3 workers) | 264 passed, 23 failed, 64 skipped (opt-in live specs) |
+| The 23, after the fix below | 21 passed; the other 2 passed again with 1 worker |
+| Monitoring workflow (`--project=monitoring`, opt-in, after a re-seed) | 6/6 |
+
+The 23 failures came from the E2E read-only guard (`tests/e2e/authenticated/support.ts`): the new read RPCs
+`seo_monitoring_status`, `seo_events`, `seo_event` and `seo_monitored` (all `stable`, security invoker) were missing from
+its allowlist of POST reads, so every page that shows the open-alert count was flagged as a write. They are now listed.
+The 2 that failed again (WordPress connection panel and the workspace still loading) are the known slow-Edge-runtime
+symptom and passed alone.
+
+Backup before the migrations: `20261213T095437Z` (verified). Spend this session: zero; no Firecrawl, Gemini or Google
+request was made (the Inngest scheduler was not running).
+
+**Review corrections (2026-12-14, migration `20261222090200`, backup before it `20261214T150252Z`, verified):**
+1. *Stale evaluations.* Each evaluation takes a generation (`seo_monitoring_begin`) before loading its inputs.
+   `seo_store_monitoring` refuses, under its project lock, an older generation or older data, and returns
+   `stale: true` with no change to events, occurrences, clearing or state.
+2. *Manual evaluation.* The read-then-run cooldown is replaced by an atomic reservation (`seo_monitoring_reserve`,
+   one insert-or-update with a token). A failure releases the reservation by token; a crash lets it expire after the
+   interval.
+3. *Scheduled organization limit.* `seo_create_sync_run` did **not** enforce the 10-per-organization limit; only
+   `seo_monitoring_due` filtered on it. A pgTAP test showed an 11th scheduled run being created. It is now counted at
+   creation under a per-organization advisory lock (`SL002`), and the scheduler skips `SL002` like `SL001`.
+4. *AI explanation.* Documented as heuristic (architecture §6, ADR 0010); the deterministic evidence stays the source
+   of truth. No feature change.
+
+Targeted tests after the corrections:
+
+| Check | Result |
+|---|---|
+| Typecheck | clean |
+| Unit: `seo-monitoring`, `seo-search-console-handler`, `ai-event` | 43/43 (new: out-of-order run, simultaneous requests, release on failure) |
+| pgTAP, all files (the sync-run function is shared with M5) | 1350/1350, 28 files (new: generations, stale refusal, reservations, `SL002`) |
+| HTTP probes, `monitoring-boundary` | 7/7 (new: 10 simultaneous reservations give exactly 1 token; 12 simultaneous scheduled runs in one organization give 10 runs and 2 `SL002`) |
+| Deno check: `search-console`, `inngest`, `seo-ai` | clean |
+| Synthetic re-seed through the real engine | all 7 scenarios as expected; no sequential run refused as stale |
+
+Not re-run after the corrections: the build, the default E2E suite and the browser workflow. The corrections change no
+frontend code: the client schema ignores the new `stale` field.
+
+**Still to validate live:** detection, alerts and tasks on a real property with traffic, a live AI explanation of an
+alert, and the hourly scheduler against Google on a deployed stack.
 
 ## M6 WordPress integration and action engine (2026-12-13): COMPLETE FOR LOCAL DEVELOPMENT
 
@@ -1672,8 +1745,19 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
    - a privacy notice.
 
    None is needed for local development.
+7. **M7 release gates:**
+   - hosted migrations `20261222090000/090100/090200`;
+   - the `search-console`, `seo-ai` and `inngest` deploys (the hourly schedule calls Google Search Console for every due
+     project);
+   - a production encryption key;
+   - a paid AI tier, if the alert explanation is offered beyond the owner's demonstration project.
+
+   Each needs explicit approval.
 
 ## Exact next actionable step
+
+**M7 (2026-12-14):** committed locally, not pushed. M8 is not started. The live validations listed in the M7
+section wait for a property with traffic and for the release gates. Earlier items below still stand.
 
 After 2026-12-11 18:02 UTC (when the rolling AI limit frees attempts), finish the live AI checks within the limit:
 1. strategy;

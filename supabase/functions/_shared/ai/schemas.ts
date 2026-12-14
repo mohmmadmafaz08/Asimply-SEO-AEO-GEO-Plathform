@@ -93,8 +93,24 @@ export const planSchema = z.object({
   }), 12),
 });
 
+/** Explanation of one performance event (M7). Facts and hypotheses are separate fields; causes are never stated as fact. */
+export const eventSchema = z.object({
+  what_happened: text(800).describe('What changed, for which page, query or the whole site, quoting the figures of E1.'),
+  what_happened_refs: refs,
+  timing: text(400).describe('When: the compared periods and when the change was detected.'),
+  affected: list(z.object({ text: text(400), evidence: refs }), 6).describe('Up to 6 pages, queries, devices or countries most affected.'),
+  evidence_points: list(z.object({ text: text(500), evidence: refs }), 8).describe('Up to 8 observations from the evidence, facts only.'),
+  possible_explanations: list(z.object({
+    explanation: text(500).describe('A hypothesis worded with "may" or "could", never as a fact.'),
+    how_to_check: text(500).describe('How a person can confirm or rule it out.'),
+    evidence: refs,
+  }), 5),
+  next_steps: list(recommendationSchema, 3),
+  unknowns: list(text(300), 5).describe('Up to 5 things the available data cannot tell.'),
+});
+
 export const OUTPUT_SCHEMAS = { summary: summarySchema, copilot: copilotSchema, optimize: optimizeSchema, strategy: strategySchema,
-  plan: planSchema } as const;
+  plan: planSchema, event: eventSchema } as const;
 export type AiKind = keyof typeof OUTPUT_SCHEMAS;
 export type AiOutput<K extends AiKind> = z.output<(typeof OUTPUT_SCHEMAS)[K]>;
 

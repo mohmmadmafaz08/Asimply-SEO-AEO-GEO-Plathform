@@ -5,6 +5,8 @@ import { PerformanceTab } from './tabs/PerformanceTab';
 import { KeywordsTab } from './tabs/KeywordsTab';
 import { PagesTab } from './tabs/PagesTab';
 import { OpportunitiesTab } from './tabs/OpportunitiesTab';
+import { MonitoringTab } from './tabs/MonitoringTab';
+import { EventDetail } from './monitoring/EventDetail';
 import { QueryDetail } from './details/QueryDetail';
 import { PageDetail } from './details/PageDetail';
 import { RecommendationDetail } from './details/RecommendationDetail';
@@ -14,14 +16,16 @@ export function SeoTabBody({ tab, view }: { tab: SeoTabId; view: SeoView }) {
     : tab === 'keywords' ? <KeywordsTab view={view} />
     : tab === 'pages' ? <PagesTab view={view} />
     : tab === 'opportunities' ? <OpportunitiesTab view={view} />
+    : tab === 'monitoring' ? <MonitoringTab view={view} />
     : <OverviewTab view={view} />;
   return (
     <>
       {body}
-      {/* Details open over any tab from the URL (?query=, ?page=, ?rec=), so they can be linked. */}
+      {/* Details open over any tab from the URL (?query=, ?page=, ?rec=, ?event=), so they can be linked. */}
       <QueryDetail view={view} />
       <PageDetail view={view} />
       <RecommendationDetail view={view} />
+      <EventDetail view={view} />
     </>
   );
 }

@@ -6,6 +6,7 @@ import { lastFinalDate, reportingRange, formatRange } from '../dateRange';
 import { formatCount, formatCtr, formatPosition } from '../format';
 import { seoPath } from '../seoParams';
 import { useGscConfigured, useSeoPerformance, useSeoStatus } from '../useSeo';
+import { useMonitoringStatus } from '../monitoring/useMonitoring';
 import { connectionText } from './SeoHeader';
 import { indexingSummary, isUnseen } from './NoVisibility';
 import { MeasuredLabel } from './primitives';
@@ -38,6 +39,8 @@ export function SeoOverviewCard({ projectId }: { projectId: string }) {
   const connection = status.data?.connection ?? null;
   const notConfigured = configured.data === false && (!connection || connection.status === 'disconnected');
   const open = status.data?.insights?.recommendations_open;
+  const monitoring = useMonitoringStatus(projectId);
+  const alerts = monitoring.data ? monitoring.data.alerts.new + monitoring.data.alerts.investigating : 0;
 
   return (
     <Section title="Search visibility" meta={scope && <MeasuredLabel>Measured</MeasuredLabel>}
@@ -58,6 +61,9 @@ export function SeoOverviewCard({ projectId }: { projectId: string }) {
                 ? `Search Console, ${formatRange(scope.range.start, scope.range.end)}` : connectionText(status.data)}
               {open !== undefined && (
                 <> · <Link to={seoPath(projectId, 'opportunities')} className="hover:underline">{open} open {open === 1 ? 'opportunity' : 'opportunities'}</Link></>
+              )}
+              {alerts > 0 && (
+                <> · <Link to={seoPath(projectId, 'monitoring')} className="hover:underline">{alerts} open {alerts === 1 ? 'alert' : 'alerts'}</Link></>
               )}
             </p>
           </div>

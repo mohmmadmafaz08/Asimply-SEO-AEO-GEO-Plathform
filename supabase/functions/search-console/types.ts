@@ -3,6 +3,8 @@ import type { GoogleConfig } from '../_shared/seo/google/config.ts';
 import type { TokenResponse } from '../_shared/seo/google/oauth.ts';
 import type { InspectionResult } from '../_shared/seo/google/url-inspection.ts';
 import type { ThresholdOverrides } from '../_shared/seo/insights/thresholds.ts';
+import type { MonitoringSummary } from '../_shared/seo/monitoring/run.ts';
+import type { MonitoringOverrides } from '../_shared/seo/monitoring/thresholds.ts';
 import type { PermissionLevel, PropertyType } from '../_shared/seo/property-match.ts';
 
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
@@ -77,6 +79,17 @@ export type SearchConsoleDeps = {
   storeInspection: (projectId: string, pageKey: string, subject: string, result: InspectionResult) => Promise<DbResult<null>>;
   inspectionFailed: (projectId: string, pageKey: string, code: string) => Promise<void>;
   saveSettings: (projectId: string, thresholds: ThresholdOverrides, subject: string) => Promise<DbResult<null>>;
+  /** Monitoring schedule and thresholds (role re-checked in SQL: MS001). */
+  saveMonitoring: (projectId: string, input: { enabled: boolean; frequency: 'daily' | 'every_3_days' | 'weekly'; thresholds: MonitoringOverrides },
+    subject: string) => Promise<DbResult<null>>;
+  /** Alert status change with history (MS001: role; P0002: not in this project). */
+  setEventStatus: (projectId: string, eventId: string, status: 'new' | 'investigating' | 'resolved' | 'ignored', subject: string,
+    note: string | null) => Promise<DbResult<{ changed: boolean }>>;
+  /** Claims a manual evaluation atomically (seo_monitoring_reserve): of simultaneous requests one gets a token. */
+  reserveEvaluation: (projectId: string, intervalSeconds: number) => Promise<DbResult<{ reserved: boolean; token: string | null }>>;
+  /** Gives a reservation back after a failed evaluation (only that token's own reservation). */
+  releaseEvaluation: (projectId: string, token: string) => Promise<void>;
+  evaluateMonitoring: (projectId: string) => Promise<MonitoringSummary>;
 
   exchangeCode: (config: GoogleConfig, code: string, verifier: string, redirectUri: string) => Promise<TokenResponse>;
   refreshAccessToken: (config: GoogleConfig, refreshToken: string) => Promise<string>;

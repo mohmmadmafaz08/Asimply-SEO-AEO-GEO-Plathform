@@ -105,7 +105,12 @@ INSERT INTO expected_reads VALUES
   ('seo_keyword_intents', 'project_id,organization_id,keyword,keyword_hash,intent,signals,classifier_version,classified_at'),
   ('seo_keyword_ideas', 'id,project_id,organization_id,run_id,position,phrase,phrase_hash,cluster,kind,coverage,target_page_id,missing_terms,ideas_version,created_at'),
   ('seo_recommendations', 'id,project_id,organization_id,fingerprint,type,engine_version,status,priority,priority_basis,subject_kind,subject_query,subject_topic,subject_page_key_hash,subject_page_display,audit_page_id,title,explanation,next_action,limitations,evidence_display,sources,period_start,period_end,compare_start,compare_end,first_detected_at,last_detected_at,effort,validation,related'),
-  ('seo_saved_keywords', 'id,project_id,organization_id,keyword,keyword_hash,source,tags,created_by,created_at,updated_at'),
+  ('seo_monitored_pages', 'id,project_id,organization_id,page_key,created_by,created_at'),
+  ('seo_monitoring_settings', 'project_id,organization_id,enabled,frequency,thresholds,updated_at'),
+  ('seo_monitoring_state', 'project_id,organization_id,rule_version,evaluated_at,outcome,detail,data_through,current_start,current_end,baseline_start,baseline_end,subjects_evaluated,events_opened,events_updated,events_cleared,thresholds'),
+  ('seo_performance_event_history', 'id,event_id,project_id,organization_id,kind,from_status,to_status,actor_is_asimply,actor_hash,note,task_id,created_at'),
+  ('seo_performance_events', 'id,project_id,organization_id,fingerprint,rule_version,scope,metric,direction,subject_key,subject_query,subject_page_display,monitored,severity,severity_basis,status,condition,persistence,current_start,current_end,baseline_start,baseline_end,previous_value,current_value,absolute_change,relative_change,days_consistent,data_as_of,evidence_display,occurrences,first_detected_at,last_detected_at,cleared_at,status_changed_at'),
+  ('seo_saved_keywords', 'id,project_id,organization_id,keyword,keyword_hash,source,tags,created_by,created_at,updated_at,topic_group,target_page_key'),
   ('seo_settings', 'project_id,organization_id,thresholds,updated_at'),
   ('site_verifications', 'id,project_id,method,status,attempts,last_error,last_checked_at,verified_at,expires_at,created_at'),
   ('verification_audit_log', 'id,project_id,organization_id,action,actor_user_id,verification_id,details,created_at');
@@ -137,8 +142,8 @@ SELECT is(
        CASE WHEN has_table_privilege('authenticated', c.oid, 'DELETE') THEN 'delete' END,
        CASE WHEN has_table_privilege('authenticated', c.oid, 'TRUNCATE,REFERENCES,TRIGGER') THEN 'other' END) AS privs) x
    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'f', 'p') AND privs <> ''),
-  'business_contexts:insert,update | organization_members:insert | organizations:insert,update | projects:insert,update | seo_saved_keywords:insert,update,delete',
-  'authenticated writes only workspace rows (organization creation, projects, business contexts, saved keywords; all under RLS), no analysis data');
+  'business_contexts:insert,update | organization_members:insert | organizations:insert,update | projects:insert,update | seo_monitored_pages:insert,delete | seo_saved_keywords:insert,update,delete',
+  'authenticated writes only workspace rows (organization creation, projects, business contexts, saved keywords, monitored pages; all under RLS), no analysis data');
 SELECT is((SELECT count(*)::integer FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'f', 'p')
              AND (has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -163,7 +168,7 @@ SELECT is(
   || 'audit_finding_facets(uuid,uuid,jsonb), audit_finding_pages(uuid,uuid,uuid,jsonb,text,integer), audit_findings(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_history(uuid,jsonb,text,integer), audit_link_referrers(uuid,uuid,bigint,text,integer), audit_link_target(uuid,uuid,bigint), audit_link_targets(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text), '
-  || 'seo_candidates(uuid,jsonb,text,text,integer), seo_changes(uuid,text,text,text,date,date,date,date,integer,text,integer), seo_keyword_ideas(uuid), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
+  || 'seo_candidates(uuid,jsonb,text,text,integer), seo_changes(uuid,text,text,text,date,date,date,date,integer,text,integer), seo_event(uuid,uuid), seo_events(uuid,jsonb,text,integer), seo_keyword_ideas(uuid), seo_monitored(uuid,date,date,date,date), seo_monitoring_status(uuid), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
   || 'seo_performance(uuid,text,date,date,date,date), seo_query(uuid,text,text,date,date,date,date), seo_recommendation(uuid,uuid), seo_recommendation_list(uuid,jsonb,text,integer), '
   || 'seo_rows(uuid,text,text,date,date,date,date,jsonb,text,text,integer), seo_saved_keywords_list(uuid,text,date,date,date,date,jsonb,text,integer), seo_status(uuid)',
   'authenticated executes only the audit and SEO reads, organization creation and the RLS membership helper');

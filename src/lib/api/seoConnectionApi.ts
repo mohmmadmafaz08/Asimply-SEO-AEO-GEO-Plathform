@@ -10,7 +10,7 @@ import { uuidSchema } from './workspaceDataSchema';
 
 const errorSchema = z.object({ success: z.literal(false), error: z.object({ code: z.string(), message: z.string() }) });
 
-async function invoke<T>(body: Record<string, unknown>, schema: z.ZodType<T>, fallback: string): Promise<ApiResult<T>> {
+export async function invoke<T>(body: Record<string, unknown>, schema: z.ZodType<T>, fallback: string): Promise<ApiResult<T>> {
   try {
     const { data, error } = await getSupabaseClient().functions.invoke('search-console', { body });
     if (error) {

@@ -34,6 +34,10 @@ export function sourceLink(projectId: string, task: Pick<SeoTask, 'source' | 'so
       return task.page_key_hex && DIGEST.test(task.page_key_hex)
         ? { text: 'Open the page and its saved suggestions', href: seoPath(projectId, 'pages', undefined, { page: task.page_key_hex }) }
         : null;
+    case 'performance_event':
+      return task.source_ref && UUID.test(task.source_ref)
+        ? { text: 'Open the alert in SEO Intelligence', href: seoPath(projectId, 'monitoring', undefined, { event: task.source_ref }) }
+        : null;
     default:
       return null;
   }
