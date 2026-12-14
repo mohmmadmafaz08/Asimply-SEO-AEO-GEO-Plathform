@@ -26,6 +26,8 @@ export type SyncDeps = {
   nonRetriable: (error: SyncError) => Error;
   refreshInsights?: (projectId: string) => Promise<unknown>;
   evaluateMonitoring?: (projectId: string) => Promise<unknown>;
+  /** M8: re-assesses the official updates for the project on the new data. */
+  assessUpdates?: (projectId: string) => Promise<unknown>;
 };
 
 const DIMENSIONS: Record<DimensionSet, GscDimension[]> = {
@@ -178,6 +180,17 @@ export async function runGscSync(input: { runId: string }, step: SyncStepRunner,
       try {
         await deps.evaluateMonitoring?.(run.projectId);
         return 'evaluated';
+      } catch {
+        return 'failed';
+      }
+    });
+  }
+  if (deps.assessUpdates) {
+    // Impact assessments are derived data: each stores its own outcome; a failure leaves the previous ones.
+    summary.updates = await step.run('update-impact', async () => {
+      try {
+        await deps.assessUpdates?.(run.projectId);
+        return 'assessed';
       } catch {
         return 'failed';
       }

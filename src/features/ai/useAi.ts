@@ -17,8 +17,8 @@ export function useAiStatus(projectId: string) {
 export function useLatestGeneration<K extends StoredKind>(projectId: string, kind: K, pageKey: string | null = null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.aiLatest(projectId, kind, pageKey),
-    // optimize needs a page and event an alert (both passed as the subject); the other kinds have none.
-    enabled: enabled && ((kind !== 'optimize' && kind !== 'event') || pageKey !== null),
+    // optimize needs a page, event an alert and recovery an update (passed as the subject); the other kinds have none.
+    enabled: enabled && ((kind !== 'optimize' && kind !== 'event' && kind !== 'recovery') || pageKey !== null),
     queryFn: async () => unwrap(await getLatestGeneration(projectId, kind, pageKey ?? undefined), 'Could not load the stored AI result.').generation,
   });
 }

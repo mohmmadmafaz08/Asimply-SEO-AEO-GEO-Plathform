@@ -19,7 +19,7 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M7 are built for local development (M7 is the latest; no later milestone is
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M8 are built for local development (M8 is the latest; no later milestone is
   started). M1–M4 in detail: M4 is complete for local development (M4.9 real-world
   validation, architecture §15.11) but not production-ready (open release gates are listed in the status document).
 - M5 SEO Intelligence (Google Search Console) is built for local development and validated with fixtures only:
@@ -68,6 +68,22 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
   - Store evaluations only through `seo_store_monitoring` with a generation from `seo_monitoring_begin`, taken before
     the inputs load; never bypass its stale check. Manual re-evaluation claims `seo_monitoring_reserve`.
   - The hourly scheduler syncs every due project with an active connection, which calls Google Search Console.
+- M8 Google algorithm updates (`docs/architecture/m8-algorithm-updates.md`, ADR 0011) is built for local development.
+  Directional results are validated on the synthetic organization in `docs/testing/algorithm-updates-local.md`;
+  the real property has too little data and is assessed as insufficient data.
+  - The only update source is Google's Search Status Dashboard feed. Never add, edit or seed an announcement by hand,
+    and never list industry speculation. `search_updates` is global and must never hold tenant data.
+  - Impact rules are deterministic (`impact-v1`, `_shared/seo/updates/impact/`). Bump `IMPACT_ENGINE_VERSION`
+    on any window, threshold, class or recovery rule change. Never evaluate incomplete windows, never treat
+    missing days as zero, and never score.
+  - Never attribute a cause to an update, in code, copy or AI output. Competitors, backlinks, penalties and ranking
+    factors are listed as not measured. Never call a site "recovered".
+  - Store assessments only through `seo_store_update_assessments` with a generation from `seo_monitoring_begin`.
+    Manual assessments claim `seo_impact_reserve`. Ingestion holds the `search_updates_sync_begin` lease.
+  - Recovery items become ordinary `seo_tasks` (source `algorithm_update`). Only M6 title and meta description
+    items are executable. Nothing changes a website automatically.
+  - The AI Recovery Advisor is `seo-ai` kind `recovery`, `PROMPT_VERSION` `ai-v4`, under the same gates and
+    limits as M5.
 - Full-site analysis is off by default. It runs only on a local stack with `ANALYSIS_SITE_SCOPE=local` (functions)
   and `VITE_SITE_ANALYSIS=local` (build); the server check in `start-analysis` is the gate, never the button. Do not
   enable it for hosted environments without approval. Real-provider runs (`tests/e2e/live/`, opt-in) spend

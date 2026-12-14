@@ -70,6 +70,11 @@ async function createTask(context: ProjectContext, body: Extract<ItemRequest, { 
     const linked = await context.deps.store.eventTaskCreated(context.project.id, body.from.eventId, created.value.id, context.subject);
     if (!linked.ok) return unavailable('link the task to the alert');
   }
+  if (body.from.type === 'recovery') {
+    // Idempotent: the recommendation records its task; a dismissed one is never converted (taskFrom returns null).
+    const linked = await context.deps.store.recoveryTaskCreated(context.project.id, body.from.updateId, body.from.key, created.value.id, context.subject);
+    if (!linked.ok) return unavailable('link the task to the recovery recommendation');
+  }
   return jsonResponse({ success: true, ...created.value });
 }
 

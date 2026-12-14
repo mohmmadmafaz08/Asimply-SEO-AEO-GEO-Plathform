@@ -206,6 +206,20 @@ export function createSeoAiStore(db: ReturnType<typeof getServiceSupabase>): Seo
       const { error } = await db.rpc('seo_event_task_created', { p_project_id: projectId, p_event_id: eventId, p_task_id: taskId, p_actor: actor });
       return error ? err(error) : ok(null);
     },
+    updateEvidence: async (projectId, updateId) => {
+      const { data, error } = await db.rpc('seo_update_ai_evidence', { p_project_id: projectId, p_update_id: updateId });
+      return error ? err(error) : ok(data ?? null);
+    },
+    recoveryState: async (projectId, updateId, key) => {
+      const { data, error } = await db.from('seo_recovery_items').select('status,action_override').eq('project_id', projectId)
+        .eq('update_id', updateId).eq('item_key', key).maybeSingle();
+      if (error) return err(error);
+      return ok(data ? { status: String(data.status), actionOverride: typeof data.action_override === 'string' ? data.action_override : null } : null);
+    },
+    recoveryTaskCreated: async (projectId, updateId, key, taskId, actor) => {
+      const { error } = await db.rpc('seo_recovery_task_created', { p_project_id: projectId, p_update_id: updateId, p_key: key, p_task_id: taskId, p_actor: actor });
+      return error ? err(error) : ok(null);
+    },
     pageUrl: async (projectId, pageKey) => {
       const audit = await db.from('analysis_pages').select('url').eq('project_id', projectId).eq('url_key_hash', bytea(pageKey))
         .order('fetched_at', { ascending: false }).limit(1).maybeSingle();

@@ -21,7 +21,7 @@ export function projectId(): string {
 
 const READ_ONLY_RPC = new RegExp('^/rest/v1/rpc/(audit_(run_overview|finding_facets|findings|finding|finding_pages|pages|page|link_targets|link_referrers|history|compare)'
   + '|seo_(status|performance|keyword_ideas|rows|query|pages|page|candidates|saved_keywords_list|recommendation_list|recommendation'
-  + '|monitoring_status|events|event|monitored))$');
+  + '|monitoring_status|events|event|monitored|search_updates|search_update))$');
 
 /**
  * Skips signed-in specs only when credentials are not configured, and makes every test

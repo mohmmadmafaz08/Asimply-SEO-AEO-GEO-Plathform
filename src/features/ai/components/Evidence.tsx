@@ -7,7 +7,8 @@ const TYPE_LABELS: Record<string, string> = {
   site: 'Website', business: 'Business context', audit: 'Website Audit', page: 'Audited page', finding: 'Audit finding',
   search_totals: 'Search Console', query: 'Search query', search_page: 'Search Console page', recommendation: 'Opportunity',
   inspection: 'URL Inspection', candidate: 'Phrase on the site', performance_event: 'Monitoring alert', event_contributor: 'Search Console change',
-  website_change: 'Website change (Asimply)',
+  website_change: 'Website change (Asimply)', search_update: 'Official Google update', update_impact: 'Impact assessment',
+  update_contributor: 'Search Console change', investigation: 'Investigation', recovery_item: 'Recovery recommendation',
 };
 
 /** The evidence an AI item cites, each linked to the screen where it can be checked. */

@@ -35,15 +35,16 @@ async function status(context: ProjectContext): Promise<Response> {
   });
 }
 
-/** The subject of a stored result: the page for optimize, the event for event, none otherwise. */
-function subjectFor(kind: string, pageKey: string | undefined, eventId: string | undefined): string | null {
+/** The subject of a stored result: the page for optimize, the event for event, the update for recovery, none otherwise. */
+function subjectFor(kind: string, pageKey: string | undefined, eventId: string | undefined, updateId?: string): string | null {
   if (kind === 'event') return eventId ?? null;
+  if (kind === 'recovery') return updateId ?? null;
   if (kind !== 'optimize') return '';
   return pageKey ?? null;
 }
 
-const SUBJECT_REQUIRED = (kind: string) => (kind === 'event'
-  ? failure(400, 'EVENT_REQUIRED', 'An alert is required.') : failure(400, 'PAGE_REQUIRED', 'A page is required.'));
+const SUBJECT_REQUIRED = (kind: string) => (kind === 'event' ? failure(400, 'EVENT_REQUIRED', 'An alert is required.')
+  : kind === 'recovery' ? failure(400, 'UPDATE_REQUIRED', 'An algorithm update is required.') : failure(400, 'PAGE_REQUIRED', 'A page is required.'));
 
 async function ask(context: ProjectContext, body: Extract<AiRequest, { action: 'ask' }>): Promise<Response> {
   const store = context.deps.store;
@@ -82,19 +83,19 @@ export async function runAiAction(context: ProjectContext, body: AiRequest): Pro
     case 'status':
       return status(context);
     case 'latest': {
-      const subject = subjectFor(body.kind, body.pageKey, body.eventId);
+      const subject = subjectFor(body.kind, body.pageKey, body.eventId, body.updateId);
       if (subject === null) return SUBJECT_REQUIRED(body.kind);
       const latest = await store.latest(context.project.id, body.kind, subject);
       if (!latest.ok) return unavailable('load the stored AI result');
       if (!latest.value) return jsonResponse({ success: true, generation: null });
       return jsonResponse({ success: true,
-        generation: generationView(await withStaleness(context, latest.value, body.pageKey ?? null, body.eventId ?? null)) });
+        generation: generationView(await withStaleness(context, latest.value, body.pageKey ?? null, body.eventId ?? null, body.updateId ?? null)) });
     }
     case 'generate': {
-      const subject = subjectFor(body.kind, body.pageKey, body.eventId);
+      const subject = subjectFor(body.kind, body.pageKey, body.eventId, body.updateId);
       if (subject === null) return SUBJECT_REQUIRED(body.kind);
       const result = await generate(context, { kind: body.kind, subjectKey: subject, pageKey: body.pageKey ?? null,
-        eventId: body.kind === 'event' ? body.eventId ?? null : null });
+        eventId: body.kind === 'event' ? body.eventId ?? null : null, updateId: body.kind === 'recovery' ? body.updateId ?? null : null });
       if (!result.ok) return result.response;
       return jsonResponse({ success: true, cached: result.cached, generation: generationView({ ...result.record, stale: false }) });
     }

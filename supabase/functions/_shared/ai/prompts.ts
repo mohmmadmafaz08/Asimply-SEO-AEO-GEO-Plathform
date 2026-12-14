@@ -3,7 +3,7 @@
 // the prompts, the output schemas or the output validation: it is part of the cache key of stored generations.
 import type { AiKind } from './schemas.ts';
 
-export const PROMPT_VERSION = 'ai-v3';
+export const PROMPT_VERSION = 'ai-v4';
 
 const SYSTEM = `You are the SEO analyst inside Asimply, a product that helps a business improve its website for search.
 You write for the business owner: plain language, specific to their services, locations and audience.
@@ -50,6 +50,14 @@ check it. Never state a cause as fact: Asimply cannot see Google algorithm updat
 behaviour, and a website change recorded near the same time is a lead to check, not proof. Search Console clicks are not
 website visits, and average position is not a live ranking. Suggest up to 3 next steps a person can carry out and
 verify, and list what the data cannot tell.`,
+  recovery: `Advise on the SUBJECT UPDATE, an official Google update, for this site. Asimply's deterministic assessment (A1)
+is the source of truth: restate its outcome and figures, never reinterpret them. Separate three things: facts (what the
+evidence shows), hypotheses (possible explanations, each worded with "may" or "could", with how to check it) and actions
+(concrete steps, preferring the recovery recommendations RI*). Google does not report how an update affected a site, so
+never say what an update targets or rewards, never name ranking factors, and never state that the site was penalized
+(checking Manual actions is fine). Asimply has no competitor, backlink, revenue or lead data. Never give a recovery
+timeline, never promise traffic or rankings, and never say the site recovered. If the assessment is pending or has
+insufficient data, say so and keep actions to checks and waiting for data.`,
 };
 
 export type PromptInput = { kind: AiKind; evidenceJson: string; limitations: string[]; question?: string; subjectRef?: string;
@@ -57,7 +65,7 @@ export type PromptInput = { kind: AiKind; evidenceJson: string; limitations: str
 
 export function buildPrompt(input: PromptInput): { system: string; prompt: string } {
   const parts = [`TASK\n${TASKS[input.kind]}`];
-  if (input.subjectRef) parts.push(`SUBJECT ${input.kind === 'event' ? 'EVENT' : 'PAGE'}\nThe evidence item with ref ${input.subjectRef}.`);
+  if (input.subjectRef) parts.push(`SUBJECT ${input.kind === 'event' ? 'EVENT' : input.kind === 'recovery' ? 'UPDATE' : 'PAGE'}\nThe evidence item with ref ${input.subjectRef}.`);
   if (input.history?.length) {
     parts.push(`EARLIER CONVERSATION (context only)\n${input.history.map((turn) => `${turn.role}: ${turn.content}`).join('\n')}`);
   }

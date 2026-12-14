@@ -32,6 +32,7 @@ export const evidenceLinkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('audit'), runId: z.string().uuid() }),
   z.object({ kind: z.literal('seo_performance') }),
   z.object({ kind: z.literal('seo_event'), id: z.string().uuid() }),
+  z.object({ kind: z.literal('seo_update'), id: z.string().uuid() }),
   z.object({ kind: z.literal('business_context') }),
   z.object({ kind: z.literal('none') }),
 ]).catch({ kind: 'none' });
@@ -107,13 +108,23 @@ export const eventOutputSchema = z.object({
   ...common,
 });
 
+/** Recovery advice for one assessed update (M8): facts, hypotheses and actions are separate; causes are never stated as fact. */
+export const recoveryOutputSchema = z.object({
+  summary: text, summary_refs: refs,
+  facts: list(z.object({ text, evidence: refs })),
+  hypotheses: list(z.object({ hypothesis: text, how_to_check: text, evidence: refs })),
+  actions: list(z.object({ title: text, action: text, why: text, verification: text, priority: priority.catch('medium'), evidence: refs })),
+  cannot_tell: z.array(z.string()).catch([]),
+  ...common,
+});
+
 export const OUTPUT_SCHEMAS = { summary: summaryOutputSchema, copilot: copilotOutputSchema, optimize: optimizeOutputSchema,
-  strategy: strategyOutputSchema, plan: planOutputSchema, event: eventOutputSchema };
+  strategy: strategyOutputSchema, plan: planOutputSchema, event: eventOutputSchema, recovery: recoveryOutputSchema };
 export type AiKind = keyof typeof OUTPUT_SCHEMAS;
 export type AiOutput<K extends AiKind> = z.infer<(typeof OUTPUT_SCHEMAS)[K]>;
 
 export const generationSchema = z.object({
-  id: z.string().uuid(), kind: z.enum(['summary', 'copilot', 'optimize', 'strategy', 'plan', 'event']), output: z.record(z.string(), z.unknown()),
+  id: z.string().uuid(), kind: z.enum(['summary', 'copilot', 'optimize', 'strategy', 'plan', 'event', 'recovery']), output: z.record(z.string(), z.unknown()),
   sources: list(aiSourceSchema), provider: z.string(), model: z.string(), promptVersion: z.string(), evidenceAsOf: z.string().nullable(),
   createdAt: z.string(), finishedAt: z.string().nullable(), rejectedItems: z.number(), stale: z.boolean().nullable(),
 });
@@ -168,7 +179,7 @@ export const executionSchema = z.object({
 });
 export type TaskExecution = z.infer<typeof executionSchema>;
 
-export const TASK_SOURCES = ['ai_plan', 'recommendation', 'suggestion', 'manual', 'audit_finding', 'performance_event'] as const;
+export const TASK_SOURCES = ['ai_plan', 'recommendation', 'suggestion', 'manual', 'audit_finding', 'performance_event', 'algorithm_update'] as const;
 export const taskSchema = z.object({
   id: z.string().uuid(), source: z.enum(TASK_SOURCES), source_ref: z.string().nullable(), title: z.string(),
   action: z.string(), rationale: z.string().nullable(), evidence: z.array(z.unknown()).catch([]), page_display: z.string().nullable(),

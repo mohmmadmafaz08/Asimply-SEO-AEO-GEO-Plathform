@@ -13,6 +13,7 @@ export function evidenceHref(projectId: string, link: EvidenceLink): string | nu
     case 'audit': return auditPath(projectId, 'overview', { runId: link.runId });
     case 'seo_performance': return seoPath(projectId, 'performance');
     case 'seo_event': return seoPath(projectId, 'monitoring', undefined, { event: link.id });
+    case 'seo_update': return seoPath(projectId, 'updates', undefined, { update: link.id });
     case 'business_context': return projectPath(projectId, 'settings', 'business-context');
     case 'none': return null;
   }

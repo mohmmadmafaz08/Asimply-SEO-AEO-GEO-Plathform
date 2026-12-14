@@ -5,6 +5,7 @@ import type { InspectionResult } from '../_shared/seo/google/url-inspection.ts';
 import type { ThresholdOverrides } from '../_shared/seo/insights/thresholds.ts';
 import type { MonitoringSummary } from '../_shared/seo/monitoring/run.ts';
 import type { MonitoringOverrides } from '../_shared/seo/monitoring/thresholds.ts';
+import type { ImpactSummary } from '../_shared/seo/updates/impact/run.ts';
 import type { PermissionLevel, PropertyType } from '../_shared/seo/property-match.ts';
 
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
@@ -90,6 +91,14 @@ export type SearchConsoleDeps = {
   /** Gives a reservation back after a failed evaluation (only that token's own reservation). */
   releaseEvaluation: (projectId: string, token: string) => Promise<void>;
   evaluateMonitoring: (projectId: string) => Promise<MonitoringSummary>;
+  /** Claims a manual impact assessment atomically (seo_impact_reserve). */
+  reserveAssessment: (projectId: string, intervalSeconds: number) => Promise<DbResult<{ reserved: boolean; token: string | null }>>;
+  releaseAssessment: (projectId: string, token: string) => Promise<void>;
+  /** Assesses the official updates for the project from the stored data (M8). */
+  assessUpdates: (projectId: string) => Promise<ImpactSummary>;
+  /** A decision on a recovery recommendation (MS001: role; P0002: unknown item; RC001: a task exists). */
+  saveRecoveryItem: (projectId: string, input: { updateId: string; key: string; status: 'open' | 'dismissed'; actionText?: string; note?: string },
+    subject: string) => Promise<DbResult<null>>;
 
   exchangeCode: (config: GoogleConfig, code: string, verifier: string, redirectUri: string) => Promise<TokenResponse>;
   refreshAccessToken: (config: GoogleConfig, refreshToken: string) => Promise<string>;

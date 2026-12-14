@@ -8,6 +8,7 @@ export const SEO_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'performance', label: 'Search Performance' },
   { id: 'monitoring', label: 'Monitoring' },
+  { id: 'updates', label: 'Algorithm Updates' },
   { id: 'keywords', label: 'Keywords' },
   { id: 'pages', label: 'Pages' },
   { id: 'opportunities', label: 'Opportunities' },
@@ -23,6 +24,13 @@ export const CHANGE_KINDS = ['losses', 'gains', 'new', 'lost'] as const;
 /** Alert lists: open (new and investigating), resolved, ignored or all. */
 export const ALERT_VIEWS = ['open', 'resolved', 'ignored', 'all'] as const;
 export type AlertView = (typeof ALERT_VIEWS)[number];
+/** Algorithm updates (M8): the area of an open update, and the timeline filters. */
+export const UPDATE_AREAS = ['impact', 'investigation', 'recovery'] as const;
+export type UpdateArea = (typeof UPDATE_AREAS)[number];
+export const UPDATE_TYPES = ['all', 'core', 'spam', 'incident', 'other'] as const;
+export type UpdateTypeFilter = (typeof UPDATE_TYPES)[number];
+export const UPDATE_STATUSES = ['all', 'ongoing', 'completed'] as const;
+export type UpdateStatusFilter = (typeof UPDATE_STATUSES)[number];
 /** A custom range is at most this long (the longest preset). */
 export const MAX_CUSTOM_DAYS = 365;
 export type ChangeKindParam = (typeof CHANGE_KINDS)[number];
@@ -54,6 +62,10 @@ export type SeoSearch = {
   to: string | null;
   event: string | null;
   alerts: AlertView;
+  update: string | null;
+  area: UpdateArea;
+  utype: UpdateTypeFilter;
+  ustatus: UpdateStatusFilter;
 };
 
 const DIGEST = /^[0-9a-f]{64}$/;
@@ -79,6 +91,9 @@ export function parseSeoSearch(params: URLSearchParams): SeoSearch {
   const page = params.get('page');
   const rec = params.get('rec');
   const event = params.get('event');
+  const update = params.get('update');
+  const pick = <T extends string>(name: string, allowed: readonly T[], fallback: T): T =>
+    ((allowed as readonly string[]).includes(params.get(name) ?? '') ? (params.get(name) as T) : fallback);
   const from = params.get('from');
   const to = params.get('to');
   const custom = from !== null && to !== null && DATE.test(from) && DATE.test(to) && from <= to;
@@ -107,6 +122,10 @@ export function parseSeoSearch(params: URLSearchParams): SeoSearch {
     to: custom ? to : null,
     event: event && UUID.test(event) ? event : null,
     alerts: (ALERT_VIEWS as readonly string[]).includes(params.get('alerts') ?? '') ? (params.get('alerts') as AlertView) : 'open',
+    update: update && UUID.test(update) ? update : null,
+    area: pick('area', UPDATE_AREAS, 'impact'),
+    utype: pick('utype', UPDATE_TYPES, 'all'),
+    ustatus: pick('ustatus', UPDATE_STATUSES, 'all'),
   };
 }
 
@@ -114,7 +133,7 @@ export type SeoSearchChange = Partial<Record<keyof SeoSearch, string | string[] 
 
 const PARAM_NAMES: Partial<Record<keyof SeoSearch, string>> = { recType: 'rtype' };
 const DEFAULTS: Partial<Record<string, string>> = { days: '28', compare: 'previous', type: 'web', view: 'queries', status: 'open',
-  change: 'losses', cdim: 'query', alerts: 'open' };
+  change: 'losses', cdim: 'query', alerts: 'open', area: 'impact', utype: 'all', ustatus: 'all' };
 
 function encode(key: keyof SeoSearch, value: SeoSearchChange[keyof SeoSearch]): string | null {
   if (value === null || value === undefined || value === '') return null;

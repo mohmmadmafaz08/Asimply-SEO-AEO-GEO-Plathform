@@ -87,3 +87,27 @@ export function causeAttribution(sentence: string): ClaimProblem | null {
 export function isHedged(sentence: string): boolean {
   return HEDGE.test(sentence);
 }
+// Recovery advice (M8). Stricter than event explanations: the model may name the official update as a fact (it is in
+// the evidence), but never a ranking factor, what an update "targets" or "rewards", a penalty or manual action (except as
+// something to check), competitor activity (except that it is not measured), revenue or leads, a recovery timeline, or
+// that the site "recovered". Unhedged causal sentences are removed as for events. Heuristic: regular expressions catch
+// common phrasings, not every possible one; the deterministic assessment stays the source of truth.
+const RANKING_FACTOR = /\b(ranking (factor|signal)s?|algorithm (now )?(rewards?|penali[sz]es|favou?rs|prefers|targets|devalues|demotes)|(core|spam|google) update (targeted|targets|rewards?|rewarded|penali[sz]ed|penali[sz]es|hit|demoted|devalued|favou?red))\b/i;
+const PENALTY = /\b(penal(ty|ties|i[sz]ed|i[sz]ing)|manual actions?|demot(ed|ion)|sandbox(ed)?|blacklist(ed)?|de-?indexed by google)\b/i;
+const CHECK = /\b(check|verify|confirm|whether|rule out|look for|review)\b/i;
+const COMPETITOR = /\b(competitors?|competing (sites|websites|businesses))\b/i;
+const NO_DATA = /\b(no|not|cannot|can't|without|isn't|aren't)\b[^.]*\b(data|measured|visible|see|know|available)\b/i;
+const REVENUE = /\b(revenue|sales|leads?|conversions?|profit|income|roi|bookings|orders)\b/i;
+const TIMELINE = /\b((within|in|after|by)\s+(\d+|a few|several|one|two|three)\s+(days?|weeks?|months?)\b[^.]*\b(recover|return|regain|bounce back|come back)|recover(y|ed)?\s+(by|within|in)\s+\w+|next (core )?update\b[^.]*\brecover)/i;
+const RECOVERED = /\b(has|have|is|are|was|were)\s+(now\s+)?(fully\s+)?recovered\b/i;
+const SEASON = /\b(seasonal(ity)?|holiday)\b/i;
+
+export function recoveryAttribution(sentence: string): ClaimProblem | null {
+  if (RANKING_FACTOR.test(sentence)) return 'cause_attribution';
+  if (REVENUE.test(sentence)) return 'unavailable_metric';
+  if (TIMELINE.test(sentence) || RECOVERED.test(sentence)) return 'guarantee';
+  if (PENALTY.test(sentence) && !CHECK.test(sentence)) return 'cause_attribution';
+  if (COMPETITOR.test(sentence) && !NO_DATA.test(sentence)) return 'unavailable_metric';
+  if (HEDGE.test(sentence)) return null;
+  return CAUSE.test(sentence) || SEASON.test(sentence) ? 'cause_attribution' : null;
+}

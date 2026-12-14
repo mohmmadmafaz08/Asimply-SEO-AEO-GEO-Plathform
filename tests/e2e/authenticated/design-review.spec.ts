@@ -4,6 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { serveAiFixtures } from './ai-routes';
 import { serveAuditFixtures } from './fixture-routes';
 import { serveSeoFixtures } from './seo-routes';
+import { UPDATE_ID } from '../../fixtures/updates-fixtures';
 import { expectNoPageOverflow, projectId, useSignedInWorkspace } from './support';
 
 // Design gate for the signed-in app (DESIGN.md): every workspace route at every supported width must fit the viewport,
@@ -30,6 +31,10 @@ const SCREENS = [
   ['seo-overview', '/seo'],
   ['seo-performance', '/seo/performance'],
   ['seo-monitoring', '/seo/monitoring'],
+  ['seo-updates', '/seo/updates'],
+  ['seo-update-impact', `/seo/updates?update=${UPDATE_ID}`],
+  ['seo-update-investigation', `/seo/updates?update=${UPDATE_ID}&area=investigation`],
+  ['seo-update-recovery', `/seo/updates?update=${UPDATE_ID}&area=recovery`],
   ['seo-keywords', '/seo/keywords'],
   ['seo-strategy', '/seo/keywords?view=strategy'],
   ['seo-pages', '/seo/pages'],

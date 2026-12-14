@@ -54,12 +54,14 @@ export function getAiStatus(projectId: string): Promise<ApiResult<AiStatus>> {
 export type StoredKind = Exclude<AiKind, 'copilot'>;
 
 /**
- * The subject of a stored result: a page key for optimize, an alert (performance event) id for event, none otherwise.
+ * The subject of a stored result: a page key for optimize, an alert (performance event) id for event, an official update id for
+ * recovery, none otherwise.
  * Null when the subject is malformed for the kind.
  */
 function subjectArgs(kind: StoredKind, subject: string | undefined): Record<string, string> | null {
   if (subject === undefined) return {};
   if (kind === 'event') return uuidSchema.safeParse(subject).success ? { eventId: subject } : null;
+  if (kind === 'recovery') return uuidSchema.safeParse(subject).success ? { updateId: subject } : null;
   return DIGEST.test(subject) ? { pageKey: subject } : null;
 }
 
@@ -134,10 +136,13 @@ export type TaskSource =
   | { type: 'finding'; findingId: string }
   /** M7: an investigation task built on the server from a performance event (alert); linked to the alert once. */
   | { type: 'event'; eventId: string }
+  /** M8: a recovery recommendation of an assessed update (key: its stable item key); actionType only for a title or meta item. */
+  | { type: 'recovery'; updateId: string; key: string; actionType?: 'set_seo_title' | 'set_meta_description' }
   | { type: 'manual'; title: string; action: string; priority: 'high' | 'medium' | 'low'; horizon: 'now' | 'week' | 'month' };
 
 export function createTask(projectId: string, from: TaskSource) {
-  if ((from.type === 'finding' && !uuidSchema.safeParse(from.findingId).success) || (from.type === 'event' && !uuidSchema.safeParse(from.eventId).success)) {
+  if ((from.type === 'finding' && !uuidSchema.safeParse(from.findingId).success) || (from.type === 'event' && !uuidSchema.safeParse(from.eventId).success)
+    || (from.type === 'recovery' && (!uuidSchema.safeParse(from.updateId).success || !/^[a-z0-9_:.-]{1,120}$/.test(from.key)))) {
     return Promise.resolve(apiErr<{ id: string; created: boolean }>('INVALID_SOURCE', 'The task source is invalid.', false));
   }
   return invoke({ action: 'task_create', projectId, from }, success({ id: z.string().uuid(), created: z.boolean() }), 'Could not add the task.');

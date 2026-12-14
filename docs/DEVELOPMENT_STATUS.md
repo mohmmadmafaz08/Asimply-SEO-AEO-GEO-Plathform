@@ -3,6 +3,86 @@
 Last updated: 2026-12-14. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
+## M8 Google algorithm updates (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
+
+Design and as-built record `docs/architecture/m8-algorithm-updates.md`, ADR 0011, local validation
+`docs/testing/algorithm-updates-local.md`. Not production-ready: nothing is pushed or deployed. Migration
+`20261223090000_algorithm_updates.sql` is applied locally only (`supabase migration up --local`); backup before it
+`20261214T152537Z` (verified). **M8 commit: see the next status commit** (local `main`, not pushed).
+
+**Built:**
+- *Official update ingestion.* Google Search Status Dashboard feed (`incidents.json`) only. Records have stable IDs and
+  content-hash deduplication. Revisions are append-only (`search_update_revisions`). The sync lease is
+  `search_updates_sync_begin` / `_store` / `_sync_fail`, and sync state and freshness are kept in `search_update_sync`.
+  Ingestion runs every three hours (Inngest `seo-search-updates-sync`, `41 */3 * * *`) and on demand (`scripts/updates-local.ts ingest`). Nothing can be added by hand.
+- *Impact engine `impact-v1`.* Deterministic and never scored. It compares equal, weekday-aligned baseline, rollout and
+  post windows, with a final window of 28 days and early windows of 14 or 21 days. An ongoing rollout is pending, with
+  a preliminary comparison. Missing days give insufficient data, never zero. It reuses the M7 volume floors and change
+  threshold.
+  - Outcomes: decline, improvement, mixed, no material change, insufficient data, pending, not applicable (Discover).
+  - Breakdowns: pages, queries, devices, countries and monitored keywords, each with an overlap flag.
+  - Stored only through `seo_store_update_assessments`, with a generation from `seo_monitoring_begin`. The stale guard
+    refuses an older generation or older data. A manual run claims `seo_impact_reserve`, an atomic 120 s reservation.
+- *Investigation.* Items graded observed, supported, possible or insufficient, each with a source, relevance and
+  limitations. Competitors, backlinks, penalties and ranking factors are always listed as not measured. No cause is
+  ever attributed.
+- *Recovery plan inside the existing Action Plan.* Items are grouped immediate, short-term and monitoring. A user can
+  review, edit (note and action override), save, dismiss, or convert an item to an ordinary `seo_tasks` row (source
+  `algorithm_update`, deduplicated by source_ref). Only M6 title and meta description items can be executed. Nothing
+  changes a website automatically.
+- *Progress timeline.* Implementation events (tasks, applied changes) are kept separate from performance windows. The
+  copy never says "recovered".
+- *AI Recovery Advisor* (optional). `seo-ai` kind `recovery`, prompt `ai-v4`, validated by `validate-recovery.ts`
+  under the M5 gates and daily limits. The feature works fully without it.
+- *Frontend.* The SEO Intelligence tab "Algorithm Updates" has:
+  - a timeline with type and status filters, sync freshness and an honest insufficient-data message;
+  - a detail view with the official record, plus Impact (lazy chart with phase bands and a table view),
+    Investigation and Recovery areas;
+  - links to the SEO, Audit and Action Plan views.
+
+**Validation:**
+- *Real (official) data.* The feed was ingested twice: 12 inserted, then 12 unchanged.
+- *Real demonstration project, assessed with its real data* (12 assessed, 0 stale). Outcomes:
+  - December spam update and December core update: pending (core preliminary);
+  - November core update: insufficient data (low volume);
+  - the other updates: insufficient data (missing days);
+  - Discover: not applicable.
+  - No fabricated traffic was written to it.
+- *Synthetic data.* Organization "Algorithm validation (synthetic)", seven projects on `*.updates.test`, anchored on
+  the May 2026 core update (2026-05-21 to 06-02):
+  - decline, improvement, stable (no material change) and mixed all reached final assessments;
+  - missing days, short history and no traffic gave insufficient data;
+  - a second run stored 0 stale results.
+- *No live AI recovery advice was generated*, because the synthetic projects have no AI authorization. The validator
+  is covered by unit tests.
+
+**Regression (2026-12-14):**
+
+| Check | Result |
+|---|---|
+| Typecheck (`npm run lint`), build | clean (existing chunk-size warning only) |
+| Deno check, all eight Edge Functions | clean |
+| Unit | 777/777 |
+| pgTAP | 1428/1428, 29 files (new `seo_updates_test.sql`, 78) |
+| HTTP probes | 34/34 (new `updates-boundary`, 7; the sync row is restored afterwards) |
+| Secret scan (tracked and staged files) | clean |
+| E2E default suite (3 workers) | 287 passed, 4 failed, 72 skipped |
+| The 4, rerun | 3 passed (seo-update-recovery, seo-keywords, audit-real-data under load); settings-integrations (desktop) still fails |
+| Update design screens (`-g seo-update`, after the final copy changes) | 6 passed, 8 skipped by project rules |
+
+The remaining failure is not caused by M8. Its skeleton never clears: "Loading the WordPress connection"
+(`WordpressRow.tsx`) waits on the real `wordpress` Edge Function, which the E2E harness does not mock. This is the same
+slow-Edge-runtime symptom recorded for M7. M8 changed no settings, WordPress or routing code.
+
+**Limitations:**
+- The real property has too little traffic for a final assessment.
+- No live AI recovery call was made.
+- Only Google's official feed is a source; unconfirmed updates are never listed.
+- The build chunk-size warning is unchanged.
+
+Spend this session: zero. The only external requests were to Google's public status feed; there were no Firecrawl,
+Gemini or Search Console calls.
+
 ## M7 Search Console monitoring (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
 
 Design and as-built record `docs/architecture/m7-search-monitoring.md`, ADR 0010, local validation

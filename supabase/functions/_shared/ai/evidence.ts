@@ -5,13 +5,15 @@ import type { RawEvidence } from './evidence-schema.ts';
 import { cleanInput } from './sanitize.ts';
 
 export type EvidenceType = 'site' | 'business' | 'audit' | 'page' | 'finding' | 'search_totals' | 'query' | 'search_page' |
-  'recommendation' | 'inspection' | 'candidate' | 'performance_event' | 'event_contributor' | 'website_change';
+  'recommendation' | 'inspection' | 'candidate' | 'performance_event' | 'event_contributor' | 'website_change' | 'search_update' | 'update_impact'
+  | 'update_contributor' | 'investigation' | 'recovery_item';
 
 export type EvidenceLink =
   | { kind: 'seo_page'; key: string }
   | { kind: 'seo_query'; key: string }
   | { kind: 'seo_rec'; id: string }
   | { kind: 'seo_event'; id: string }
+  | { kind: 'seo_update'; id: string }
   | { kind: 'audit_finding'; runId: string; id: string }
   | { kind: 'audit'; runId: string }
   | { kind: 'seo_performance' }

@@ -12,8 +12,10 @@ export type Validation = { rejected: number; removedSentences: number; relabelle
   problems: Partial<Record<ClaimProblem, number>>; withheld: Withheld[] };
 export type Validated<K extends AiKind> = { output: AiOutput<K> & { validation: Validation }; sources: EvidenceItem[] };
 
-const MEASURED: EvidenceType[] = ['search_totals', 'query', 'search_page', 'inspection', 'performance_event', 'event_contributor'];
-const OBSERVED: EvidenceType[] = ['audit', 'page', 'finding', 'recommendation', 'candidate', 'site', 'business', 'website_change'];
+const MEASURED: EvidenceType[] = ['search_totals', 'query', 'search_page', 'inspection', 'performance_event', 'event_contributor', 'update_impact',
+  'update_contributor'];
+const OBSERVED: EvidenceType[] = ['audit', 'page', 'finding', 'recommendation', 'candidate', 'site', 'business', 'website_change', 'search_update',
+  'investigation', 'recovery_item'];
 export const NOT_MEASURED = 'Search visibility is not measured: no Google Search Console data is available for this period.';
 
 export class Checker {

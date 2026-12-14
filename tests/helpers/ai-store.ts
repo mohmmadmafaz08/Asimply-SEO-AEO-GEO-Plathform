@@ -11,9 +11,11 @@ const TRANSITIONS = new Set(['suggested>in_progress', 'suggested>applied', 'sugg
   'in_progress>rejected', 'rejected>suggested']);
 
 export function memoryStore(options: { role?: Role | null; authorized?: boolean; evidence?: unknown; projectLimit?: number; verified?: boolean;
-  events?: Record<string, unknown> } = {}) {
+  events?: Record<string, unknown>; updates?: Record<string, unknown>; recovery?: Record<string, { status: string; actionOverride: string | null }>;
+  pageUrls?: Record<string, string> } = {}) {
   const generations: Generation[] = [];
   const eventLinks: { eventId: string; taskId: string }[] = [];
+  const recoveryLinks: { updateId: string; key: string; taskId: string }[] = [];
   const tasks: Record<string, unknown>[] = [];
   const suggestions: Record<string, unknown>[] = [];
   const conversations: { id: string; userId: string; title: string }[] = [];
@@ -85,7 +87,7 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
     tasks: async () => ok(tasks),
     executions: async () => ok([]),
     finding: async () => ok(null),
-    pageUrl: async () => ok(null),
+    pageUrl: async (_projectId, pageKey) => ok(options.pageUrls?.[pageKey] ?? null),
     taskEvents: async () => ok([]),
     createTask: async (_projectId, task) => {
       const existing = tasks.find((row) => row.source_ref && row.source_ref === task.source_ref && row.status !== 'rejected');
@@ -99,6 +101,12 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
       if (!eventLinks.some((link) => link.eventId === eventId && link.taskId === taskId)) eventLinks.push({ eventId, taskId });
       return ok(null);
     },
+    updateEvidence: async (_projectId, updateId) => ok(options.updates?.[updateId] ?? null),
+    recoveryState: async (_projectId, updateId, key) => ok(options.recovery?.[`${updateId}:${key}`] ?? null),
+    recoveryTaskCreated: async (_projectId, updateId, key, taskId) => {
+      if (!recoveryLinks.some((link) => link.key === key && link.taskId === taskId)) recoveryLinks.push({ updateId, key, taskId });
+      return ok(null);
+    },
     updateTask: async () => ok(null),
     transitionTask: async (_projectId, id, to) => {
       const task = tasks.find((row) => row.id === id);
@@ -109,5 +117,5 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
       return ok({ status: to, completionSource: to === 'applied' ? 'manual' : null });
     },
   };
-  return { store, generations, tasks, suggestions, messages, eventLinks };
+  return { store, generations, tasks, suggestions, messages, eventLinks, recoveryLinks };
 }

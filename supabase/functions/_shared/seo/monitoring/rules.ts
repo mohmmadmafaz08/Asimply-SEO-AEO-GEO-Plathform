@@ -38,13 +38,13 @@ export type CheckResult = { evaluable: boolean; change: Change | null };
 
 const LABEL: Record<Metric, string> = { clicks: 'Clicks', impressions: 'Impressions', ctr: 'CTR', position: 'Average position' };
 
-function directionOf(metric: Metric, absolute: number): Direction {
+export function directionOf(metric: Metric, absolute: number): Direction {
   // A higher average position number is a worse position.
   if (metric === 'position') return absolute > 0 ? 'decline' : 'improvement';
   return absolute < 0 ? 'decline' : 'improvement';
 }
 
-function eligible(metric: Metric, direction: Direction, base: Totals, cur: Totals, min: Minimums): boolean {
+export function eligible(metric: Metric, direction: Direction, base: Totals, cur: Totals, min: Minimums): boolean {
   if (metric === 'clicks') return direction === 'decline' ? base.clicks >= min.clicks : cur.clicks >= min.clicks && base.clicks >= ABSOLUTE_FLOORS.clicks;
   if (metric === 'impressions') {
     return direction === 'decline' ? base.impressions >= min.impressions
@@ -55,7 +55,7 @@ function eligible(metric: Metric, direction: Direction, base: Totals, cur: Total
   return metric === 'ctr' ? volume && Math.max(base.clicks, cur.clicks) >= min.clicks : volume;
 }
 
-function large(metric: Metric, absolute: number, relative: number | null, thresholds: MonitoringThresholds): boolean {
+export function large(metric: Metric, absolute: number, relative: number | null, thresholds: MonitoringThresholds): boolean {
   if (metric === 'position') return Math.abs(absolute) >= thresholds.position_change;
   return relative !== null && Math.abs(relative) >= thresholds.change_ratio && Math.abs(absolute) >= ABSOLUTE_FLOORS[metric];
 }

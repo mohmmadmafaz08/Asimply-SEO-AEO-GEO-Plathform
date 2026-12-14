@@ -85,7 +85,8 @@ export function SeoIntelligence() {
         onConnect={() => void connect()} onSync={() => sync.mutate()} onManage={() => setManageOpen(true)} />
       <SectionTabs label="SEO Intelligence sections" activeId={activeTab} 
         tabs={SEO_TABS.map((item) => ({ ...item, href: view.href(item.id), ...(item.id === 'monitoring' ? { count: openAlerts, countLabel: 'open alerts' } : {}) }))} />
-      {activeTab !== 'opportunities' && (webEnd || typeEnd) && (
+      {/* Algorithm updates compare fixed windows around each update, so the reporting range does not apply there. */}
+      {activeTab !== 'opportunities' && activeTab !== 'updates' && (webEnd || typeEnd) && (
         <RangeBar days={search.days} compare={search.compare} range={isPerformance ? typeRange : webRange} custom={custom}
           lastFinal={isPerformance ? typeEnd : webEnd}
           searchType={isPerformance ? search.type : undefined}

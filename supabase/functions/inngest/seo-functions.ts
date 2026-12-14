@@ -11,6 +11,10 @@ import { createSupabaseSyncStore, failStaleSyncRuns } from '../_shared/seo/sync/
 import { SyncError } from '../_shared/seo/sync/types.ts';
 import { recordFailure, runGscSync, type SyncStepRunner, toSyncError } from '../_shared/seo/sync/worker.ts';
 import { importTokenKey } from '../_shared/seo/token-crypto.ts';
+import { runImpact } from '../_shared/seo/updates/impact/run.ts';
+import { pacificDate } from '../_shared/seo/updates/parse.ts';
+import { createSupabaseImpactStore, createSupabaseUpdatesStore } from '../_shared/seo/updates/supabase-store.ts';
+import { syncUpdates } from '../_shared/seo/updates/sync.ts';
 
 const eventDataSchema = z.object({ runId: z.string().uuid(), projectId: z.string().uuid() });
 
@@ -26,6 +30,7 @@ function syncDeps() {
     nonRetriable: (error: SyncError) => new NonRetriableError(`[${error.code}] ${error.message}`, { cause: error }),
     refreshInsights: (projectId: string) => refreshInsights(createSupabaseInsightsStore(), projectId),
     evaluateMonitoring: (projectId: string) => runMonitoring(createSupabaseMonitoringStore(), projectId),
+    assessUpdates: (projectId: string) => runImpact(createSupabaseImpactStore(), projectId, pacificDate(new Date().toISOString())),
   };
 }
 
@@ -81,6 +86,16 @@ export const gscSchedule = inngest.createFunction(
     if (runs.length > 0) await step.sendEvent('dispatch-scheduled', runs.map((run) => gscSyncEvent(run.runId, run.projectId)));
     return { due: due.length, scheduled: runs.length };
   },
+);
+
+// Official Google update ingestion (M8): every 3 hours, one request to Google's public Search Status Dashboard feed.
+// One ingestion at a time (a lease in SQL); a failure records its code and keeps the stored updates. Projects are
+// re-assessed after their next Search Console synchronization.
+export const searchUpdatesSync = inngest.createFunction(
+  { id: 'seo-search-updates-sync', name: 'Official Google update ingestion', triggers: { cron: '41 */3 * * *' }, retries: 1,
+    concurrency: { limit: 1 } },
+  async ({ step }) => step.run('ingest', () => syncUpdates(createSupabaseUpdatesStore(),
+    { fetch: (input: string, init: RequestInit) => fetch(input, init) })),
 );
 
 export async function reconcileSeo(): Promise<{ endedStaleSyncRuns: number }> {

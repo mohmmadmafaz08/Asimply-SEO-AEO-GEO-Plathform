@@ -1,7 +1,7 @@
 import { serve } from 'npm:inngest@4.27.0/edge';
 import { inngest } from '../_shared/inngest.ts';
 import { analysisReconciler, analysisRun } from './functions.ts';
-import { gscSchedule, gscSync } from './seo-functions.ts';
+import { gscSchedule, gscSync, searchUpdatesSync } from './seo-functions.ts';
 import { wpVerify, wpWrite } from './wp-functions.ts';
 
 // Inngest calls this endpoint. The gateway JWT check is off (config.toml) because
@@ -10,6 +10,6 @@ import { wpVerify, wpWrite } from './wp-functions.ts';
 // servePath must match because Supabase Edge Functions rewrite the request path.
 Deno.serve(serve({
   client: inngest,
-  functions: [analysisRun, analysisReconciler, gscSync, gscSchedule, wpWrite, wpVerify],
+  functions: [analysisRun, analysisReconciler, gscSync, gscSchedule, searchUpdatesSync, wpWrite, wpVerify],
   servePath: '/functions/v1/inngest',
 }));

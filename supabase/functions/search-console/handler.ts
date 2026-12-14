@@ -32,6 +32,9 @@ export const requestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('event_status'), projectId, eventId: z.string().uuid(),
     status: z.enum(['new', 'investigating', 'resolved', 'ignored']), note: z.string().trim().max(500).optional() }).strict(),
   z.object({ action: z.literal('evaluate_monitoring'), projectId }).strict(),
+  z.object({ action: z.literal('assess_updates'), projectId }).strict(),
+  z.object({ action: z.literal('recovery_item'), projectId, updateId: z.string().uuid(), key: z.string().regex(/^[a-z0-9_:.-]{1,120}$/),
+    status: z.enum(['open', 'dismissed']), actionText: z.string().trim().max(2000).optional(), note: z.string().trim().max(500).optional() }).strict(),
 ]);
 export type SearchConsoleRequest = z.infer<typeof requestSchema>;
 

@@ -100,6 +100,9 @@ INSERT INTO expected_reads VALUES
   ('organization_usage_limits', 'organization_id,max_analysis_runs_per_day,max_firecrawl_requests_per_30_days,updated_at,max_site_runs_per_day,max_pages_per_site_run'),
   ('organizations', 'id,name,company_type,plan_id,created_by,created_at'),
   ('projects', 'id,organization_id,name,domain,normalized_url,verification_status,verification_method,verified_at,last_crawl_at,pages_analysed,archived,created_at'),
+  ('search_update_revisions', 'id,update_id,revision,changed,recorded_at'),
+  ('search_update_sync', 'source,last_attempt_at,last_success_at,last_status,last_error_code,items_seen,inserted,revised,unchanged'),
+  ('search_updates', 'id,source,external_id,kind,title,summary,posts,status,severity,status_impact,products,started_at,ended_at,start_date,end_date,source_url,docs_url,source_created_at,source_modified_at,revision,first_seen_at,last_seen_at,revised_at'),
   ('seo_content_candidates', 'id,project_id,organization_id,run_id,phrase,phrase_hash,page_count,occurrences,page_ids,business_terms,relevance,extractor_version,created_at'),
   ('seo_insight_state', 'project_id,organization_id,engine_version,classifier_version,extractor_version,generated_at,audit_run_id,search_console_included,period_start,period_end,compare_start,compare_end,recommendations_open,candidates,thresholds'),
   ('seo_keyword_intents', 'project_id,organization_id,keyword,keyword_hash,intent,signals,classifier_version,classified_at'),
@@ -110,8 +113,10 @@ INSERT INTO expected_reads VALUES
   ('seo_monitoring_state', 'project_id,organization_id,rule_version,evaluated_at,outcome,detail,data_through,current_start,current_end,baseline_start,baseline_end,subjects_evaluated,events_opened,events_updated,events_cleared,thresholds'),
   ('seo_performance_event_history', 'id,event_id,project_id,organization_id,kind,from_status,to_status,actor_is_asimply,actor_hash,note,task_id,created_at'),
   ('seo_performance_events', 'id,project_id,organization_id,fingerprint,rule_version,scope,metric,direction,subject_key,subject_query,subject_page_display,monitored,severity,severity_basis,status,condition,persistence,current_start,current_end,baseline_start,baseline_end,previous_value,current_value,absolute_change,relative_change,days_consistent,data_as_of,evidence_display,occurrences,first_detected_at,last_detected_at,cleared_at,status_changed_at'),
+  ('seo_recovery_items', 'id,project_id,organization_id,update_id,item_key,status,action_override,note,task_id,updated_at'),
   ('seo_saved_keywords', 'id,project_id,organization_id,keyword,keyword_hash,source,tags,created_by,created_at,updated_at,topic_group,target_page_key'),
   ('seo_settings', 'project_id,organization_id,thresholds,updated_at'),
+  ('seo_update_assessments', 'id,project_id,organization_id,update_id,engine_version,update_revision,outcome,stage,detail,data_through,baseline_start,baseline_end,rollout_start,rollout_end,post_start,post_end,window_days,result_display,assessed_at'),
   ('site_verifications', 'id,project_id,method,status,attempts,last_error,last_checked_at,verified_at,expires_at,created_at'),
   ('verification_audit_log', 'id,project_id,organization_id,action,actor_user_id,verification_id,details,created_at');
 
@@ -170,7 +175,7 @@ SELECT is(
   || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text), '
   || 'seo_candidates(uuid,jsonb,text,text,integer), seo_changes(uuid,text,text,text,date,date,date,date,integer,text,integer), seo_event(uuid,uuid), seo_events(uuid,jsonb,text,integer), seo_keyword_ideas(uuid), seo_monitored(uuid,date,date,date,date), seo_monitoring_status(uuid), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
   || 'seo_performance(uuid,text,date,date,date,date), seo_query(uuid,text,text,date,date,date,date), seo_recommendation(uuid,uuid), seo_recommendation_list(uuid,jsonb,text,integer), '
-  || 'seo_rows(uuid,text,text,date,date,date,date,jsonb,text,text,integer), seo_saved_keywords_list(uuid,text,date,date,date,date,jsonb,text,integer), seo_status(uuid)',
+  || 'seo_rows(uuid,text,text,date,date,date,date,jsonb,text,text,integer), seo_saved_keywords_list(uuid,text,date,date,date,date,jsonb,text,integer), seo_search_update(uuid,uuid), seo_search_updates(uuid), seo_status(uuid)',
   'authenticated executes only the audit and SEO reads, organization creation and the RLS membership helper');
 SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
            WHERE n.nspname IN ('public', 'app_private', 'audit_internal', 'seo_internal')

@@ -109,8 +109,27 @@ export const eventSchema = z.object({
   unknowns: list(text(300), 5).describe('Up to 5 things the available data cannot tell.'),
 });
 
+/** Recovery advice for one official update (M8). Facts, hypotheses and actions are separate; the assessment (A1) is the
+ * source of truth and is never restated as a cause. */
+export const recoverySchema = z.object({
+  summary: text(800).describe('What Asimply measured around this update for this site, quoting the figures of A1. No causes.'),
+  summary_refs: refs,
+  facts: list(z.object({ text: text(500), evidence: refs }), 8).describe('Up to 8 observations from the evidence, facts only.'),
+  hypotheses: list(z.object({
+    hypothesis: text(500).describe('A possible explanation worded with "may" or "could", never as a fact.'),
+    how_to_check: text(500).describe('How a person can confirm or rule it out with data Asimply or Search Console shows.'),
+    evidence: refs,
+  }), 5),
+  actions: list(z.object({
+    title: text(160), action: text(800).describe('A concrete step a person can carry out.'),
+    why: text(500).describe('Why this step, from the evidence.'), verification: text(400).describe('How to confirm the step was done.'),
+    priority: z.enum(PRIORITY), evidence: refs,
+  }), 5),
+  cannot_tell: list(text(300), 5).describe('Up to 5 things the available data cannot tell.'),
+});
+
 export const OUTPUT_SCHEMAS = { summary: summarySchema, copilot: copilotSchema, optimize: optimizeSchema, strategy: strategySchema,
-  plan: planSchema, event: eventSchema } as const;
+  plan: planSchema, event: eventSchema, recovery: recoverySchema } as const;
 export type AiKind = keyof typeof OUTPUT_SCHEMAS;
 export type AiOutput<K extends AiKind> = z.output<(typeof OUTPUT_SCHEMAS)[K]>;
 

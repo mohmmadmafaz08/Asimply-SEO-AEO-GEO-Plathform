@@ -4,6 +4,7 @@
 // server; creating one changes nothing on the website.
 import type { ProjectContext } from './generate.ts';
 import { fromEvent } from './task-event.ts';
+import { fromRecovery } from './task-recovery.ts';
 import type { Result } from './types.ts';
 
 export type ActionType = 'set_seo_title' | 'set_meta_description';
@@ -27,6 +28,7 @@ export type TaskSource =
   | { type: 'suggestion'; id: string }
   | { type: 'finding'; findingId: string }
   | { type: 'event'; eventId: string }
+  | { type: 'recovery'; updateId: string; key: string; actionType?: ActionType }
   | { type: 'manual'; title: string; action: string; priority: 'high' | 'medium' | 'low'; horizon: 'now' | 'week' | 'month' };
 
 type Task = Record<string, unknown>;
@@ -146,6 +148,7 @@ export function taskFrom(context: ProjectContext, source: TaskSource): Promise<R
     case 'suggestion': return fromSuggestion(context, source.id);
     case 'finding': return fromFinding(context, source.findingId);
     case 'event': return fromEvent(context, source.eventId);
+    case 'recovery': return fromRecovery(context, source);
     case 'manual': return Promise.resolve({ ok: true, value: { source: 'manual', source_ref: null, title: source.title, action: source.action,
       priority: source.priority, horizon: source.horizon } });
   }

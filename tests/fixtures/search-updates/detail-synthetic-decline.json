@@ -1,0 +1,1397 @@
+{
+    "alerts": [
+    ],
+    "audits": [
+        {
+            "id": "6d720000-0000-4000-8000-0000000000b1",
+            "scope": "site",
+            "status": "succeeded",
+            "finished_at": "2026-05-11T10:00:00+00:00",
+            "findings_count": 1
+        },
+        {
+            "id": "6d720000-0000-4000-8000-0000000000b2",
+            "scope": "site",
+            "status": "succeeded",
+            "finished_at": "2026-06-22T10:00:00+00:00",
+            "findings_count": 1
+        }
+    ],
+    "status": "ok",
+    "update": {
+        "id": "4d7708ab-456f-4783-a35c-9864f5edb71d",
+        "kind": "core_update",
+        "posts": [
+            {
+                "at": "2026-05-21T15:43:28.000Z",
+                "text": "Released the May 2026 core update https://developers.google.com/search/updates/core-updates. The rollout may take up to 2 weeks to complete.",
+                "status": "SERVICE_INFORMATION"
+            },
+            {
+                "at": "2026-06-02T12:43:57.000Z",
+                "text": "The rollout was complete as of June 2, 2026.",
+                "status": "AVAILABLE"
+            }
+        ],
+        "title": "May 2026 core update",
+        "status": "completed",
+        "summary": "Released the May 2026 core update https://developers.google.com/search/updates/core-updates. The rollout may take up to 2 weeks to complete.",
+        "docs_url": "https://developers.google.com/search/updates/core-updates",
+        "end_date": "2026-06-02",
+        "ended_at": "2026-06-02T12:40:00+00:00",
+        "products": [
+            "Ranking"
+        ],
+        "revision": 1,
+        "severity": "low",
+        "revised_at": null,
+        "source_url": "https://status.search.google.com/incidents/wdAXJk6LRRihEjpzEeWE",
+        "start_date": "2026-05-21",
+        "started_at": "2026-05-21T15:40:00+00:00",
+        "last_seen_at": "2026-12-14T15:50:25.388335+00:00",
+        "first_seen_at": "2026-12-14T15:50:21.919231+00:00",
+        "status_impact": "SERVICE_INFORMATION",
+        "source_created_at": "2026-05-21T15:43:28+00:00",
+        "source_modified_at": "2026-06-02T12:44:24+00:00"
+    },
+    "recovery": [
+    ],
+    "revisions": [
+        {
+            "changed": [
+                "created"
+            ],
+            "revision": 1,
+            "recorded_at": "2026-12-14T15:50:21.919231+00:00"
+        }
+    ],
+    "assessment": {
+        "stage": "final",
+        "detail": "Material change: clicks declined.",
+        "result": {
+            "daily": [
+                {
+                    "ctr": 0.022542,
+                    "date": "2026-04-23",
+                    "phase": "baseline",
+                    "clicks": 149,
+                    "position": 7.52,
+                    "impressions": 6610
+                },
+                {
+                    "ctr": 0.022047,
+                    "date": "2026-04-24",
+                    "phase": "baseline",
+                    "clicks": 134,
+                    "position": 7.44,
+                    "impressions": 6078
+                },
+                {
+                    "ctr": 0.021659,
+                    "date": "2026-04-25",
+                    "phase": "baseline",
+                    "clicks": 94,
+                    "position": 7.16,
+                    "impressions": 4340
+                },
+                {
+                    "ctr": 0.02238,
+                    "date": "2026-04-26",
+                    "phase": "baseline",
+                    "clicks": 88,
+                    "position": 7.39,
+                    "impressions": 3932
+                },
+                {
+                    "ctr": 0.02394,
+                    "date": "2026-04-27",
+                    "phase": "baseline",
+                    "clicks": 153,
+                    "position": 7.14,
+                    "impressions": 6391
+                },
+                {
+                    "ctr": 0.023545,
+                    "date": "2026-04-28",
+                    "phase": "baseline",
+                    "clicks": 157,
+                    "position": 7.33,
+                    "impressions": 6668
+                },
+                {
+                    "ctr": 0.022688,
+                    "date": "2026-04-29",
+                    "phase": "baseline",
+                    "clicks": 157,
+                    "position": 7.27,
+                    "impressions": 6920
+                },
+                {
+                    "ctr": 0.022592,
+                    "date": "2026-04-30",
+                    "phase": "baseline",
+                    "clicks": 152,
+                    "position": 7.44,
+                    "impressions": 6728
+                },
+                {
+                    "ctr": 0.022408,
+                    "date": "2026-05-01",
+                    "phase": "baseline",
+                    "clicks": 129,
+                    "position": 7.43,
+                    "impressions": 5757
+                },
+                {
+                    "ctr": 0.022459,
+                    "date": "2026-05-02",
+                    "phase": "baseline",
+                    "clicks": 97,
+                    "position": 7.35,
+                    "impressions": 4319
+                },
+                {
+                    "ctr": 0.022469,
+                    "date": "2026-05-03",
+                    "phase": "baseline",
+                    "clicks": 91,
+                    "position": 7.29,
+                    "impressions": 4050
+                },
+                {
+                    "ctr": 0.021716,
+                    "date": "2026-05-04",
+                    "phase": "baseline",
+                    "clicks": 141,
+                    "position": 7.66,
+                    "impressions": 6493
+                },
+                {
+                    "ctr": 0.022111,
+                    "date": "2026-05-05",
+                    "phase": "baseline",
+                    "clicks": 150,
+                    "position": 7.31,
+                    "impressions": 6784
+                },
+                {
+                    "ctr": 0.022586,
+                    "date": "2026-05-06",
+                    "phase": "baseline",
+                    "clicks": 156,
+                    "position": 7.23,
+                    "impressions": 6907
+                },
+                {
+                    "ctr": 0.022444,
+                    "date": "2026-05-07",
+                    "phase": "baseline",
+                    "clicks": 144,
+                    "position": 7.28,
+                    "impressions": 6416
+                },
+                {
+                    "ctr": 0.022089,
+                    "date": "2026-05-08",
+                    "phase": "baseline",
+                    "clicks": 129,
+                    "position": 7.4,
+                    "impressions": 5840
+                },
+                {
+                    "ctr": 0.02312,
+                    "date": "2026-05-09",
+                    "phase": "baseline",
+                    "clicks": 99,
+                    "position": 7.35,
+                    "impressions": 4282
+                },
+                {
+                    "ctr": 0.022189,
+                    "date": "2026-05-10",
+                    "phase": "baseline",
+                    "clicks": 90,
+                    "position": 7.18,
+                    "impressions": 4056
+                },
+                {
+                    "ctr": 0.022299,
+                    "date": "2026-05-11",
+                    "phase": "baseline",
+                    "clicks": 148,
+                    "position": 7.25,
+                    "impressions": 6637
+                },
+                {
+                    "ctr": 0.021027,
+                    "date": "2026-05-12",
+                    "phase": "baseline",
+                    "clicks": 149,
+                    "position": 7.38,
+                    "impressions": 7086
+                },
+                {
+                    "ctr": 0.021826,
+                    "date": "2026-05-13",
+                    "phase": "baseline",
+                    "clicks": 153,
+                    "position": 7.42,
+                    "impressions": 7010
+                },
+                {
+                    "ctr": 0.022949,
+                    "date": "2026-05-14",
+                    "phase": "baseline",
+                    "clicks": 153,
+                    "position": 7.27,
+                    "impressions": 6667
+                },
+                {
+                    "ctr": 0.021456,
+                    "date": "2026-05-15",
+                    "phase": "baseline",
+                    "clicks": 130,
+                    "position": 7.2,
+                    "impressions": 6059
+                },
+                {
+                    "ctr": 0.021923,
+                    "date": "2026-05-16",
+                    "phase": "baseline",
+                    "clicks": 96,
+                    "position": 7.33,
+                    "impressions": 4379
+                },
+                {
+                    "ctr": 0.022271,
+                    "date": "2026-05-17",
+                    "phase": "baseline",
+                    "clicks": 92,
+                    "position": 7.37,
+                    "impressions": 4131
+                },
+                {
+                    "ctr": 0.022635,
+                    "date": "2026-05-18",
+                    "phase": "baseline",
+                    "clicks": 150,
+                    "position": 7.24,
+                    "impressions": 6627
+                },
+                {
+                    "ctr": 0.021916,
+                    "date": "2026-05-19",
+                    "phase": "baseline",
+                    "clicks": 151,
+                    "position": 7.36,
+                    "impressions": 6890
+                },
+                {
+                    "ctr": 0.023598,
+                    "date": "2026-05-20",
+                    "phase": "baseline",
+                    "clicks": 157,
+                    "position": 7.55,
+                    "impressions": 6653
+                },
+                {
+                    "ctr": 0.020164,
+                    "date": "2026-05-21",
+                    "phase": "rollout",
+                    "clicks": 118,
+                    "position": 8.19,
+                    "impressions": 5852
+                },
+                {
+                    "ctr": 0.020598,
+                    "date": "2026-05-22",
+                    "phase": "rollout",
+                    "clicks": 113,
+                    "position": 7.94,
+                    "impressions": 5486
+                },
+                {
+                    "ctr": 0.020822,
+                    "date": "2026-05-23",
+                    "phase": "rollout",
+                    "clicks": 80,
+                    "position": 7.97,
+                    "impressions": 3842
+                },
+                {
+                    "ctr": 0.020677,
+                    "date": "2026-05-24",
+                    "phase": "rollout",
+                    "clicks": 77,
+                    "position": 8.12,
+                    "impressions": 3724
+                },
+                {
+                    "ctr": 0.020935,
+                    "date": "2026-05-25",
+                    "phase": "rollout",
+                    "clicks": 124,
+                    "position": 8.16,
+                    "impressions": 5923
+                },
+                {
+                    "ctr": 0.02024,
+                    "date": "2026-05-26",
+                    "phase": "rollout",
+                    "clicks": 125,
+                    "position": 8.01,
+                    "impressions": 6176
+                },
+                {
+                    "ctr": 0.021256,
+                    "date": "2026-05-27",
+                    "phase": "rollout",
+                    "clicks": 134,
+                    "position": 8.19,
+                    "impressions": 6304
+                },
+                {
+                    "ctr": 0.021008,
+                    "date": "2026-05-28",
+                    "phase": "rollout",
+                    "clicks": 120,
+                    "position": 8.11,
+                    "impressions": 5712
+                },
+                {
+                    "ctr": 0.021358,
+                    "date": "2026-05-29",
+                    "phase": "rollout",
+                    "clicks": 112,
+                    "position": 7.9,
+                    "impressions": 5244
+                },
+                {
+                    "ctr": 0.020854,
+                    "date": "2026-05-30",
+                    "phase": "rollout",
+                    "clicks": 84,
+                    "position": 7.96,
+                    "impressions": 4028
+                },
+                {
+                    "ctr": 0.022148,
+                    "date": "2026-05-31",
+                    "phase": "rollout",
+                    "clicks": 80,
+                    "position": 8.06,
+                    "impressions": 3612
+                },
+                {
+                    "ctr": 0.021637,
+                    "date": "2026-06-01",
+                    "phase": "rollout",
+                    "clicks": 124,
+                    "position": 7.81,
+                    "impressions": 5731
+                },
+                {
+                    "ctr": 0.021037,
+                    "date": "2026-06-02",
+                    "phase": "rollout",
+                    "clicks": 131,
+                    "position": 7.87,
+                    "impressions": 6227
+                },
+                {
+                    "ctr": 0.01812,
+                    "date": "2026-06-03",
+                    "phase": "post",
+                    "clicks": 101,
+                    "position": 8.69,
+                    "impressions": 5574
+                },
+                {
+                    "ctr": 0.019469,
+                    "date": "2026-06-04",
+                    "phase": "post",
+                    "clicks": 102,
+                    "position": 8.8,
+                    "impressions": 5239
+                },
+                {
+                    "ctr": 0.018281,
+                    "date": "2026-06-05",
+                    "phase": "post",
+                    "clicks": 87,
+                    "position": 8.69,
+                    "impressions": 4759
+                },
+                {
+                    "ctr": 0.01954,
+                    "date": "2026-06-06",
+                    "phase": "post",
+                    "clicks": 68,
+                    "position": 8.44,
+                    "impressions": 3480
+                },
+                {
+                    "ctr": 0.017922,
+                    "date": "2026-06-07",
+                    "phase": "post",
+                    "clicks": 59,
+                    "position": 8.69,
+                    "impressions": 3292
+                },
+                {
+                    "ctr": 0.01838,
+                    "date": "2026-06-08",
+                    "phase": "post",
+                    "clicks": 101,
+                    "position": 8.91,
+                    "impressions": 5495
+                },
+                {
+                    "ctr": 0.018597,
+                    "date": "2026-06-09",
+                    "phase": "post",
+                    "clicks": 105,
+                    "position": 8.55,
+                    "impressions": 5646
+                },
+                {
+                    "ctr": 0.01876,
+                    "date": "2026-06-10",
+                    "phase": "post",
+                    "clicks": 105,
+                    "position": 8.65,
+                    "impressions": 5597
+                },
+                {
+                    "ctr": 0.018,
+                    "date": "2026-06-11",
+                    "phase": "post",
+                    "clicks": 97,
+                    "position": 8.56,
+                    "impressions": 5389
+                },
+                {
+                    "ctr": 0.01921,
+                    "date": "2026-06-12",
+                    "phase": "post",
+                    "clicks": 90,
+                    "position": 8.73,
+                    "impressions": 4685
+                },
+                {
+                    "ctr": 0.018513,
+                    "date": "2026-06-13",
+                    "phase": "post",
+                    "clicks": 65,
+                    "position": 8.54,
+                    "impressions": 3511
+                },
+                {
+                    "ctr": 0.017507,
+                    "date": "2026-06-14",
+                    "phase": "post",
+                    "clicks": 59,
+                    "position": 8.62,
+                    "impressions": 3370
+                },
+                {
+                    "ctr": 0.017547,
+                    "date": "2026-06-15",
+                    "phase": "post",
+                    "clicks": 94,
+                    "position": 8.56,
+                    "impressions": 5357
+                },
+                {
+                    "ctr": 0.01798,
+                    "date": "2026-06-16",
+                    "phase": "post",
+                    "clicks": 97,
+                    "position": 8.72,
+                    "impressions": 5395
+                },
+                {
+                    "ctr": 0.01952,
+                    "date": "2026-06-17",
+                    "phase": "post",
+                    "clicks": 105,
+                    "position": 8.46,
+                    "impressions": 5379
+                },
+                {
+                    "ctr": 0.018424,
+                    "date": "2026-06-18",
+                    "phase": "post",
+                    "clicks": 101,
+                    "position": 8.82,
+                    "impressions": 5482
+                },
+                {
+                    "ctr": 0.019446,
+                    "date": "2026-06-19",
+                    "phase": "post",
+                    "clicks": 92,
+                    "position": 8.67,
+                    "impressions": 4731
+                },
+                {
+                    "ctr": 0.01855,
+                    "date": "2026-06-20",
+                    "phase": "post",
+                    "clicks": 66,
+                    "position": 8.61,
+                    "impressions": 3558
+                },
+                {
+                    "ctr": 0.017645,
+                    "date": "2026-06-21",
+                    "phase": "post",
+                    "clicks": 58,
+                    "position": 8.69,
+                    "impressions": 3287
+                },
+                {
+                    "ctr": 0.018495,
+                    "date": "2026-06-22",
+                    "phase": "post",
+                    "clicks": 100,
+                    "position": 8.69,
+                    "impressions": 5407
+                },
+                {
+                    "ctr": 0.018951,
+                    "date": "2026-06-23",
+                    "phase": "post",
+                    "clicks": 103,
+                    "position": 8.64,
+                    "impressions": 5435
+                },
+                {
+                    "ctr": 0.019202,
+                    "date": "2026-06-24",
+                    "phase": "post",
+                    "clicks": 103,
+                    "position": 8.55,
+                    "impressions": 5364
+                },
+                {
+                    "ctr": 0.019536,
+                    "date": "2026-06-25",
+                    "phase": "post",
+                    "clicks": 102,
+                    "position": 8.64,
+                    "impressions": 5221
+                },
+                {
+                    "ctr": 0.017715,
+                    "date": "2026-06-26",
+                    "phase": "post",
+                    "clicks": 87,
+                    "position": 8.64,
+                    "impressions": 4911
+                },
+                {
+                    "ctr": 0.017496,
+                    "date": "2026-06-27",
+                    "phase": "post",
+                    "clicks": 64,
+                    "position": 8.57,
+                    "impressions": 3658
+                },
+                {
+                    "ctr": 0.01863,
+                    "date": "2026-06-28",
+                    "phase": "post",
+                    "clicks": 62,
+                    "position": 8.66,
+                    "impressions": 3328
+                },
+                {
+                    "ctr": 0.018693,
+                    "date": "2026-06-29",
+                    "phase": "post",
+                    "clicks": 97,
+                    "position": 8.63,
+                    "impressions": 5189
+                },
+                {
+                    "ctr": 0.018552,
+                    "date": "2026-06-30",
+                    "phase": "post",
+                    "clicks": 103,
+                    "position": 8.87,
+                    "impressions": 5552
+                }
+            ],
+            "method": "28 final days after the rollout (2026-06-03 to 2026-06-30) against the 28 days before it began (2026-04-23 to 2026-05-20): equal windows with the same weekdays. Rollout days are excluded. A metric changed materially when it moved by at least 25% (position: 2 positions), above the volume minimums, on at least 20 of 28 days against the same weekday's baseline mean.",
+            "metrics": [
+                {
+                    "metric": "clicks",
+                    "current": 2473,
+                    "absolute": -1216,
+                    "eligible": true,
+                    "material": true,
+                    "previous": 3689,
+                    "relative": -0.3296,
+                    "direction": "decline",
+                    "daysRequired": 20,
+                    "daysConsistent": 28
+                },
+                {
+                    "metric": "impressions",
+                    "current": 133291,
+                    "absolute": -31419,
+                    "eligible": true,
+                    "material": false,
+                    "previous": 164710,
+                    "relative": -0.1908,
+                    "direction": "decline",
+                    "daysRequired": 20,
+                    "daysConsistent": 0
+                },
+                {
+                    "metric": "ctr",
+                    "current": 0.018553,
+                    "absolute": -0.003844,
+                    "eligible": true,
+                    "material": false,
+                    "previous": 0.022397,
+                    "relative": -0.1716,
+                    "direction": "decline",
+                    "daysRequired": 20,
+                    "daysConsistent": 0
+                },
+                {
+                    "metric": "position",
+                    "current": 8.66,
+                    "absolute": 1.32,
+                    "eligible": true,
+                    "material": false,
+                    "previous": 7.34,
+                    "relative": null,
+                    "direction": "decline",
+                    "daysRequired": 20,
+                    "daysConsistent": 0
+                }
+            ],
+            "rollout": {
+                "end": "2026-06-02",
+                "start": "2026-05-21",
+                "clicks_per_day": 109.4,
+                "days_with_data": 13,
+                "impressions_per_day": 5220.1,
+                "baseline_clicks_per_day": 131.8,
+                "baseline_impressions_per_day": 5882.5
+            },
+            "coverage": {
+                "page": {
+                    "days_fetched": 69,
+                    "days_in_range": 69,
+                    "days_truncated": 0
+                },
+                "query": {
+                    "days_fetched": 69,
+                    "days_in_range": 69,
+                    "days_truncated": 0
+                },
+                "query_page": {
+                    "days_fetched": 69,
+                    "days_in_range": 69,
+                    "days_truncated": 0
+                }
+            },
+            "headline": {
+                "ctr": {
+                    "current": 0.018553,
+                    "absolute": -0.003844,
+                    "previous": 0.022397,
+                    "relative": -0.1716
+                },
+                "clicks": {
+                    "current": 2473,
+                    "absolute": -1216,
+                    "previous": 3689,
+                    "relative": -0.3296
+                },
+                "position": {
+                    "current": 8.66,
+                    "absolute": 1.32,
+                    "previous": 7.34,
+                    "relative": 0.1798
+                },
+                "impressions": {
+                    "current": 133291,
+                    "absolute": -31419,
+                    "previous": 164710,
+                    "relative": -0.1908
+                }
+            },
+            "keywords": [
+                {
+                    "key": "f2a40868a32378569eeb1f33797bcc85f31df92cef6c91b6778060d82c8e2cc5",
+                    "current": {
+                        "ctr": 0.019039,
+                        "clicks": 356,
+                        "position": 4.8,
+                        "impressions": 18698
+                    },
+                    "keyword": "web design pricing plans",
+                    "previous": {
+                        "ctr": 0.031722,
+                        "clicks": 1175,
+                        "position": 3.2,
+                        "impressions": 37041
+                    },
+                    "topic_group": "Pricing"
+                }
+            ],
+            "progress": {
+                "days": 28,
+                "note": "The latest final days compared with the pre-update baseline over equal windows. This shows how search performance compares now; it does not show that the site recovered or why it changed.",
+                "window": {
+                    "end": "2026-12-11",
+                    "start": "2026-11-14"
+                },
+                "comparison": {
+                    "ctr": {
+                        "current": 0.018646,
+                        "absolute": -0.003751,
+                        "previous": 0.022397,
+                        "relative": -0.1675
+                    },
+                    "clicks": {
+                        "current": 2488,
+                        "absolute": -1201,
+                        "previous": 3689,
+                        "relative": -0.3256
+                    },
+                    "position": {
+                        "current": 8.62,
+                        "absolute": 1.28,
+                        "previous": 7.34,
+                        "relative": 0.1744
+                    },
+                    "impressions": {
+                        "current": 133431,
+                        "absolute": -31279,
+                        "previous": 164710,
+                        "relative": -0.1899
+                    }
+                }
+            },
+            "recovery": {
+                "items": [
+                    {
+                        "key": "finding:58599f8c-d1dc-4cbc-8272-22ea0c6c954c",
+                        "page": "https://decline.updates.test/pricing",
+                        "group": "immediate",
+                        "query": null,
+                        "title": "Fix: Meta description is missing",
+                        "action": "Write a better text for this field, review it, and apply it through the approval flow.",
+                        "effort": "low",
+                        "problem": "A new medium audit finding on https://decline.updates.test/pricing that lost clicks.",
+                        "evidence": [
+                            "audit-findings-declining"
+                        ],
+                        "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2",
+                        "priority": "medium",
+                        "limitations": "The finding may be unrelated to the click change.",
+                        "action_types": [
+                            "set_meta_description"
+                        ],
+                        "dependencies": [
+                        ],
+                        "verification": "Re-run the Website Audit and confirm the finding is gone.",
+                        "priority_rationale": "New since the audit before the rollout and on a page whose clicks fell."
+                    },
+                    {
+                        "key": "change:6d720000-0000-4000-8000-0000000000d1",
+                        "page": "https://decline.updates.test/pricing",
+                        "group": "immediate",
+                        "query": null,
+                        "title": "Review the change \"Set the SEO title of the pricing page\"",
+                        "action": "Compare the page before and after the change and the page's clicks in the Pages view; keep or revert the change deliberately.",
+                        "effort": "low",
+                        "problem": "Asimply applied this change on 2026-05-26, within the compared period.",
+                        "evidence": [
+                            "changes-applied"
+                        ],
+                        "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2",
+                        "priority": "medium",
+                        "limitations": "Timing alone does not show an effect.",
+                        "action_types": [
+                        ],
+                        "dependencies": [
+                        ],
+                        "verification": "Record the decision in the task notes.",
+                        "priority_rationale": "A change near the rollout is a lead worth ruling in or out early."
+                    },
+                    {
+                        "key": "manual-actions",
+                        "page": null,
+                        "group": "immediate",
+                        "query": null,
+                        "title": "Check Manual actions and Security issues in Search Console",
+                        "action": "Open Search Console, Security & Manual Actions, and confirm both reports are empty.",
+                        "effort": "low",
+                        "problem": "Asimply cannot see manual actions or security issues.",
+                        "evidence": [
+                            "not-measured"
+                        ],
+                        "page_key": null,
+                        "priority": "medium",
+                        "limitations": "This is a check, not an indication that an action exists.",
+                        "action_types": [
+                        ],
+                        "dependencies": [
+                        ],
+                        "verification": "Both reports show no issues.",
+                        "priority_rationale": "Quick to rule out, and not visible in the data Asimply has."
+                    },
+                    {
+                        "key": "page:b6a53ecfe52b10a3",
+                        "page": "https://decline.updates.test/pricing",
+                        "group": "short_term",
+                        "query": null,
+                        "title": "Review https://decline.updates.test/pricing against the queries it lost",
+                        "action": "Compare the page with the queries that lost clicks (query view) and improve how completely and clearly it answers them. Google's guidance for this update: https://developers.google.com/search/updates/core-updates",
+                        "effort": "medium",
+                        "problem": "Clicks fell from 1175 to 356 (post-update window against the baseline).",
+                        "evidence": [
+                            "page-decline"
+                        ],
+                        "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2",
+                        "priority": "high",
+                        "limitations": "Changes are not guaranteed to restore clicks; Google re-evaluates pages on its own schedule.",
+                        "action_types": [
+                        ],
+                        "dependencies": [
+                        ],
+                        "verification": "Record what changed on the page; compare its clicks in a later assessment over equal windows.",
+                        "priority_rationale": "One of the pages with the largest material click loss."
+                    },
+                    {
+                        "key": "ctr:509640065dcfba4a",
+                        "page": "https://decline.updates.test/services",
+                        "group": "short_term",
+                        "query": null,
+                        "title": "Improve how https://decline.updates.test/services appears in results",
+                        "action": "Rewrite the SEO title and meta description so they describe the page accurately for its main queries, then apply them through the approval flow. Google's guidance for this update: https://developers.google.com/search/updates/core-updates",
+                        "effort": "low",
+                        "problem": "Clicks fell from 664 to 394 while impressions held steady (post-update window against the baseline).",
+                        "evidence": [
+                            "page-ctr"
+                        ],
+                        "page_key": "509640065dcfba4acfb09f440f029faf9c6855f40b96b2bd380e3cd127c9a18a",
+                        "priority": "high",
+                        "limitations": "Changes are not guaranteed to restore clicks; Google re-evaluates pages on its own schedule.",
+                        "action_types": [
+                            "set_seo_title",
+                            "set_meta_description"
+                        ],
+                        "dependencies": [
+                        ],
+                        "verification": "After applying, Asimply re-reads the live page to confirm the new text. Compare the page's CTR in a later assessment.",
+                        "priority_rationale": "One of the pages with the largest material click loss."
+                    },
+                    {
+                        "key": "reassess",
+                        "page": null,
+                        "group": "monitoring",
+                        "query": null,
+                        "title": "Compare again after the next weeks of data",
+                        "action": "Keep Search Console synchronized; the progress comparison updates after each synchronization.",
+                        "effort": "low",
+                        "problem": "One assessment is a single comparison of two windows.",
+                        "evidence": [
+                        ],
+                        "page_key": null,
+                        "priority": "low",
+                        "limitations": "A later improvement does not show which action, if any, caused it.",
+                        "action_types": [
+                        ],
+                        "dependencies": [
+                        ],
+                        "verification": "The progress section compares the latest weeks with the baseline over equal windows.",
+                        "priority_rationale": "Shows whether the change persists, without reacting to single days."
+                    },
+                    {
+                        "key": "monitor-pages",
+                        "page": null,
+                        "group": "monitoring",
+                        "query": null,
+                        "title": "Monitor the pages that lost clicks",
+                        "action": "Add these pages to Monitored pages in the Monitoring tab so alerts cover them.",
+                        "effort": "low",
+                        "problem": "2 pages lost clicks materially.",
+                        "evidence": [
+                            "page-decline"
+                        ],
+                        "page_key": null,
+                        "priority": "low",
+                        "limitations": "Monitoring detects changes; it does not explain them.",
+                        "action_types": [
+                        ],
+                        "dependencies": [
+                        ],
+                        "verification": "The pages appear under Monitored pages.",
+                        "priority_rationale": "Alerts show further changes on these pages within a week."
+                    }
+                ]
+            },
+            "thresholds": {
+                "change_ratio": 0.25,
+                "position_change": 2,
+                "site_min_clicks": 20,
+                "subject_min_clicks": 10,
+                "site_min_impressions": 200,
+                "subject_min_impressions": 100
+            },
+            "limitations": [
+                "Other official updates overlap the compared period; their effects cannot be separated.",
+                "Search Console clicks are clicks from Google Search, not website visits. Average position is an impression-weighted average, not a live ranking.",
+                "The assessment shows what changed around the update, not why."
+            ],
+            "overlapping": [
+                {
+                    "id": "75ed42dc-1964-43f2-b36a-0b0f9ef1514b",
+                    "kind": "spam_update",
+                    "title": "June 2026 spam update",
+                    "during": [
+                        "post"
+                    ],
+                    "end_date": "2026-06-26",
+                    "start_date": "2026-06-24"
+                }
+            ],
+            "seasonality": {
+                "post": {
+                    "end": "2025-07-01",
+                    "start": "2025-06-04"
+                },
+                "baseline": {
+                    "end": "2025-05-21",
+                    "start": "2025-04-24"
+                },
+                "available": false,
+                "clicks_relative": null,
+                "impressions_relative": null
+            },
+            "contributors": {
+                "pages": [
+                    {
+                        "key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2",
+                        "side": "decline",
+                        "label": "https://decline.updates.test/pricing",
+                        "current": {
+                            "ctr": 0.019039,
+                            "clicks": 356,
+                            "position": 4.8,
+                            "impressions": 18698
+                        },
+                        "material": true,
+                        "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2",
+                        "previous": {
+                            "ctr": 0.031722,
+                            "clicks": 1175,
+                            "position": 3.2,
+                            "impressions": 37041
+                        },
+                        "clicks_change": -819,
+                        "clicks_relative": -0.697
+                    },
+                    {
+                        "key": "509640065dcfba4acfb09f440f029faf9c6855f40b96b2bd380e3cd127c9a18a",
+                        "side": "decline",
+                        "label": "https://decline.updates.test/services",
+                        "current": {
+                            "ctr": 0.012345,
+                            "clicks": 394,
+                            "position": 10.25,
+                            "impressions": 31917
+                        },
+                        "material": true,
+                        "page_key": "509640065dcfba4acfb09f440f029faf9c6855f40b96b2bd380e3cd127c9a18a",
+                        "previous": {
+                            "ctr": 0.01572,
+                            "clicks": 664,
+                            "position": 8.5,
+                            "impressions": 42240
+                        },
+                        "clicks_change": -270,
+                        "clicks_relative": -0.4066
+                    },
+                    {
+                        "key": "69b6ffd76fd00281dcb418e9c82a3035e48748c1bc657661fabdb285e5ce8535",
+                        "side": "decline",
+                        "label": "https://decline.updates.test/blog/choosing-a-web-designer",
+                        "current": {
+                            "ctr": 0.007529,
+                            "clicks": 396,
+                            "position": 11.25,
+                            "impressions": 52600
+                        },
+                        "material": false,
+                        "page_key": "69b6ffd76fd00281dcb418e9c82a3035e48748c1bc657661fabdb285e5ce8535",
+                        "previous": {
+                            "ctr": 0.007666,
+                            "clicks": 398,
+                            "position": 11.18,
+                            "impressions": 51918
+                        },
+                        "clicks_change": -2,
+                        "clicks_relative": -0.005
+                    },
+                    {
+                        "key": "55679b2710ee08050a9dbb003ff3a447c6242511b9f4331fae7f1d0654423584",
+                        "side": "improvement",
+                        "label": "https://decline.updates.test/",
+                        "current": {
+                            "ctr": 0.067359,
+                            "clicks": 1064,
+                            "position": 1.4,
+                            "impressions": 15796
+                        },
+                        "material": false,
+                        "page_key": "55679b2710ee08050a9dbb003ff3a447c6242511b9f4331fae7f1d0654423584",
+                        "previous": {
+                            "ctr": 0.066692,
+                            "clicks": 1058,
+                            "position": 1.41,
+                            "impressions": 15864
+                        },
+                        "clicks_change": 6,
+                        "clicks_relative": 0.0057
+                    }
+                ],
+                "devices": [
+                    {
+                        "key": "e689bcfc1a296b4b942120b901ce43cbad04dc0337aacc1f61f643f8abe3500b",
+                        "side": "decline",
+                        "label": "DESKTOP",
+                        "current": {
+                            "ctr": 0.018544,
+                            "clicks": 1483,
+                            "position": 8.66,
+                            "impressions": 79973
+                        },
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.022383,
+                            "clicks": 2212,
+                            "position": 7.34,
+                            "impressions": 98826
+                        }
+                    },
+                    {
+                        "key": "55e4deb9e4fa1a71f8d4419af5e401fc22754b8c41c4cfccabf07deeec40cc2a",
+                        "side": "decline",
+                        "label": "MOBILE",
+                        "current": {
+                            "ctr": 0.018534,
+                            "clicks": 914,
+                            "position": 8.66,
+                            "impressions": 49315
+                        },
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.022463,
+                            "clicks": 1369,
+                            "position": 7.34,
+                            "impressions": 60944
+                        }
+                    },
+                    {
+                        "key": "e811f7022e53be2d4b7e8565d0e37c386b4264d4350dc536744ba103c7444c6b",
+                        "side": "decline",
+                        "label": "TABLET",
+                        "current": {
+                            "ctr": 0.018986,
+                            "clicks": 76,
+                            "position": 8.66,
+                            "impressions": 4003
+                        },
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.021862,
+                            "clicks": 108,
+                            "position": 7.34,
+                            "impressions": 4940
+                        }
+                    }
+                ],
+                "queries": [
+                    {
+                        "key": "f2a40868a32378569eeb1f33797bcc85f31df92cef6c91b6778060d82c8e2cc5",
+                        "side": "decline",
+                        "label": "web design pricing plans",
+                        "current": {
+                            "ctr": 0.019039,
+                            "clicks": 356,
+                            "position": 4.8,
+                            "impressions": 18698
+                        },
+                        "material": true,
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.031722,
+                            "clicks": 1175,
+                            "position": 3.2,
+                            "impressions": 37041
+                        },
+                        "clicks_change": -819,
+                        "clicks_relative": -0.697
+                    },
+                    {
+                        "key": "d77a1e4d0fea8ab1dae494de933d765d5ddeb25a7a168e90ebde2d468b91318c",
+                        "side": "decline",
+                        "label": "website maintenance service",
+                        "current": {
+                            "ctr": 0.012345,
+                            "clicks": 394,
+                            "position": 10.25,
+                            "impressions": 31917
+                        },
+                        "material": true,
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.01572,
+                            "clicks": 664,
+                            "position": 8.5,
+                            "impressions": 42240
+                        },
+                        "clicks_change": -270,
+                        "clicks_relative": -0.4066
+                    },
+                    {
+                        "key": "304e852d4608f92fd19ae22778f02712b1886bfd0c7dcad0dd8d3c08516677c2",
+                        "side": "decline",
+                        "label": "how to choose a web designer",
+                        "current": {
+                            "ctr": 0.007529,
+                            "clicks": 396,
+                            "position": 11.25,
+                            "impressions": 52600
+                        },
+                        "material": false,
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.007666,
+                            "clicks": 398,
+                            "position": 11.18,
+                            "impressions": 51918
+                        },
+                        "clicks_change": -2,
+                        "clicks_relative": -0.005
+                    },
+                    {
+                        "key": "c7458a5227f3c7fa7b11d3b16b3db9f949635c041a7be16a15d1c04d50ce8629",
+                        "side": "improvement",
+                        "label": "asimply demo studio",
+                        "current": {
+                            "ctr": 0.067359,
+                            "clicks": 1064,
+                            "position": 1.4,
+                            "impressions": 15796
+                        },
+                        "material": false,
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.066692,
+                            "clicks": 1058,
+                            "position": 1.41,
+                            "impressions": 15864
+                        },
+                        "clicks_change": 6,
+                        "clicks_relative": 0.0057
+                    }
+                ],
+                "countries": [
+                    {
+                        "key": "5fc90ab335783816990ffd960cbad0afd64510a53f895b4d02b9f8b279c0ed08",
+                        "side": "decline",
+                        "label": "usa",
+                        "current": {
+                            "ctr": 0.018679,
+                            "clicks": 1245,
+                            "position": 8.66,
+                            "impressions": 66654
+                        },
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.022486,
+                            "clicks": 1852,
+                            "position": 7.34,
+                            "impressions": 82361
+                        }
+                    },
+                    {
+                        "key": "4691511b6bed23e521dbc641c352329c27f8dfbab1cecb3cce4186e9fee35d4c",
+                        "side": "decline",
+                        "label": "ind",
+                        "current": {
+                            "ctr": 0.018605,
+                            "clicks": 744,
+                            "position": 8.66,
+                            "impressions": 39989
+                        },
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.022403,
+                            "clicks": 1107,
+                            "position": 7.34,
+                            "impressions": 49413
+                        }
+                    },
+                    {
+                        "key": "2148e73cd8cbe5a6af23943de11860ed00d0f49ede4bfae3f76abe82b751c593",
+                        "side": "decline",
+                        "label": "gbr",
+                        "current": {
+                            "ctr": 0.018163,
+                            "clicks": 484,
+                            "position": 8.66,
+                            "impressions": 26648
+                        },
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.022164,
+                            "clicks": 730,
+                            "position": 7.34,
+                            "impressions": 32936
+                        }
+                    }
+                ]
+            },
+            "investigation": {
+                "items": [
+                    {
+                        "key": "update-timing",
+                        "level": "possible",
+                        "title": "The change coincides with the May 2026 core update",
+                        "detail": "The compared windows sit immediately before and after the official rollout period.",
+                        "source": "Google Search Status Dashboard",
+                        "category": "external_demand",
+                        "relevance": "The change may be related to this update.",
+                        "limitations": "Timing alone does not confirm a relation; Google does not report per-site effects."
+                    },
+                    {
+                        "key": "overlapping-updates",
+                        "level": "observed",
+                        "title": "1 other official update overlaps the compared period",
+                        "detail": "June 2026 spam update (during post)",
+                        "source": "Google Search Status Dashboard",
+                        "category": "external_demand",
+                        "relevance": "Effects of overlapping updates cannot be separated.",
+                        "limitations": "The assessment covers the combined period."
+                    },
+                    {
+                        "key": "audit-findings-declining",
+                        "level": "supported",
+                        "pages": [
+                            {
+                                "page": "https://decline.updates.test/pricing",
+                                "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2"
+                            }
+                        ],
+                        "title": "1 new audit finding on pages that lost clicks",
+                        "detail": "Meta description is missing (medium) on https://decline.updates.test/pricing",
+                        "source": "Website Audit 2026-06-22 compared with 2026-05-11",
+                        "category": "technical",
+                        "relevance": "These problems appeared after the earlier audit and are on pages whose clicks fell; fixing them is worth checking first.",
+                        "limitations": "Appearing at the same time does not show that a finding changed the page's search performance."
+                    },
+                    {
+                        "key": "inspection-ok",
+                        "level": "observed",
+                        "title": "Inspected pages that lost clicks are indexed",
+                        "detail": "1 inspected page: indexed, canonical as declared.",
+                        "source": "Google URL Inspection",
+                        "category": "indexing",
+                        "relevance": "Makes an indexing problem on these pages less likely.",
+                        "limitations": "Only the latest inspection of each page is stored."
+                    },
+                    {
+                        "key": "changes-applied",
+                        "level": "observed",
+                        "pages": [
+                            {
+                                "page": "https://decline.updates.test/pricing",
+                                "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2"
+                            }
+                        ],
+                        "title": "1 website change applied through Asimply in this period",
+                        "detail": "Applied \"Set the SEO title of the pricing page\" on 2026-05-26 (https://decline.updates.test/pricing)",
+                        "source": "Action Plan history",
+                        "category": "website_change",
+                        "relevance": "Changes near the rollout are worth reviewing alongside the update.",
+                        "limitations": "Timing alone does not show that a change had an effect. Changes made outside Asimply are not recorded."
+                    },
+                    {
+                        "key": "concentrated-decline",
+                        "level": "possible",
+                        "pages": [
+                            {
+                                "page": "https://decline.updates.test/pricing",
+                                "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2"
+                            },
+                            {
+                                "page": "https://decline.updates.test/services",
+                                "page_key": "509640065dcfba4acfb09f440f029faf9c6855f40b96b2bd380e3cd127c9a18a"
+                            }
+                        ],
+                        "title": "The click loss is concentrated on a few pages",
+                        "detail": "https://decline.updates.test/pricing, https://decline.updates.test/services account for 100% of the clicks lost by the listed pages.",
+                        "source": "Google Search Console (pages)",
+                        "category": "content_intent",
+                        "relevance": "A concentrated decline could mean these pages answer their main queries less well than other results; reviewing them against those queries is a way to check.",
+                        "limitations": "A hypothesis to check, not a finding: the data shows where clicks fell, not why."
+                    },
+                    {
+                        "key": "seasonality-unknown",
+                        "level": "insufficient",
+                        "title": "Seasonality cannot be checked",
+                        "detail": "Search Console data for the same weeks a year earlier is not available for this project.",
+                        "source": "Google Search Console",
+                        "category": "external_demand",
+                        "relevance": "A seasonal pattern can look like an update effect.",
+                        "limitations": "Search Console keeps about 16 months of data."
+                    },
+                    {
+                        "key": "not-measured",
+                        "level": "insufficient",
+                        "title": "Competitors, backlinks and manual actions are not measured",
+                        "detail": "Asimply has no competitor, backlink or manual-action data. Check Manual actions and Security issues in Search Console directly.",
+                        "source": "Not available",
+                        "category": "external_demand",
+                        "relevance": "These can affect search performance; nothing is assumed about them.",
+                        "limitations": "No claim is made either way."
+                    }
+                ]
+            },
+            "unavailable_days": 0
+        },
+        "outcome": "decline",
+        "post_end": "2026-06-30",
+        "post_start": "2026-06-03",
+        "assessed_at": "2026-12-14T15:51:44.562904+00:00",
+        "rollout_end": "2026-06-02",
+        "window_days": 28,
+        "baseline_end": "2026-05-20",
+        "data_through": "2026-12-11",
+        "rollout_start": "2026-05-21",
+        "baseline_start": "2026-04-23",
+        "engine_version": "impact-v1",
+        "update_revision": 1
+    },
+    "overlapping": [
+        {
+            "id": "75ed42dc-1964-43f2-b36a-0b0f9ef1514b",
+            "kind": "spam_update",
+            "title": "June 2026 spam update",
+            "status": "completed",
+            "end_date": "2026-06-26",
+            "start_date": "2026-06-24"
+        }
+    ]
+}

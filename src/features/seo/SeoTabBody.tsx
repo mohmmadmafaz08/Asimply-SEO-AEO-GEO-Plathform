@@ -6,6 +6,7 @@ import { KeywordsTab } from './tabs/KeywordsTab';
 import { PagesTab } from './tabs/PagesTab';
 import { OpportunitiesTab } from './tabs/OpportunitiesTab';
 import { MonitoringTab } from './tabs/MonitoringTab';
+import { UpdatesTab } from './tabs/UpdatesTab';
 import { EventDetail } from './monitoring/EventDetail';
 import { QueryDetail } from './details/QueryDetail';
 import { PageDetail } from './details/PageDetail';
@@ -17,6 +18,7 @@ export function SeoTabBody({ tab, view }: { tab: SeoTabId; view: SeoView }) {
     : tab === 'pages' ? <PagesTab view={view} />
     : tab === 'opportunities' ? <OpportunitiesTab view={view} />
     : tab === 'monitoring' ? <MonitoringTab view={view} />
+    : tab === 'updates' ? <UpdatesTab view={view} />
     : <OverviewTab view={view} />;
   return (
     <>

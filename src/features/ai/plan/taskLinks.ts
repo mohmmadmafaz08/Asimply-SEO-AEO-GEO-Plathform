@@ -38,6 +38,13 @@ export function sourceLink(projectId: string, task: Pick<SeoTask, 'source' | 'so
       return task.source_ref && UUID.test(task.source_ref)
         ? { text: 'Open the alert in SEO Intelligence', href: seoPath(projectId, 'monitoring', undefined, { event: task.source_ref }) }
         : null;
+    case 'algorithm_update': {
+      // A recovery task has the ref "<update id>:<item key>[:<action type>]".
+      const update = task.source_ref?.split(':')[0];
+      return update && UUID.test(update)
+        ? { text: 'Open the recovery plan of the update', href: seoPath(projectId, 'updates', undefined, { update, area: 'recovery' }) }
+        : null;
+    }
     default:
       return null;
   }

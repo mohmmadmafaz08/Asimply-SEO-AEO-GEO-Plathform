@@ -6,7 +6,7 @@ import type { ExecutionRow } from '../_shared/wordpress/execution.ts';
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
 const EDITOR_ROLES: readonly Role[] = ['owner', 'admin', 'editor'];
 export const canEdit = (role: Role) => EDITOR_ROLES.includes(role);
-export type GenerationKind = 'summary' | 'copilot' | 'optimize' | 'strategy' | 'plan' | 'event';
+export type GenerationKind = 'summary' | 'copilot' | 'optimize' | 'strategy' | 'plan' | 'event' | 'recovery';
 export type Result<T> = { ok: true; value: T } | { ok: false; code?: string | null };
 
 export type ProjectRecord = { id: string; organizationId: string; verificationStatus: string; archived: boolean };
@@ -73,6 +73,12 @@ export interface SeoAiStore {
   event(projectId: string, eventId: string): Promise<Result<unknown>>;
   /** Links a task to its event (idempotent; a new event moves to investigating). */
   eventTaskCreated(projectId: string, eventId: string, taskId: string, actor: string): Promise<Result<null>>;
+  /** An official update with this project's masked assessment (public.seo_update_ai_evidence), or null when not assessed. */
+  updateEvidence(projectId: string, updateId: string): Promise<Result<unknown>>;
+  /** The team's decision on a recovery recommendation (status and edited action), or null. */
+  recoveryState(projectId: string, updateId: string, key: string): Promise<Result<{ status: string; actionOverride: string | null } | null>>;
+  /** Links a task to its recovery recommendation (idempotent). */
+  recoveryTaskCreated(projectId: string, updateId: string, key: string, taskId: string, actor: string): Promise<Result<null>>;
   updateTask(projectId: string, id: string, changes: Record<string, unknown>, actor: string): Promise<Result<null>>;
   transitionTask(projectId: string, id: string, to: string, actor: string): Promise<Result<{ status: string; completionSource: string | null }>>;
 }

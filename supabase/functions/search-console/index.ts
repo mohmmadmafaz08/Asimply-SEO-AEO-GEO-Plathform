@@ -11,6 +11,9 @@ import { createSupabaseInsightsStore } from '../_shared/seo/insights/supabase-st
 import { runMonitoring } from '../_shared/seo/monitoring/run.ts';
 import { createSupabaseMonitoringStore } from '../_shared/seo/monitoring/supabase-store.ts';
 import { gscSyncEvent } from '../_shared/seo/sync/events.ts';
+import { runImpact } from '../_shared/seo/updates/impact/run.ts';
+import { pacificDate } from '../_shared/seo/updates/parse.ts';
+import { createSupabaseImpactStore } from '../_shared/seo/updates/supabase-store.ts';
 import { importTokenKey, toPgBytea } from '../_shared/seo/token-crypto.ts';
 import { handleSearchConsole } from './handler.ts';
 import type { ConnectionRecord, SearchConsoleDeps } from './types.ts';
@@ -194,6 +197,21 @@ function deps(): SearchConsoleDeps {
       await db.rpc('seo_monitoring_release', { p_project_id: projectId, p_token: token });
     },
     evaluateMonitoring: (projectId) => runMonitoring(createSupabaseMonitoringStore(), projectId),
+    reserveAssessment: async (projectId, intervalSeconds) => {
+      const { data, error } = await db.rpc('seo_impact_reserve', { p_project_id: projectId, p_interval_seconds: intervalSeconds });
+      const row = z.object({ reserved: z.boolean(), token: z.string().uuid().nullable().optional() }).safeParse(data);
+      if (error || !row.success) return { ok: false, code: error?.code ?? null };
+      return { ok: true, value: { reserved: row.data.reserved, token: row.data.token ?? null } };
+    },
+    releaseAssessment: async (projectId, token) => {
+      await db.rpc('seo_impact_release', { p_project_id: projectId, p_token: token });
+    },
+    assessUpdates: (projectId) => runImpact(createSupabaseImpactStore(), projectId, pacificDate(new Date().toISOString())),
+    saveRecoveryItem: async (projectId, input, subject) => {
+      const { error } = await db.rpc('seo_recovery_item_save', { p_project_id: projectId, p_update_id: input.updateId, p_key: input.key,
+        p_status: input.status, p_action: input.actionText ?? null, p_note: input.note ?? null, p_actor: subject });
+      return error ? { ok: false, code: error.code ?? null } : { ok: true, value: null };
+    },
     exchangeCode: (config, code, verifier, redirectUri) => exchangeCode(http, config, code, verifier, redirectUri),
     refreshAccessToken: (config, token) => refreshAccessToken(http, config, token),
     revokeToken: (config, token) => revokeToken(http, config, token),

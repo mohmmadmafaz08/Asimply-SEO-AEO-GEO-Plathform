@@ -31,6 +31,7 @@ function harness(options: { role?: Role | null; connection?: ConnectionRecord | 
   const record = (name: string, value: unknown) => { (calls[name] ??= []).push(value); };
   let connection = options.connection === undefined ? null : options.connection;
   const reservation: { held: string | null; count: number } = { held: null, count: 0 };
+  const impact: { held: string | null; count: number } = { held: null, count: 0 };
   const deps: SearchConsoleDeps = {
     authenticate: async (request) => (request.headers.get('authorization') === 'Bearer good'
       ? { ok: true, subject: 'user_1' } : { ok: false, misconfigured: false }),
@@ -92,6 +93,19 @@ function harness(options: { role?: Role | null; connection?: ConnectionRecord | 
     },
     evaluateMonitoring: async () => { record('evaluateMonitoring', true);
       return { outcome: 'evaluated' as const, dataThrough: '2026-12-03', opened: 1, updated: 0, cleared: 0, stale: false }; },
+    reserveAssessment: async (_projectId, intervalSeconds) => {
+      record('reserveAssessment', intervalSeconds);
+      if (impact.held) return { ok: true, value: { reserved: false, token: null } };
+      impact.held = `impact-${++impact.count}`;
+      return { ok: true, value: { reserved: true, token: impact.held } };
+    },
+    releaseAssessment: async (_projectId, token) => {
+      record('releaseAssessment', token);
+      if (impact.held === token) impact.held = null;
+    },
+    assessUpdates: async () => { record('assessUpdates', true); return { assessed: 12, stored: 12, stale: 0, dataThrough: '2026-12-03' }; },
+    saveRecoveryItem: async (_projectId, input, subject) => { record('saveRecoveryItem', { input, subject });
+      return options.monitorCode ? { ok: false, code: options.monitorCode } : { ok: true, value: null }; },
     inspectUrl: async (_config, accessToken, siteUrl, pageUrl) => {
       record('inspectUrl', { accessToken, siteUrl, pageUrl });
       if (options.inspectFails) throw new GoogleApiError(options.inspectFails, 'failed', 429);
@@ -387,4 +401,34 @@ test('evaluate_monitoring: a failed evaluation releases its own reservation; a f
   releaseFails.deps.releaseEvaluation = async () => { throw new Error('db still down'); };
   assert.equal((await releaseFails.call({ action: 'evaluate_monitoring', projectId: PROJECT })).status, 503,
     'a failed release is not an error for the person: the reservation expires');
+});
+test('assess_updates: assesses stored data after claiming the reservation; parallel requests run one assessment', async () => {
+  const h = harness();
+  const replies = await Promise.all(Array.from({ length: 4 }, () => h.call({ action: 'assess_updates', projectId: PROJECT })));
+  assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 429, 429, 429]);
+  assert.equal(h.calls.assessUpdates?.length, 1);
+  assert.deepEqual(h.calls.reserveAssessment, [120, 120, 120, 120]);
+  assert.equal(h.calls.refreshAccessToken, undefined, 'no Google request');
+  assert.equal((await harness({ role: 'viewer' }).call({ action: 'assess_updates', projectId: PROJECT })).status, 403);
+
+  const failing = harness();
+  failing.deps.assessUpdates = async () => { throw new Error('db down'); };
+  assert.equal((await failing.call({ action: 'assess_updates', projectId: PROJECT })).status, 503);
+  assert.deepEqual(failing.calls.releaseAssessment, ['impact-1'], 'a failed assessment gives its reservation back');
+});
+
+test('recovery_item: strict key, status and text; errors map to stable codes; viewers are refused', async () => {
+  const { call, calls } = harness();
+  const base = { action: 'recovery_item', projectId: PROJECT, updateId: EVENT, key: 'page:abcdef0123456789', status: 'dismissed' };
+  assert.equal((await call({ ...base, key: 'Bad Key' })).status, 400);
+  assert.equal((await call({ ...base, status: 'task_created' })).status, 400, 'a task link is recorded only by task creation');
+  assert.equal((await call({ ...base, note: 'n'.repeat(501) })).status, 400);
+  const ok = await call({ ...base, note: '  Not relevant for us  ', actionText: 'Rewrite the intro' });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(calls.saveRecoveryItem, [{ input: { updateId: EVENT, key: 'page:abcdef0123456789', status: 'dismissed',
+    actionText: 'Rewrite the intro', note: 'Not relevant for us' }, subject: 'user_1' }]);
+  assert.equal((await harness({ monitorCode: 'P0002' }).call(base)).status, 404);
+  assert.equal((await harness({ monitorCode: 'RC001' }).call(base)).status, 409);
+  assert.equal((await harness({ monitorCode: 'MS001' }).call(base)).status, 403);
+  assert.equal((await harness({ role: 'viewer' }).call(base)).status, 403);
 });

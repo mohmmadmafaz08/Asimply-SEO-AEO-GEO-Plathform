@@ -4,6 +4,7 @@ import { callbackAction, propertiesAction, selectAction, startAction } from './a
 import { inspectAction, settingsAction } from './actions-intel.ts';
 import { disconnectAction, refreshInsightsAction, syncAction } from './actions-manage.ts';
 import { evaluateMonitoringAction, eventStatusAction, monitoringSettingsAction } from './actions-monitor.ts';
+import { assessUpdatesAction, recoveryItemAction } from './actions-updates.ts';
 import type { SearchConsoleRequest } from './handler.ts';
 
 type ProjectRequest = Exclude<SearchConsoleRequest, { action: 'config' } | { action: 'callback' }>;
@@ -32,6 +33,10 @@ export function runProjectAction(context: ProjectContext, body: ProjectRequest):
       return eventStatusAction(context, body.eventId, body.status, body.note);
     case 'evaluate_monitoring':
       return evaluateMonitoringAction(context);
+    case 'assess_updates':
+      return assessUpdatesAction(context);
+    case 'recovery_item':
+      return recoveryItemAction(context, { updateId: body.updateId, key: body.key, status: body.status, actionText: body.actionText, note: body.note });
   }
 }
 
