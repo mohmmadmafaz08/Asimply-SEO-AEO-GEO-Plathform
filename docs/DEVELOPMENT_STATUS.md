@@ -3,6 +3,49 @@
 Last updated: 2026-12-15. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
 
+## M9 Competitor Intelligence (2026-12-15): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
+
+As-built record `docs/architecture/m9-competitor-intelligence.md`, ADR 0012, local validation
+`docs/testing/competitors-local.md`. Not production-ready: nothing is pushed or deployed. Migrations
+`20261226090000_competitor_intelligence.sql` and `20261226090100_competitor_functions.sql` are applied locally only,
+after verified backup `20261215T150250Z`. **M9 commits: `6d18121` (first part) and the commit that adds this section.**
+
+**Built:** competitor management (at most five, entered by a person), a bounded reader of public pages, comparison of
+positioning, topics, questions and technical checks (`compete-v2`), opportunities with evidence that become Action Plan
+tasks, change history with an optional weekly or monthly refresh, competitor context in alerts and update
+investigations, an optional AI strategist (`ai-v5`), and the five-area Competitors screen. No traffic, ranking, volume or
+authority figure is shown for a competitor.
+
+**Validation:**
+- *Synthetic* (`.example` websites, own organization): two readings, 5 changes, 16 opportunities.
+- *Real public websites*, through the app, into a separate local organization: three competitors with 11 pages each and
+  the demonstration website with 1 page (it has no sitemap). The first run failed because one website needed more CPU than an
+  Edge Function may use; the crawl now runs in one-page steps (`competitor-v3`) and later runs completed.
+- No live AI call was made. No change on a real competitor has been observed yet (needs a later second reading).
+
+| Check | Result |
+|---|---|
+| Typecheck, build, Deno check of all nine Edge Functions, secret scan | clean |
+| Unit | 858/858 |
+| pgTAP | 1514/1514, 30 files |
+| HTTP probes (with `npm run dev:backend`) | 41/41 |
+| M9 browser workflow (opt-in: `COMPETITORS_WORKFLOW=1`, real websites `COMPETITORS_LIVE=1`) | 8/8 |
+| E2E default suite (backend stopped) | 294 passed, 7 failed, 92 skipped |
+| The 7, after the corrections below | all pass (`settings-integrations` needs the backend) |
+
+The full suite was not run again after the corrections; the affected specs were. Five of the 7 came from the read-only
+test guard, which did not know the five new competitor read functions (all `stable`, security invoker): they are now listed by name, and
+any competitor write or analysis request fails a test. The design review also looked for the page behind an open detail
+panel in a way that depended on timing. The seventh (`ai.spec.ts`, stored summary) passed on rerun; its one failure was not explained. In one rerun with several workers, six mobile tests timed out; alone, all 32 mobile tests of
+those specs passed. This machine has about 1 GB of free memory beside Docker.
+
+**Open before hosted use:** publish the crawler information page that the user agent names, approve the release
+(ADR 0012), and re-check the CPU limit on the hosted runtime.
+
+**Also fixed:** `generationRow` in the `seo-ai` store did not accept the kinds `event` and `recovery`.
+
+Next: the user's own check (`docs/testing/competitors-local.md`). No later milestone is started.
+
 ## M8 review and corrections (2026-12-15): `impact-v2`, COMMITTED LOCALLY
 
 The committed M8 was reviewed against its brief. Defects and gaps were corrected; what and why is in

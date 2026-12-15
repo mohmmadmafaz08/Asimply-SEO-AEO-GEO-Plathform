@@ -60,11 +60,15 @@ function harness(sites: Site[], options: { start?: unknown; previous?: Record<st
   return { run, saved, reports, steps, requested, finished: () => finished };
 }
 
-test('one step per website, then one comparison; the run ends with what was read and reused', async () => {
+test('each website is read in short steps of its own, then one comparison; the run ends with what was read and reused', async () => {
   const previous = { [B]: await crawlScenario(RIVAL_B) };
   const h = harness([site(null, OWN_DOMAIN), site(A, RIVAL_A), site(B, RIVAL_B, true)], { previous });
   assert.deepEqual(await h.run(), { status: 'succeeded', read: 2, reused: 1 });
-  assert.deepEqual(h.steps, ['start', 'read-own', `read-${A}`, 'compare', 'finish']);
+  const of = (name: string) => h.steps.filter((id) => id.endsWith(`-${name}`)).map((id) => id.slice(0, -name.length - 1));
+  assert.deepEqual(of('own'), ['home', 'sitemap', ...[1, 2, 3, 4].map((n) => `pages-${n}`), 'save']);
+  assert.deepEqual(of(A), ['home', 'sitemap', ...[1, 2, 3, 4, 5, 6].map((n) => `pages-${n}`), 'save']);
+  assert.deepEqual([h.steps[0], ...h.steps.slice(-2)], ['start', 'compare', 'finish']);
+  assert.equal(new Set(h.steps).size, h.steps.length, 'every step has its own id');
   assert.ok(!h.requested.some((url) => url.includes(RIVAL_B)), 'a recent snapshot is reused without a request');
   assert.equal(h.saved.get(A)!.report?.reason, 'first_analysis');
   assert.equal(h.saved.get('own')!.report, null, 'the own website has no competitor changes');

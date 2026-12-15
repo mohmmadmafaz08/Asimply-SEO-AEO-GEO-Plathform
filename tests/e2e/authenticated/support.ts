@@ -21,7 +21,8 @@ export function projectId(): string {
 
 const READ_ONLY_RPC = new RegExp('^/rest/v1/rpc/(audit_(run_overview|finding_facets|findings|finding|finding_pages|pages|page|link_targets|link_referrers|history|compare)'
   + '|seo_(status|performance|keyword_ideas|rows|query|pages|page|candidates|saved_keywords_list|recommendation_list|recommendation'
-  + '|monitoring_status|events|event|monitored|search_updates|search_update))$');
+  + '|monitoring_status|events|event|monitored|search_updates|search_update)'
+  + '|competitor_(overview|report|site|change_list|context))$');
 
 /**
  * Skips signed-in specs only when credentials are not configured, and makes every test
@@ -72,6 +73,20 @@ export function useSignedInWorkspace() {
           body: JSON.stringify(aiReadAnswer(action, body, 'disabled')) });
       }
       violations.push(`seo-ai ${action}`);
+      return route.abort();
+    });
+    // Competitors: the status check gets the answer of a server that may not read websites; adding, analysing or any other
+    // action is a violation.
+    await page.route('**/functions/v1/competitors', (route: Route) => {
+      const request = route.request();
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const action = String((request.postDataJSON() as { action?: string } | null)?.action);
+      if (action === 'status') {
+        return route.fulfill({ status: 200, contentType: 'application/json', headers: cors,
+          body: JSON.stringify({ success: true, enabled: false, verified: true }) });
+      }
+      violations.push(`competitors ${action}`);
       return route.abort();
     });
   });

@@ -36,6 +36,8 @@ export type SitemapDiscoveryInput = {
   pause?: (ms: number) => Promise<void>;
   /** Epoch ms after which no further sitemap is requested (keeps one step inside its time budget). */
   deadline?: number;
+  /** Order in which listed sitemaps are read, when the file limit may leave some out. Default: as listed. */
+  order?: (urls: string[]) => string[];
   now?: () => number;
 };
 
@@ -67,7 +69,8 @@ export async function discoverSitemapUrls(input: SitemapDiscoveryInput): Promise
   const limits = input.limits ?? DEFAULT_LIMITS;
   const seedPolicy = await input.robots.policyFor(input.seedUrl);
   const listed = [...new Set(seedPolicy.sitemaps)];
-  const queue = (listed.length > 0 ? listed : [`${new URL(input.seedUrl).origin}/sitemap.xml`])
+  const order = input.order ?? ((items: string[]) => items);
+  const queue = order(listed.length > 0 ? listed : [`${new URL(input.seedUrl).origin}/sitemap.xml`])
     .map((raw) => ({ raw, depth: 0 }));
 
   const files: SitemapFileReport[] = [];
@@ -110,7 +113,7 @@ export async function discoverSitemapUrls(input: SitemapDiscoveryInput): Promise
     files.push({ url: scoped.url, status: 'fetched', kind: parsed.kind, urlCount: parsed.locs.length });
     if (parsed.truncated) truncated = true;
     if (parsed.kind === 'sitemapindex') {
-      for (const loc of parsed.locs) queue.push({ raw: loc, depth: item.depth + 1 });
+      for (const loc of order(parsed.locs)) queue.push({ raw: loc, depth: item.depth + 1 });
       continue;
     }
     const room = limits.maxUrls - urls.length;

@@ -1,5 +1,5 @@
-// One competitor analysis: the project's own verified site and each competitor are read one after another (one step each,
-// so a retry repeats one site at most), changes are found against the previous readable snapshot, and the comparison is
+// One competitor analysis: the project's own verified site and each competitor are read one after another, in short steps
+// (a retry repeats one page at most, and no step needs more CPU than an Edge Function has), changes are found against the previous readable snapshot, and the comparison is
 // built from what is stored. Nothing here can write to a website; a competitor is only ever read.
 import { z } from 'zod';
 import { auditInputsSchema } from '../seo/insights/inputs.ts';
@@ -8,12 +8,11 @@ import type { ChangeReport } from './analysis/changes.ts';
 import { buildReport, type CompetitorReport } from './analysis/report.ts';
 import type { AnalysisInputs, Opportunity } from './analysis/types.ts';
 import { crawlCompetitor } from './crawl.ts';
+import type { StepRunner } from './progress.ts';
 import type { HopFetcher } from './fetch.ts';
 import type { Clock } from './gate.ts';
 import { competitorSnapshotSchema, type CompetitorSnapshot } from './snapshot.ts';
 import { type CompetitorTarget, ownSiteTarget, parseCompetitorTarget } from './target.ts';
-
-export type CompetitorStepRunner = { run<T>(id: string, fn: () => Promise<T>): Promise<T> };
 
 export interface CompetitorStore {
   start(runId: string): Promise<unknown>;
@@ -55,10 +54,16 @@ function targetOf(site: Plan['sites'][number], ownDomain: string): CompetitorTar
   return parsed.ok ? parsed.target : null;
 }
 
-async function readSite(deps: CompetitorDeps, plan: Plan, site: Plan['sites'][number]): Promise<{ usable: boolean }> {
+async function readSite(deps: CompetitorDeps, plan: Plan, site: Plan['sites'][number], steps: StepRunner): Promise<{ usable: boolean }> {
   const target = targetOf(site, plan.own_domain);
   if (!target) return { usable: false };
-  const snapshot = competitorSnapshotSchema.parse(await crawlCompetitor(target, { fetcher: deps.fetcherFor(target), clock: deps.clock, offerings: plan.offerings }));
+  const name = site.competitor_id ?? 'own';
+  const crawled = await crawlCompetitor(target, { fetcher: deps.fetcherFor(target), clock: deps.clock, offerings: plan.offerings },
+    { run: (id, fn) => steps.run(`${id}-${name}`, fn) });
+  return steps.run(`save-${name}`, () => saveSite(deps, plan, site, competitorSnapshotSchema.parse(crawled)));
+}
+
+async function saveSite(deps: CompetitorDeps, plan: Plan, site: Plan['sites'][number], snapshot: CompetitorSnapshot): Promise<{ usable: boolean }> {
   const readable = snapshot.pages.some((page) => page.outcome === 'ok');
   const changes = site.competitor_id !== null && readable
     ? compareSnapshots(storedSnapshot.parse(await deps.store.previousSnapshot(plan.run_id, site.competitor_id)), snapshot) : null;
@@ -79,12 +84,12 @@ export async function refreshReport(store: CompetitorStore, projectId: string, n
   return { stored: await store.saveReport(projectId, generation, raw.lastRunId, report, opportunities), opportunities: opportunities.length };
 }
 
-export async function runCompetitorAnalysis(runId: string, steps: CompetitorStepRunner, deps: CompetitorDeps): Promise<{ status: string | null; read: number; reused: number }> {
+export async function runCompetitorAnalysis(runId: string, steps: StepRunner, deps: CompetitorDeps): Promise<{ status: string | null; read: number; reused: number }> {
   const plan = planSchema.parse(await steps.run('start', () => deps.store.start(runId)));
   if (!plan) return { status: null, read: 0, reused: 0 };
   let read = 0;
   for (const site of plan.sites.filter((item) => !item.reuse)) {
-    const result = await steps.run(`read-${site.competitor_id ?? 'own'}`, () => readSite(deps, plan, site));
+    const result = await readSite(deps, plan, site, steps);
     if (result.usable) read += 1;
   }
   const reused = plan.sites.filter((item) => item.reuse).length;

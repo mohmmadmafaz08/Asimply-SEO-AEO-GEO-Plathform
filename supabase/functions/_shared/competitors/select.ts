@@ -65,6 +65,18 @@ function interleave(items: Ranked[], offerings: string[]): Ranked[] {
   return ordered;
 }
 
+const PAGE_SITEMAP = /page|service|solution|product|industr|case|compan|about/i;
+const FEED_SITEMAP = /post|blog|news|article|author|categor|tag|image|video|attachment|archive|event|job|press/i;
+
+/** Large websites split their sitemap and often list posts first. Only a few files are read: page lists come first. */
+export function orderSitemaps(urls: string[]): string[] {
+  const rank = (url: string) => {
+    const name = url.replace(/^https?:\/\/[^/]+/i, '');
+    return FEED_SITEMAP.test(name) ? 2 : PAGE_SITEMAP.test(name) ? 0 : 1;
+  };
+  return [...urls].sort((a, b) => rank(a) - rank(b));
+}
+
 export function rankCandidates(urls: string[], options: { scope: CrawlScope; exclude: ReadonlySet<string>; offerings?: string[] }): CandidateSet {
   const dropped: Record<CandidateDrop, number> = { offsite: 0, invalid: 0, non_html: 0, query: 0, private: 0, homepage: 0, duplicate: 0 };
   const eligible: Ranked[] = [];

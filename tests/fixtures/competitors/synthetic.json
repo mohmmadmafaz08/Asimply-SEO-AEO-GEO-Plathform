@@ -1,0 +1,3180 @@
+{
+ "site": {
+  "latest": {
+   "pages": [
+    {
+     "h1": "Mobile apps and AI products for startups",
+     "url": "https://lattice-forge.example/",
+     "kind": "homepage",
+     "lang": "en",
+     "lead": "We design and build mobile products for startups in Bengaluru, from the first sketch to the app store.",
+     "role": "homepage",
+     "lists": 0,
+     "title": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+     "trust": [
+      {
+       "kind": "testimonials",
+       "text": "What our clients say"
+      },
+      {
+       "kind": "clients",
+       "text": "Trusted by 40 clients"
+      }
+     ],
+     "places": [
+      "Bengaluru"
+     ],
+     "outcome": "ok",
+     "business": {
+      "names": [
+       "Lattice Forge"
+      ],
+      "address_declared": true,
+      "telephone_declared": false
+     },
+     "h1_count": 1,
+     "headings": [
+      {
+       "text": "Mobile apps and AI products for startups",
+       "level": 1
+      },
+      {
+       "text": "Launch in weeks, not quarters",
+       "level": 2
+      },
+      {
+       "text": "Trusted by 40 clients",
+       "level": 2
+      },
+      {
+       "text": "What our clients say",
+       "level": 2
+      }
+     ],
+     "canonical": "self",
+     "questions": [],
+     "error_code": null,
+     "fetched_at": "2026-12-15T17:13:10.917Z",
+     "paragraphs": 4,
+     "word_count": 98,
+     "description": "Mobile apps and AI solutions for startups in Bengaluru.",
+     "http_status": 200,
+     "url_display": "https://lattice-forge.example/",
+     "headings_total": 4,
+     "internal_links": 5,
+     "links_to_sample": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "questions_total": 0,
+     "robots_directives": [],
+     "structured_data_types": [
+      "Organization"
+     ]
+    },
+    {
+     "h1": "Mobile App Development",
+     "url": "https://lattice-forge.example/services/mobile-app-development",
+     "kind": "service",
+     "lang": "en",
+     "lead": "This page explains what we do and how we can help you with the next step of your project.",
+     "role": "sitemap",
+     "lists": 0,
+     "title": "Mobile App Development Services | Lattice Forge",
+     "trust": [],
+     "places": [],
+     "outcome": "ok",
+     "business": {
+      "names": [],
+      "address_declared": false,
+      "telephone_declared": false
+     },
+     "h1_count": 1,
+     "headings": [
+      {
+       "text": "Mobile App Development",
+       "level": 1
+      },
+      {
+       "text": "Discovery workshop",
+       "level": 2
+      },
+      {
+       "text": "iOS and Android builds",
+       "level": 2
+      },
+      {
+       "text": "App store launch",
+       "level": 2
+      },
+      {
+       "text": "Frequently asked questions",
+       "level": 2
+      },
+      {
+       "text": "How much does mobile app development cost?",
+       "level": 3
+      },
+      {
+       "text": "How long does it take to build a mobile app?",
+       "level": 3
+      },
+      {
+       "text": "Do you support the app after launch?",
+       "level": 3
+      }
+     ],
+     "canonical": "self",
+     "questions": [
+      {
+       "source": "heading",
+       "question": "How much does mobile app development cost?",
+       "answer_present": true,
+       "in_faq_section": true
+      },
+      {
+       "source": "heading",
+       "question": "How long does it take to build a mobile app?",
+       "answer_present": true,
+       "in_faq_section": true
+      },
+      {
+       "source": "heading",
+       "question": "Do you support the app after launch?",
+       "answer_present": true,
+       "in_faq_section": true
+      }
+     ],
+     "error_code": null,
+     "fetched_at": "2026-12-15T17:13:12.917Z",
+     "paragraphs": 7,
+     "word_count": 388,
+     "description": "iOS and Android apps for startups.",
+     "http_status": 200,
+     "url_display": "https://lattice-forge.example/services/mobile-app-development",
+     "headings_total": 8,
+     "internal_links": 2,
+     "links_to_sample": [
+      0,
+      5
+     ],
+     "questions_total": 3,
+     "robots_directives": [],
+     "structured_data_types": [
+      "Service"
+     ]
+    },
+    {
+     "h1": "Web Development",
+     "url": "https://lattice-forge.example/services/web-development",
+     "kind": "service",
+     "lang": "en",
+     "lead": "This page explains what we do and how we can help you with the next step of your project.",
+     "role": "sitemap",
+     "lists": 0,
+     "title": "Web Development Company | Lattice Forge",
+     "trust": [],
+     "places": [],
+     "outcome": "ok",
+     "business": {
+      "names": [],
+      "address_declared": false,
+      "telephone_declared": false
+     },
+     "h1_count": 1,
+     "headings": [
+      {
+       "text": "Web Development",
+       "level": 1
+      },
+      {
+       "text": "Content migration",
+       "level": 2
+      },
+      {
+       "text": "Accessibility checks",
+       "level": 2
+      },
+      {
+       "text": "Performance budgets",
+       "level": 2
+      },
+      {
+       "text": "Hosting and maintenance",
+       "level": 2
+      }
+     ],
+     "canonical": "self",
+     "questions": [],
+     "error_code": null,
+     "fetched_at": "2026-12-15T17:13:13.917Z",
+     "paragraphs": 5,
+     "word_count": 510,
+     "description": "Web development for growing companies.",
+     "http_status": 200,
+     "url_display": "https://lattice-forge.example/services/web-development",
+     "headings_total": 5,
+     "internal_links": 1,
+     "links_to_sample": [
+      0
+     ],
+     "questions_total": 0,
+     "robots_directives": [],
+     "structured_data_types": []
+    },
+    {
+     "h1": "AI Solutions",
+     "url": "https://lattice-forge.example/services/ai-solutions",
+     "kind": "service",
+     "lang": "en",
+     "lead": "This page explains what we do and how we can help you with the next step of your project.",
+     "role": "sitemap",
+     "lists": 0,
+     "title": "AI Solutions for Startups | Lattice Forge",
+     "trust": [],
+     "places": [],
+     "outcome": "ok",
+     "business": {
+      "names": [],
+      "address_declared": false,
+      "telephone_declared": false
+     },
+     "h1_count": 1,
+     "headings": [
+      {
+       "text": "AI Solutions",
+       "level": 1
+      },
+      {
+       "text": "Document search",
+       "level": 2
+      },
+      {
+       "text": "Support assistants",
+       "level": 2
+      }
+     ],
+     "canonical": "self",
+     "questions": [],
+     "error_code": null,
+     "fetched_at": "2026-12-15T17:13:14.917Z",
+     "paragraphs": 3,
+     "word_count": 145,
+     "description": "Practical AI features for products.",
+     "http_status": 200,
+     "url_display": "https://lattice-forge.example/services/ai-solutions",
+     "headings_total": 3,
+     "internal_links": 1,
+     "links_to_sample": [
+      0
+     ],
+     "questions_total": 0,
+     "robots_directives": [],
+     "structured_data_types": []
+    },
+    {
+     "h1": "Legacy App Modernisation",
+     "url": "https://lattice-forge.example/services/app-modernisation",
+     "kind": "service",
+     "lang": "en",
+     "lead": "This page explains what we do and how we can help you with the next step of your project.",
+     "role": "sitemap",
+     "lists": 0,
+     "title": "Legacy App Modernisation | Lattice Forge",
+     "trust": [],
+     "places": [],
+     "outcome": "ok",
+     "business": {
+      "names": [],
+      "address_declared": false,
+      "telephone_declared": false
+     },
+     "h1_count": 1,
+     "headings": [
+      {
+       "text": "Legacy App Modernisation",
+       "level": 1
+      },
+      {
+       "text": "Audit of the old code",
+       "level": 2
+      }
+     ],
+     "canonical": "self",
+     "questions": [],
+     "error_code": null,
+     "fetched_at": "2026-12-15T17:13:15.917Z",
+     "paragraphs": 2,
+     "word_count": 47,
+     "description": "Move an old app to a current platform.",
+     "http_status": 200,
+     "url_display": "https://lattice-forge.example/services/app-modernisation",
+     "headings_total": 2,
+     "internal_links": 1,
+     "links_to_sample": [
+      0
+     ],
+     "questions_total": 0,
+     "robots_directives": [],
+     "structured_data_types": []
+    },
+    {
+     "h1": "How we price projects",
+     "url": "https://lattice-forge.example/pricing",
+     "kind": "pricing",
+     "lang": "en",
+     "lead": "This page explains what we do and how we can help you with the next step of your project.",
+     "role": "sitemap",
+     "lists": 0,
+     "title": "Pricing | Lattice Forge",
+     "trust": [],
+     "places": [],
+     "outcome": "ok",
+     "business": {
+      "names": [],
+      "address_declared": false,
+      "telephone_declared": false
+     },
+     "h1_count": 1,
+     "headings": [
+      {
+       "text": "How we price projects",
+       "level": 1
+      },
+      {
+       "text": "Fixed-price discovery",
+       "level": 2
+      },
+      {
+       "text": "Frequently asked questions",
+       "level": 2
+      },
+      {
+       "text": "What is included in the fixed price?",
+       "level": 3
+      }
+     ],
+     "canonical": "self",
+     "questions": [
+      {
+       "source": "heading",
+       "question": "What is included in the fixed price?",
+       "answer_present": true,
+       "in_faq_section": true
+      }
+     ],
+     "error_code": null,
+     "fetched_at": "2026-12-15T17:13:16.917Z",
+     "paragraphs": 3,
+     "word_count": 75,
+     "description": "How we price projects.",
+     "http_status": 200,
+     "url_display": "https://lattice-forge.example/pricing",
+     "headings_total": 4,
+     "internal_links": 1,
+     "links_to_sample": [
+      0
+     ],
+     "questions_total": 1,
+     "robots_directives": [],
+     "structured_data_types": []
+    },
+    {
+     "h1": "A booking app for a clinic",
+     "url": "https://lattice-forge.example/case-studies/clinic-app",
+     "kind": "case_study",
+     "lang": "en",
+     "lead": "This page explains what we do and how we can help you with the next step of your project.",
+     "role": "sitemap",
+     "lists": 0,
+     "title": "Clinic booking app | Lattice Forge",
+     "trust": [],
+     "places": [],
+     "outcome": "ok",
+     "business": {
+      "names": [],
+      "address_declared": false,
+      "telephone_declared": false
+     },
+     "h1_count": 1,
+     "headings": [
+      {
+       "text": "A booking app for a clinic",
+       "level": 1
+      },
+      {
+       "text": "The problem",
+       "level": 2
+      },
+      {
+       "text": "The result",
+       "level": 2
+      }
+     ],
+     "canonical": "self",
+     "questions": [],
+     "error_code": null,
+     "fetched_at": "2026-12-15T17:13:17.917Z",
+     "paragraphs": 3,
+     "word_count": 69,
+     "description": null,
+     "http_status": 200,
+     "url_display": "https://lattice-forge.example/case-studies/clinic-app",
+     "headings_total": 3,
+     "internal_links": 1,
+     "links_to_sample": [
+      0
+     ],
+     "questions_total": 0,
+     "robots_directives": [],
+     "structured_data_types": []
+    }
+   ],
+   "robots": {
+    "status": "found",
+    "error_code": null,
+    "http_status": 200,
+    "crawl_delay_ms": 1000
+   },
+   "sitemap": {
+    "dropped": {
+     "query": 0,
+     "invalid": 0,
+     "offsite": 0,
+     "private": 0,
+     "homepage": 1,
+     "non_html": 0,
+     "duplicate": 0
+    },
+    "truncated": false,
+    "candidates": 6,
+    "urls_listed": 7,
+    "files_failed": 0,
+    "files_fetched": 1,
+    "files_skipped": 0,
+    "listed_complete": true,
+    "robots_disallowed": 0
+   },
+   "crawled_at": "2026-12-15T17:13:17.917+00:00",
+   "stop_reason": "completed"
+  },
+  "status": "ok",
+  "history": [
+   {
+    "run_id": "53a03267-7120-43d7-8ef0-17eb25e8af09",
+    "usable": true,
+    "comparison": {
+     "reason": null,
+     "changes": 5,
+     "compared": 6,
+     "comparable": true,
+     "not_reassessed": 1,
+     "newly_inspected": 1
+    },
+    "crawled_at": "2026-12-15T17:13:17.917+00:00",
+    "pages_read": 7,
+    "stop_reason": "completed"
+   },
+   {
+    "run_id": "f25b4556-473c-4486-ae22-afc530b29e35",
+    "usable": true,
+    "comparison": {
+     "reason": "first_analysis",
+     "changes": 0,
+     "compared": 0,
+     "comparable": false,
+     "not_reassessed": 0,
+     "newly_inspected": 0
+    },
+    "crawled_at": "2026-12-01T17:23:17.917+00:00",
+    "pages_read": 7,
+    "stop_reason": "completed"
+   }
+  ]
+ },
+ "report": {
+  "report": {
+   "sites": [
+    {
+     "id": "own",
+     "own": true,
+     "name": "Synthetic: compared twice",
+     "domain": "harbour-pixel.example",
+     "relevance": "unknown",
+     "crawled_at": "2026-12-15T17:13:09.917+00:00",
+     "last_failed": false,
+     "stop_reason": "completed",
+     "pages_listed": 4,
+     "list_complete": true,
+     "pages_not_read": 0,
+     "pages_inspected": 5
+    },
+    {
+     "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+     "own": false,
+     "name": "Lattice Forge",
+     "domain": "lattice-forge.example",
+     "relevance": "high",
+     "crawled_at": "2026-12-15T17:13:17.917+00:00",
+     "last_failed": false,
+     "stop_reason": "completed",
+     "pages_listed": 6,
+     "list_complete": true,
+     "pages_not_read": 0,
+     "pages_inspected": 7
+    },
+    {
+     "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+     "own": false,
+     "name": "Quill Copper",
+     "domain": "quill-copper.example",
+     "relevance": "medium",
+     "crawled_at": "2026-12-15T17:13:28.917+00:00",
+     "last_failed": false,
+     "stop_reason": "completed",
+     "pages_listed": 6,
+     "list_complete": true,
+     "pages_not_read": 0,
+     "pages_inspected": 7
+    },
+    {
+     "id": "f8fde5dd-4759-409a-be37-123e04447161",
+     "own": false,
+     "name": "Pine Street Bakery",
+     "domain": "pine-street-bakery.example",
+     "relevance": "low",
+     "crawled_at": "2026-12-15T17:13:20.917+00:00",
+     "last_failed": false,
+     "stop_reason": "completed",
+     "pages_listed": 1,
+     "list_complete": true,
+     "pages_not_read": 0,
+     "pages_inspected": 2
+    },
+    {
+     "id": "6caadb9a-ccb9-49b1-ad19-c542ebfac718",
+     "own": false,
+     "name": "Closed Door Labs",
+     "domain": "closed-door-labs.example",
+     "relevance": "unknown",
+     "crawled_at": null,
+     "last_failed": true,
+     "stop_reason": null,
+     "pages_listed": null,
+     "list_complete": false,
+     "pages_not_read": 0,
+     "pages_inspected": 0
+    }
+   ],
+   "topics": [
+    {
+     "key": "app-development-mobile",
+     "own": {
+      "id": "own",
+      "state": "mentioned",
+      "quotes": [
+       {
+        "url": "https://harbour-pixel.example/",
+        "text": "Mobile app development on request",
+        "where": "Heading",
+        "domain": "harbour-pixel.example",
+        "competitor_id": null
+       }
+      ]
+     },
+     "kind": "offering",
+     "label": "Mobile App Development",
+     "relevance": "Listed as your product or service in the business context.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://lattice-forge.example/services/mobile-app-development",
+         "text": "Mobile App Development",
+         "where": "Main heading",
+         "domain": "lattice-forge.example",
+         "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+        }
+       ]
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://quill-copper.example/services/mobile-apps",
+         "text": "Mobile App Development for clinics",
+         "where": "Main heading",
+         "domain": "quill-copper.example",
+         "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+        }
+       ]
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "not_found",
+       "quotes": []
+      }
+     ]
+    },
+    {
+     "key": "development-web",
+     "own": {
+      "id": "own",
+      "state": "dedicated",
+      "quotes": [
+       {
+        "url": "https://harbour-pixel.example/web-development",
+        "text": "Web Development",
+        "where": "Main heading",
+        "domain": "harbour-pixel.example",
+        "competitor_id": null
+       }
+      ]
+     },
+     "kind": "offering",
+     "label": "Web Development",
+     "relevance": "Listed as your product or service in the business context.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://lattice-forge.example/services/web-development",
+         "text": "Web Development",
+         "where": "Main heading",
+         "domain": "lattice-forge.example",
+         "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+        }
+       ]
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "not_found",
+       "quotes": []
+      }
+     ]
+    },
+    {
+     "key": "design-ui-ux",
+     "own": {
+      "id": "own",
+      "state": "dedicated",
+      "quotes": [
+       {
+        "url": "https://harbour-pixel.example/ui-ux-design",
+        "text": "UI/UX Design",
+        "where": "Main heading",
+        "domain": "harbour-pixel.example",
+        "competitor_id": null
+       }
+      ]
+     },
+     "kind": "offering",
+     "label": "UI/UX Design",
+     "relevance": "Listed as your product or service in the business context.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "not_found",
+       "quotes": []
+      }
+     ]
+    },
+    {
+     "key": "ai",
+     "own": {
+      "id": "own",
+      "state": "not_found",
+      "quotes": []
+     },
+     "kind": "offering",
+     "label": "AI Solutions",
+     "relevance": "Listed as your product or service in the business context.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://lattice-forge.example/services/ai-solutions",
+         "text": "AI Solutions",
+         "where": "Main heading",
+         "domain": "lattice-forge.example",
+         "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+        }
+       ]
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://quill-copper.example/services/ai",
+         "text": "AI solutions for healthcare",
+         "where": "Main heading",
+         "domain": "quill-copper.example",
+         "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+        }
+       ]
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "not_found",
+       "quotes": []
+      }
+     ]
+    },
+    {
+     "key": "app-legacy-modernisation",
+     "own": {
+      "id": "own",
+      "state": "not_found",
+      "quotes": []
+     },
+     "kind": "related",
+     "label": "Legacy App Modernisation",
+     "relevance": "Shares \"app\" with your products, services or industry.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://lattice-forge.example/services/app-modernisation",
+         "text": "Legacy App Modernisation",
+         "where": "Main heading",
+         "domain": "lattice-forge.example",
+         "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+        }
+       ]
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "not_found",
+       "quotes": []
+      }
+     ]
+    },
+    {
+     "key": "app-maintenance",
+     "own": {
+      "id": "own",
+      "state": "not_found",
+      "quotes": []
+     },
+     "kind": "related",
+     "label": "App Maintenance",
+     "relevance": "Shares \"app\" with your products, services or industry.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://quill-copper.example/services/app-maintenance",
+         "text": "App Maintenance",
+         "where": "Main heading",
+         "domain": "quill-copper.example",
+         "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+        }
+       ]
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "not_found",
+       "quotes": []
+      }
+     ]
+    },
+    {
+     "key": "furniture-rental",
+     "own": {
+      "id": "own",
+      "state": "not_found",
+      "quotes": []
+     },
+     "kind": "other",
+     "label": "Furniture Rental",
+     "relevance": "Not connected to your business context by name. Only you know whether you offer it.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://quill-copper.example/services/furniture-rental",
+         "text": "Furniture Rental",
+         "where": "Main heading",
+         "domain": "quill-copper.example",
+         "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+        }
+       ]
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "not_found",
+       "quotes": []
+      }
+     ]
+    },
+    {
+     "key": "cake-wedding",
+     "own": {
+      "id": "own",
+      "state": "not_found",
+      "quotes": []
+     },
+     "kind": "other",
+     "label": "Wedding Cakes",
+     "relevance": "Not connected to your business context by name. Only you know whether you offer it.",
+     "competitors": [
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "state": "not_found",
+       "quotes": []
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "state": "dedicated",
+       "quotes": [
+        {
+         "url": "https://pine-street-bakery.example/services/wedding-cakes",
+         "text": "Wedding Cakes",
+         "where": "Main heading",
+         "domain": "pine-street-bakery.example",
+         "competitor_id": "f8fde5dd-4759-409a-be37-123e04447161"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "keywords": [
+    {
+     "kind": "service",
+     "basis": [
+      "business_context",
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "unknown",
+     "phrase": "mobile app development",
+     "cluster": "Mobile App Development",
+     "coverage": "mentioned",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "Mobile App Development",
+       "where": "Main heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://quill-copper.example/services/mobile-apps",
+       "text": "Mobile App Development for clinics",
+       "where": "Main heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "target_page": "https://harbour-pixel.example/",
+     "in_search_console": false
+    },
+    {
+     "kind": "service",
+     "basis": [
+      "business_context",
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "unknown",
+     "phrase": "web development",
+     "cluster": "Web Development",
+     "coverage": "dedicated",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/services/web-development",
+       "text": "Web Development",
+       "where": "Main heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "target_page": "https://harbour-pixel.example/web-development",
+     "in_search_console": false
+    },
+    {
+     "kind": "service",
+     "basis": [
+      "business_context",
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "unknown",
+     "phrase": "ai solutions",
+     "cluster": "AI Solutions",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/services/ai-solutions",
+       "text": "AI Solutions",
+       "where": "Main heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://quill-copper.example/services/ai",
+       "text": "AI solutions for healthcare",
+       "where": "Main heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "service_location",
+     "basis": [
+      "business_context",
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "transactional",
+     "phrase": "ai solutions in bengaluru",
+     "cluster": "AI Solutions",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+       "where": "Page title or heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "service_location",
+     "basis": [
+      "business_context",
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "transactional",
+     "phrase": "ai solutions in uae",
+     "cluster": "AI Solutions",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://quill-copper.example/",
+       "text": "Quill Copper | App studio in the UAE",
+       "where": "Page title or heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "topic",
+     "basis": [
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "unknown",
+     "phrase": "legacy app modernisation",
+     "cluster": "Mobile App Development",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/services/app-modernisation",
+       "text": "Legacy App Modernisation",
+       "where": "Main heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "topic",
+     "basis": [
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "unknown",
+     "phrase": "app maintenance",
+     "cluster": "Mobile App Development",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://quill-copper.example/services/app-maintenance",
+       "text": "App Maintenance",
+       "where": "Main heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "question",
+     "basis": [
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "mixed",
+     "phrase": "how much does mobile app development cost",
+     "cluster": "Mobile App Development",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "How much does mobile app development cost?",
+       "where": "Question",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://quill-copper.example/services/mobile-apps",
+       "text": "How much does a mobile app development project cost?",
+       "where": "Question",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "question",
+     "basis": [
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "informational",
+     "phrase": "how long does it take to build a mobile app",
+     "cluster": "Mobile App Development",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "How long does it take to build a mobile app?",
+       "where": "Question",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "question",
+     "basis": [
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "informational",
+     "phrase": "do you support the app after launch",
+     "cluster": "Mobile App Development",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "Do you support the app after launch?",
+       "where": "Question",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    },
+    {
+     "kind": "question",
+     "basis": [
+      "competitor_page"
+     ],
+     "saved": false,
+     "intent": "informational",
+     "phrase": "is patient data stored in the uae",
+     "cluster": "Mobile App Development",
+     "coverage": "not_found",
+     "evidence": [
+      {
+       "url": "https://quill-copper.example/services/mobile-apps",
+       "text": "Is patient data stored in the UAE?",
+       "where": "Question",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "target_page": null,
+     "in_search_console": false
+    }
+   ],
+   "questions": [
+    {
+     "key": "app-cost-development-mobile-much",
+     "own": "not_found",
+     "kind": "offering",
+     "asked_by": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "How much does mobile app development cost?",
+       "where": "Question",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://quill-copper.example/services/mobile-apps",
+       "text": "How much does a mobile app development project cost?",
+       "where": "Question",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "offering": "Mobile App Development",
+     "question": "How much does mobile app development cost?"
+    },
+    {
+     "key": "app-build-long-mobile-take",
+     "own": "not_found",
+     "kind": "offering",
+     "asked_by": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "How long does it take to build a mobile app?",
+       "where": "Question",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "offering": "Mobile App Development",
+     "question": "How long does it take to build a mobile app?"
+    },
+    {
+     "key": "app-launch-support",
+     "own": "not_found",
+     "kind": "offering",
+     "asked_by": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "Do you support the app after launch?",
+       "where": "Question",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "offering": "Mobile App Development",
+     "question": "Do you support the app after launch?"
+    },
+    {
+     "key": "data-patient-stored-uae",
+     "own": "not_found",
+     "kind": "offering",
+     "asked_by": [
+      {
+       "url": "https://quill-copper.example/services/mobile-apps",
+       "text": "Is patient data stored in the UAE?",
+       "where": "Question",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "offering": "Mobile App Development",
+     "question": "Is patient data stored in the UAE?"
+    },
+    {
+     "key": "fixed-included-price",
+     "own": "not_found",
+     "kind": "decision",
+     "asked_by": [
+      {
+       "url": "https://lattice-forge.example/pricing",
+       "text": "What is included in the fixed price?",
+       "where": "Question",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "offering": null,
+     "question": "What is included in the fixed price?"
+    },
+    {
+     "key": "long-order-should-wedding",
+     "own": "not_found",
+     "kind": "decision",
+     "asked_by": [
+      {
+       "url": "https://pine-street-bakery.example/services/wedding-cakes",
+       "text": "How long before the wedding should I order?",
+       "where": "Question",
+       "domain": "pine-street-bakery.example",
+       "competitor_id": "f8fde5dd-4759-409a-be37-123e04447161"
+      }
+     ],
+     "offering": null,
+     "question": "How long before the wedding should I order?"
+    }
+   ],
+   "technical": [
+    {
+     "key": "https",
+     "note": "The address the page was read from.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 5
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 2
+       }
+      }
+     ],
+     "label": "Served over HTTPS"
+    },
+    {
+     "key": "title",
+     "note": "The same limits as the Website Audit.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 5
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 2
+       }
+      }
+     ],
+     "label": "Title of 10 to 60 characters"
+    },
+    {
+     "key": "description",
+     "note": "The same limits as the Website Audit.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 2
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 6
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 1
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 0
+       }
+      }
+     ],
+     "label": "Meta description, up to 160 characters"
+    },
+    {
+     "key": "h1",
+     "note": "Counted in the source HTML.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 5
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 2
+       }
+      }
+     ],
+     "label": "Exactly one main heading (H1)"
+    },
+    {
+     "key": "canonical",
+     "note": "One canonical link to the same address.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 5
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 2
+       }
+      }
+     ],
+     "label": "Canonical names the page itself"
+    },
+    {
+     "key": "indexable",
+     "note": "Meta robots and X-Robots-Tag. Not proof that Google indexed the page.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 5
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 7
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 2
+       }
+      }
+     ],
+     "label": "No noindex directive"
+    },
+    {
+     "key": "structured_data",
+     "note": "JSON-LD, microdata or RDFa in the source HTML. It does not guarantee any search feature.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 0
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 2
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 1
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 0
+       }
+      }
+     ],
+     "label": "Has structured data"
+    },
+    {
+     "key": "extractable",
+     "note": "At least 50 words in the source HTML. Fewer can mean the page is built in the browser.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 5,
+        "met": 2
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 7,
+        "met": 6
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 7,
+        "met": 3
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 2,
+        "met": 1
+       }
+      }
+     ],
+     "label": "Text readable without JavaScript"
+    },
+    {
+     "key": "linked",
+     "note": "Within the sample only; the homepage is left out.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "of": 4,
+        "met": 3
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "of": 6,
+        "met": 5
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "of": 6,
+        "met": 3
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "of": 1,
+        "met": 1
+       }
+      }
+     ],
+     "label": "Linked from another inspected page"
+    },
+    {
+     "key": "robots",
+     "note": "Asimply follows it, so a page it disallows is never read.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "text": "Found"
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "text": "Found"
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "text": "Found"
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "text": "Found"
+       }
+      }
+     ],
+     "label": "robots.txt"
+    },
+    {
+     "key": "sitemap",
+     "note": "Candidate pages in the sitemaps that were read. A longer list is not a better website.",
+     "cells": [
+      {
+       "id": "own",
+       "cell": {
+        "text": "4 pages listed"
+       }
+      },
+      {
+       "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+       "cell": {
+        "text": "6 pages listed"
+       }
+      },
+      {
+       "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+       "cell": {
+        "text": "6 pages listed"
+       }
+      },
+      {
+       "id": "f8fde5dd-4759-409a-be37-123e04447161",
+       "cell": {
+        "text": "1 page listed"
+       }
+      }
+     ],
+     "label": "XML sitemap"
+    }
+   ],
+   "limitations": [
+    "At least one competitor could not be read in the latest analysis. Its last readable pages, if any, are used and dated.",
+    "Each website is represented by its homepage and up to ten pages from its sitemap. Other pages were not read.",
+    "Traffic, rankings, search volume, backlinks, authority, revenue and market share of competitors are not known and are not estimated.",
+    "Only the source HTML of public pages is read. Text that a page adds with JavaScript can be missing.",
+    "Topics and questions are matched by their words, in English. A different wording or language can be missed.",
+    "More content, or different content, is not evidence of more success."
+   ],
+   "positioning": [
+    {
+     "id": "own",
+     "trust": [],
+     "inferred": [
+      {
+       "rule": "It has a page that names this offering in its title, main heading or address.",
+       "label": "Overlaps with your offer in",
+       "value": "Web Development, UI/UX Design"
+      }
+     ],
+     "services": [
+      {
+       "url": "https://harbour-pixel.example/web-development",
+       "text": "Web Development",
+       "where": "Service page",
+       "domain": "harbour-pixel.example",
+       "competitor_id": null
+      },
+      {
+       "url": "https://harbour-pixel.example/ui-ux-design",
+       "text": "UI/UX Design",
+       "where": "Service page",
+       "domain": "harbour-pixel.example",
+       "competitor_id": null
+      }
+     ],
+     "audiences": [],
+     "locations": [],
+     "questions": 0,
+     "industries": [],
+     "page_kinds": [
+      {
+       "kind": "service",
+       "pages": 2
+      },
+      {
+       "kind": "about",
+       "pages": 1
+      },
+      {
+       "kind": "contact",
+       "pages": 1
+      },
+      {
+       "kind": "homepage",
+       "pages": 1
+      }
+     ],
+     "statements": [
+      {
+       "url": "https://harbour-pixel.example/",
+       "text": "Ideas into products",
+       "where": "Main heading",
+       "domain": "harbour-pixel.example",
+       "competitor_id": null
+      },
+      {
+       "url": "https://harbour-pixel.example/",
+       "text": "Harbour Pixel | Ideas into products",
+       "where": "Page title",
+       "domain": "harbour-pixel.example",
+       "competitor_id": null
+      },
+      {
+       "url": "https://harbour-pixel.example/",
+       "text": "A small team that turns early ideas into things people can use every day.",
+       "where": "Introduction",
+       "domain": "harbour-pixel.example",
+       "competitor_id": null
+      }
+     ],
+     "structured_data": [],
+     "value_propositions": [
+      {
+       "url": "https://harbour-pixel.example/",
+       "text": "Mobile app development on request",
+       "where": "Homepage heading",
+       "domain": "harbour-pixel.example",
+       "competitor_id": null
+      },
+      {
+       "url": "https://harbour-pixel.example/",
+       "text": "Why clients come back",
+       "where": "Homepage heading",
+       "domain": "harbour-pixel.example",
+       "competitor_id": null
+      }
+     ]
+    },
+    {
+     "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+     "trust": [
+      {
+       "url": "https://lattice-forge.example/",
+       "kind": "testimonials",
+       "text": "What our clients say",
+       "where": "Heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/",
+       "kind": "clients",
+       "text": "Trusted by 40 clients",
+       "where": "Heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "inferred": [
+      {
+       "rule": "It has a page that names this offering in its title, main heading or address.",
+       "label": "Overlaps with your offer in",
+       "value": "Mobile App Development, Web Development, AI Solutions"
+      },
+      {
+       "rule": "A title, heading, description or structured-data address names the location.",
+       "label": "Addresses your target locations",
+       "value": "Bengaluru"
+      }
+     ],
+     "services": [
+      {
+       "url": "https://lattice-forge.example/services/mobile-app-development",
+       "text": "Mobile App Development",
+       "where": "Service page",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/services/web-development",
+       "text": "Web Development",
+       "where": "Service page",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/services/ai-solutions",
+       "text": "AI Solutions",
+       "where": "Service page",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/services/app-modernisation",
+       "text": "Legacy App Modernisation",
+       "where": "Service page",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "audiences": [
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "Mobile apps and AI products for startups",
+       "where": "Main heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/services/web-development",
+       "text": "Web development for growing companies.",
+       "where": "Meta description",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/services/ai-solutions",
+       "text": "Practical AI features for products.",
+       "where": "Meta description",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "locations": [
+      {
+       "name": "Bengaluru",
+       "source": {
+        "url": "https://lattice-forge.example/",
+        "text": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+        "where": "Page title",
+        "domain": "lattice-forge.example",
+        "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+       },
+       "target": true
+      }
+     ],
+     "questions": 4,
+     "industries": [],
+     "page_kinds": [
+      {
+       "kind": "service",
+       "pages": 4
+      },
+      {
+       "kind": "case_study",
+       "pages": 1
+      },
+      {
+       "kind": "homepage",
+       "pages": 1
+      },
+      {
+       "kind": "pricing",
+       "pages": 1
+      }
+     ],
+     "statements": [
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "Mobile apps and AI products for startups",
+       "where": "Main heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+       "where": "Page title",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "Mobile apps and AI solutions for startups in Bengaluru.",
+       "where": "Meta description",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "We design and build mobile products for startups in Bengaluru, from the first sketch to the app store.",
+       "where": "Introduction",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ],
+     "structured_data": [
+      {
+       "type": "Organization",
+       "pages": 1
+      },
+      {
+       "type": "Service",
+       "pages": 1
+      }
+     ],
+     "value_propositions": [
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "Launch in weeks, not quarters",
+       "where": "Homepage heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "Trusted by 40 clients",
+       "where": "Homepage heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      },
+      {
+       "url": "https://lattice-forge.example/",
+       "text": "What our clients say",
+       "where": "Homepage heading",
+       "domain": "lattice-forge.example",
+       "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+      }
+     ]
+    },
+    {
+     "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+     "trust": [
+      {
+       "url": "https://quill-copper.example/",
+       "kind": "certifications",
+       "text": "ISO 27001 certified",
+       "where": "Heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "inferred": [
+      {
+       "rule": "It has a page that names this offering in its title, main heading or address.",
+       "label": "Overlaps with your offer in",
+       "value": "Mobile App Development, AI Solutions"
+      },
+      {
+       "rule": "A title, heading, description or structured-data address names the location.",
+       "label": "Addresses your target locations",
+       "value": "UAE"
+      }
+     ],
+     "services": [
+      {
+       "url": "https://quill-copper.example/services/ai",
+       "text": "AI solutions for healthcare",
+       "where": "Service page",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/services/mobile-apps",
+       "text": "Mobile App Development for clinics",
+       "where": "Service page",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/services/app-maintenance",
+       "text": "App Maintenance",
+       "where": "Service page",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/services/furniture-rental",
+       "text": "Furniture Rental",
+       "where": "Service page",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "audiences": [
+      {
+       "url": "https://quill-copper.example/",
+       "text": "Apps for healthcare teams in the UAE",
+       "where": "Main heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/",
+       "text": "Apps and AI solutions for healthcare in the UAE.",
+       "where": "Meta description",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/",
+       "text": "We build mobile apps and AI solutions for clinics and hospitals across the UAE.",
+       "where": "Introduction",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/services/mobile-apps",
+       "text": "Mobile App Development for clinics",
+       "where": "Main heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "locations": [
+      {
+       "name": "Dubai",
+       "source": {
+        "url": "https://quill-copper.example/",
+        "text": "Dubai",
+        "where": "Structured data",
+        "domain": "quill-copper.example",
+        "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+       },
+       "target": false
+      },
+      {
+       "name": "UAE",
+       "source": {
+        "url": "https://quill-copper.example/",
+        "text": "Quill Copper | App studio in the UAE",
+        "where": "Page title",
+        "domain": "quill-copper.example",
+        "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+       },
+       "target": true
+      }
+     ],
+     "questions": 2,
+     "industries": [
+      {
+       "url": "https://quill-copper.example/industries/healthcare",
+       "text": "Software for healthcare teams",
+       "where": "Industry page",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "page_kinds": [
+      {
+       "kind": "service",
+       "pages": 4
+      },
+      {
+       "kind": "case_study",
+       "pages": 1
+      },
+      {
+       "kind": "homepage",
+       "pages": 1
+      },
+      {
+       "kind": "industry",
+       "pages": 1
+      }
+     ],
+     "statements": [
+      {
+       "url": "https://quill-copper.example/",
+       "text": "Apps for healthcare teams in the UAE",
+       "where": "Main heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/",
+       "text": "Quill Copper | App studio in the UAE",
+       "where": "Page title",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/",
+       "text": "Apps and AI solutions for healthcare in the UAE.",
+       "where": "Meta description",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/",
+       "text": "We build mobile apps and AI solutions for clinics and hospitals across the UAE.",
+       "where": "Introduction",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ],
+     "structured_data": [
+      {
+       "type": "Organization",
+       "pages": 1
+      },
+      {
+       "type": "WebSite",
+       "pages": 1
+      }
+     ],
+     "value_propositions": [
+      {
+       "url": "https://quill-copper.example/",
+       "text": "Private by design",
+       "where": "Homepage heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      },
+      {
+       "url": "https://quill-copper.example/",
+       "text": "ISO 27001 certified",
+       "where": "Homepage heading",
+       "domain": "quill-copper.example",
+       "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+      }
+     ]
+    },
+    {
+     "id": "f8fde5dd-4759-409a-be37-123e04447161",
+     "trust": [],
+     "inferred": [],
+     "services": [
+      {
+       "url": "https://pine-street-bakery.example/services/wedding-cakes",
+       "text": "Wedding Cakes",
+       "where": "Service page",
+       "domain": "pine-street-bakery.example",
+       "competitor_id": "f8fde5dd-4759-409a-be37-123e04447161"
+      }
+     ],
+     "audiences": [],
+     "locations": [],
+     "questions": 1,
+     "industries": [],
+     "page_kinds": [
+      {
+       "kind": "homepage",
+       "pages": 1
+      },
+      {
+       "kind": "service",
+       "pages": 1
+      }
+     ],
+     "statements": [
+      {
+       "url": "https://pine-street-bakery.example/",
+       "text": "Fresh bread every morning",
+       "where": "Main heading",
+       "domain": "pine-street-bakery.example",
+       "competitor_id": "f8fde5dd-4759-409a-be37-123e04447161"
+      },
+      {
+       "url": "https://pine-street-bakery.example/",
+       "text": "Pine Street Bakery | Fresh bread",
+       "where": "Page title",
+       "domain": "pine-street-bakery.example",
+       "competitor_id": "f8fde5dd-4759-409a-be37-123e04447161"
+      },
+      {
+       "url": "https://pine-street-bakery.example/",
+       "text": "This page explains what we do and how we can help you with the next step of your project.",
+       "where": "Introduction",
+       "domain": "pine-street-bakery.example",
+       "competitor_id": "f8fde5dd-4759-409a-be37-123e04447161"
+      }
+     ],
+     "structured_data": [],
+     "value_propositions": [
+      {
+       "url": "https://pine-street-bakery.example/",
+       "text": "Order a cake",
+       "where": "Homepage heading",
+       "domain": "pine-street-bakery.example",
+       "competitor_id": "f8fde5dd-4759-409a-be37-123e04447161"
+      }
+     ]
+    }
+   ],
+   "generated_at": "2026-12-15T17:13:28.917Z",
+   "own_coverage": {
+    "level": "complete",
+    "detail": "Your website: all 5 pages it lists (homepage and sitemap).",
+    "auditPages": 0,
+    "samplePages": 5
+   },
+   "engine_version": "compete-v2",
+   "crawler_version": "competitor-v3",
+   "has_business_context": true
+  },
+  "status": "ok",
+  "opportunities": [
+   {
+    "key": "positioning:offer",
+    "note": null,
+    "type": "unclear_positioning",
+    "basis": "improvement",
+    "group": "positioning",
+    "title": "Say what you offer at the top of your homepage",
+    "topic": null,
+    "action": "Name your main offering (for example Mobile App Development or Web Development) in the homepage title and main heading, and say who it is for.",
+    "effort": "low",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/",
+      "text": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+      "where": "Homepage introduction",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/",
+      "text": "Apps and AI solutions for healthcare in the UAE.",
+      "where": "Homepage introduction",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "high",
+    "relevance": "high",
+    "limitations": "Read from the source HTML. Text that your homepage adds with JavaScript is not seen.",
+    "opportunity": "The title, main heading, description and introduction of your homepage name none of the offerings in your business context. At least one competitor names the service directly.",
+    "action_types": [],
+    "own_evidence": [
+     {
+      "url": "https://harbour-pixel.example/",
+      "text": "Harbour Pixel | Ideas into products",
+      "where": "Homepage introduction",
+      "domain": "harbour-pixel.example",
+      "competitor_id": null
+     },
+     {
+      "url": "https://harbour-pixel.example/",
+      "text": "Ideas into products",
+      "where": "Homepage introduction",
+      "domain": "harbour-pixel.example",
+      "competitor_id": null
+     },
+     {
+      "url": "https://harbour-pixel.example/",
+      "text": "A small team that turns early ideas into things people can use every day.",
+      "where": "Homepage introduction",
+      "domain": "harbour-pixel.example",
+      "competitor_id": null
+     }
+    ],
+    "project_page": "https://harbour-pixel.example/",
+    "verification": "Run the analysis again: the homepage introduction should name an offering.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "The homepage is usually the first page a new visitor or search engine reads.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "It affects your most important page and is quick to change."
+   },
+   {
+    "key": "questions:app-development-mobile",
+    "note": null,
+    "type": "missing_questions",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Answer customer questions about Mobile App Development",
+    "topic": "Mobile App Development",
+    "action": "Choose the questions your customers really ask and answer them in your own words on the matching page. Leave out the ones that do not apply.",
+    "effort": "medium",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/services/mobile-app-development",
+      "text": "How much does mobile app development cost?",
+      "where": "Question",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://lattice-forge.example/services/mobile-app-development",
+      "text": "How long does it take to build a mobile app?",
+      "where": "Question",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://lattice-forge.example/services/mobile-app-development",
+      "text": "Do you support the app after launch?",
+      "where": "Question",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/services/mobile-apps",
+      "text": "Is patient data stored in the UAE?",
+      "where": "Question",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "high",
+    "relevance": "high",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers. Questions are matched by their words, so an answer phrased differently can be missed.",
+    "opportunity": "Competitors answer 4 questions about Mobile App Development that were not found on your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": "https://harbour-pixel.example/",
+    "verification": "Run the analysis again: the questions should be found on your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "The questions are about an offering listed in your business context.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "4 questions about one of your own offerings."
+   },
+   {
+    "key": "service:ai",
+    "note": null,
+    "type": "missing_service_coverage",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Create a page for AI Solutions",
+    "topic": "AI Solutions",
+    "action": "Publish one page that explains AI Solutions: who it is for, what is included, how you work and how to start. Use your own facts and wording.",
+    "effort": "high",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/services/ai-solutions",
+      "text": "AI Solutions",
+      "where": "Main heading",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/services/ai",
+      "text": "AI solutions for healthcare",
+      "where": "Main heading",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "high",
+    "relevance": "high",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers.",
+    "opportunity": "2 inspected competitors have a page about AI Solutions. None of your inspected pages names it.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": null,
+    "verification": "Run the analysis again: AI Solutions should show \"Own page\" for your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Listed as your product or service in the business context.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "It is one of your listed offerings. 2 inspected competitors have a page about AI Solutions."
+   },
+   {
+    "key": "decision:case_study",
+    "note": null,
+    "type": "decision_support",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Show examples of your work",
+    "topic": null,
+    "action": "Publish one or two real projects with the problem, what you did and a result that you can prove. Ask the customer for permission.",
+    "effort": "high",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/case-studies/clinic-app",
+      "text": "A booking app for a clinic",
+      "where": "Page",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/case-studies/hospital",
+      "text": "A rota app for a hospital",
+      "where": "Page",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "high",
+    "relevance": "medium",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers. Page types are recognised from addresses and headings, so a differently named page can be missed.",
+    "opportunity": "2 inspected competitors have case studies or a portfolio. None was recognised on your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": null,
+    "verification": "Run the analysis again: the page type should be recognised on your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Supports a customer who is deciding, whatever the service.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "Seen at 2 of 2 relevant competitors."
+   },
+   {
+    "key": "internal_links:services",
+    "note": null,
+    "type": "internal_linking",
+    "basis": "improvement",
+    "group": "technical",
+    "title": "Link to your service pages from your main pages",
+    "topic": null,
+    "action": "Link to them from your homepage, navigation or a services overview, with link text that names the service.",
+    "effort": "low",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/",
+      "text": "Homepage links to 4 inspected service pages",
+      "where": "Links",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/",
+      "text": "Homepage links to 2 inspected service pages",
+      "where": "Links",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "high",
+    "limitations": "Only links in the source HTML between inspected pages are checked. Another page, or a menu built with JavaScript, may already link to them.",
+    "opportunity": "1 of your inspected service pages is not linked from any other inspected page of yours.",
+    "action_types": [],
+    "own_evidence": [
+     {
+      "url": "https://harbour-pixel.example/ui-ux-design",
+      "text": "UI/UX Design",
+      "where": "Not linked in the sample",
+      "domain": "harbour-pixel.example",
+      "competitor_id": null
+     }
+    ],
+    "project_page": "https://harbour-pixel.example/ui-ux-design",
+    "verification": "Run the analysis again: the pages should be linked within the sample.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "They are your own service pages.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "Links help visitors and search engines find the page, and adding them is quick."
+   },
+   {
+    "key": "location:bengaluru",
+    "note": null,
+    "type": "location_coverage",
+    "basis": "observed_gap",
+    "group": "positioning",
+    "title": "State that you serve Bengaluru",
+    "topic": "Bengaluru",
+    "action": "If you serve Bengaluru, say so where it is true: your homepage, contact page or the matching service page. Do not create pages that only swap the place name.",
+    "effort": "low",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/",
+      "text": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+      "where": "Names the location",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "high",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers.",
+    "opportunity": "A competitor names Bengaluru, one of your target locations. It was not found in the titles, headings or introductions of your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": "https://harbour-pixel.example/",
+    "verification": "Run the analysis again: the location should be found on your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "You listed it as a target location in the business context.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "A target location is missing from your inspected pages, and a small edit can state it."
+   },
+   {
+    "key": "location:uae",
+    "note": null,
+    "type": "location_coverage",
+    "basis": "observed_gap",
+    "group": "positioning",
+    "title": "State that you serve UAE",
+    "topic": "UAE",
+    "action": "If you serve UAE, say so where it is true: your homepage, contact page or the matching service page. Do not create pages that only swap the place name.",
+    "effort": "low",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://quill-copper.example/",
+      "text": "Quill Copper | App studio in the UAE",
+      "where": "Names the location",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "high",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers.",
+    "opportunity": "A competitor names UAE, one of your target locations. It was not found in the titles, headings or introductions of your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": "https://harbour-pixel.example/",
+    "verification": "Run the analysis again: the location should be found on your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "You listed it as a target location in the business context.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "A target location is missing from your inspected pages, and a small edit can state it."
+   },
+   {
+    "key": "differentiate:design-ui-ux",
+    "note": null,
+    "type": "differentiation",
+    "basis": "strength",
+    "group": "differentiation",
+    "title": "Make more of UI/UX Design",
+    "topic": "UI/UX Design",
+    "action": "If this is something you do especially well, show it: mention it in your homepage introduction and add a concrete example of your work to its page.",
+    "effort": "medium",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "high",
+    "limitations": "Competitors may offer this on pages outside the sample, so this is a lead to check and not proof that you are the only one.",
+    "opportunity": "You have a page about UI/UX Design. It was not seen on the inspected pages of any relevant competitor.",
+    "action_types": [],
+    "own_evidence": [
+     {
+      "url": "https://harbour-pixel.example/ui-ux-design",
+      "text": "UI/UX Design",
+      "where": "Main heading",
+      "domain": "harbour-pixel.example",
+      "competitor_id": null
+     }
+    ],
+    "project_page": "https://harbour-pixel.example/ui-ux-design",
+    "verification": "Check that the homepage names the offering and links to its page.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Listed as your product or service in the business context.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "Builds on a page that you already have."
+   },
+   {
+    "key": "expand:development-web",
+    "note": null,
+    "type": "content_expansion",
+    "basis": "improvement",
+    "group": "content",
+    "title": "Cover Web Development in more depth",
+    "topic": "Web Development",
+    "action": "Read the listed points and add the ones a customer of yours would need. Length is not the goal: leave out what does not help.",
+    "effort": "medium",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/services/web-development",
+      "text": "Content migration",
+      "where": "Heading",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://lattice-forge.example/services/web-development",
+      "text": "Accessibility checks",
+      "where": "Heading",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://lattice-forge.example/services/web-development",
+      "text": "Performance budgets",
+      "where": "Heading",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "high",
+    "limitations": "A longer page is not a better page. Word counts come from source HTML and miss text added by JavaScript.",
+    "opportunity": "Your page about Web Development has about 44 words in its source HTML. Comparable competitor pages also cover the points listed as evidence.",
+    "action_types": [],
+    "own_evidence": [
+     {
+      "url": "https://harbour-pixel.example/web-development",
+      "text": "Web Development",
+      "where": "Main heading",
+      "domain": "harbour-pixel.example",
+      "competitor_id": null
+     }
+    ],
+    "project_page": "https://harbour-pixel.example/web-development",
+    "verification": "Run the analysis again: the page should have headings for the points that you chose to add.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Listed as your product or service in the business context.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "An existing page about one of your offerings covers noticeably fewer points."
+   },
+   {
+    "key": "weak:app-development-mobile",
+    "note": null,
+    "type": "weak_topic_coverage",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Give Mobile App Development its own page",
+    "topic": "Mobile App Development",
+    "action": "Describe Mobile App Development on a page with its own title and main heading, and link to it from the page that mentions it today.",
+    "effort": "high",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/services/mobile-app-development",
+      "text": "Mobile App Development",
+      "where": "Main heading",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/services/mobile-apps",
+      "text": "Mobile App Development for clinics",
+      "where": "Main heading",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "high",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers.",
+    "opportunity": "2 inspected competitors have a page about Mobile App Development. Your inspected pages mention it, but none is clearly about it.",
+    "action_types": [],
+    "own_evidence": [
+     {
+      "url": "https://harbour-pixel.example/",
+      "text": "Mobile app development on request",
+      "where": "Heading",
+      "domain": "harbour-pixel.example",
+      "competitor_id": null
+     }
+    ],
+    "project_page": "https://harbour-pixel.example/",
+    "verification": "Run the analysis again: Mobile App Development should change from \"Mentioned\" to \"Own page\".",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Listed as your product or service in the business context.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "It is one of your listed offerings. 2 inspected competitors have a page about Mobile App Development. You already mention it, so it ranks below a topic that was not found at all."
+   },
+   {
+    "key": "decision:questions",
+    "note": null,
+    "type": "decision_support",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Answer buying questions about price, process and support",
+    "topic": null,
+    "action": "Answer the ones you can answer honestly: how you price, how long work takes, what is included and what happens afterwards.",
+    "effort": "medium",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/pricing",
+      "text": "What is included in the fixed price?",
+      "where": "Question",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "medium",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers. Questions are matched by their words, so an answer phrased differently can be missed.",
+    "opportunity": "Competitors answer 1 question that people ask before they buy and that was not found on your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": null,
+    "verification": "Run the analysis again: the questions should be found on your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "These questions concern cost, time, process or support, which matter for most purchases.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "Helps a customer decide, but does not describe an offering."
+   },
+   {
+    "key": "structured_data:types",
+    "note": null,
+    "type": "structured_data",
+    "basis": "improvement",
+    "group": "technical",
+    "title": "Describe your business in structured data",
+    "topic": null,
+    "action": "Add only the types that match what is visible on the page, using your real business details. Test the result with a structured data validator.",
+    "effort": "medium",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/",
+      "text": "Declares Organization",
+      "where": "Structured data",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/",
+      "text": "Declares Organization",
+      "where": "Structured data",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     },
+     {
+      "url": "https://lattice-forge.example/services/mobile-app-development",
+      "text": "Declares Service",
+      "where": "Structured data",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     },
+     {
+      "url": "https://quill-copper.example/",
+      "text": "Declares WebSite",
+      "where": "Structured data",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "medium",
+    "limitations": "Read from the source HTML of a small sample on both sides. Structured data does not guarantee rankings, rich results or AI citations.",
+    "opportunity": "Inspected competitor pages declare Organization, Service, WebSite. No structured data was found in your sample.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": "https://harbour-pixel.example/",
+    "verification": "Run the analysis again: the types should be listed for your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "These types state facts about a business and its pages in a form that machines can read.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "Your sample has none at all."
+   },
+   {
+    "key": "industry:pages",
+    "note": null,
+    "type": "industry_content",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Speak to the industries you serve",
+    "topic": null,
+    "action": "If you have real experience in an industry, describe its problems and what you did for it. Choose the industry from your customers, not from a competitor.",
+    "effort": "high",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://quill-copper.example/industries/healthcare",
+      "text": "Software for healthcare teams",
+      "where": "Page",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "medium",
+    "relevance": "medium",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers.",
+    "opportunity": "Competitors have pages for specific industries. None was recognised on your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": null,
+    "verification": "Run the analysis again: an industry page should be recognised on your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "At least one of these industries shares a word with your target audience or industry.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "Related to your stated audience."
+   },
+   {
+    "key": "decision:pricing",
+    "note": null,
+    "type": "decision_support",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Explain your pricing",
+    "topic": null,
+    "action": "Explain how you price: fixed prices, starting points or what changes the cost. State only figures that you stand behind.",
+    "effort": "medium",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/pricing",
+      "text": "How we price projects",
+      "where": "Page",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     }
+    ],
+    "page_key": null,
+    "priority": "low",
+    "relevance": "medium",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers. Page types are recognised from addresses and headings, so a differently named page can be missed.",
+    "opportunity": "One inspected competitor has a pricing page. None was recognised on your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": null,
+    "verification": "Run the analysis again: the page type should be recognised on your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Supports a customer who is deciding, whatever the service.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "Seen at 1 of 2 relevant competitors."
+   },
+   {
+    "key": "related:app-legacy-modernisation",
+    "note": null,
+    "type": "related_service",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Decide whether \"Legacy App Modernisation\" belongs on your website",
+    "topic": "Legacy App Modernisation",
+    "action": "If you offer this, add it to your business context and describe it on its own page. If you do not, dismiss this opportunity.",
+    "effort": "high",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://lattice-forge.example/services/app-modernisation",
+      "text": "Legacy App Modernisation",
+      "where": "Main heading",
+      "domain": "lattice-forge.example",
+      "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b"
+     }
+    ],
+    "page_key": null,
+    "priority": "low",
+    "relevance": "medium",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers.",
+    "opportunity": "1 inspected competitor has a page about Legacy App Modernisation. It is close to what you do, but it is not in your business context and was not found on your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": null,
+    "verification": "Run the analysis again after publishing: the topic should be found on a page of your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Shares \"app\" with your products, services or industry.",
+    "first_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "priority_rationale": "1 inspected competitor has a page about Legacy App Modernisation. The topic is related to your offer, but you have not confirmed that you provide it."
+   },
+   {
+    "key": "related:app-maintenance",
+    "note": null,
+    "type": "related_service",
+    "basis": "observed_gap",
+    "group": "content",
+    "title": "Decide whether \"App Maintenance\" belongs on your website",
+    "topic": "App Maintenance",
+    "action": "If you offer this, add it to your business context and describe it on its own page. If you do not, dismiss this opportunity.",
+    "effort": "high",
+    "status": "open",
+    "task_id": null,
+    "detected": true,
+    "evidence": [
+     {
+      "url": "https://quill-copper.example/services/app-maintenance",
+      "text": "App Maintenance",
+      "where": "Main heading",
+      "domain": "quill-copper.example",
+      "competitor_id": "70ad3a0e-5cc3-487d-8c00-0961a255f274"
+     }
+    ],
+    "page_key": null,
+    "priority": "low",
+    "relevance": "medium",
+    "limitations": "Based on a small sample of public pages. A competitor having a page does not show that it brings visits or customers.",
+    "opportunity": "1 inspected competitor has a page about App Maintenance. It is close to what you do, but it is not in your business context and was not found on your inspected pages.",
+    "action_types": [],
+    "own_evidence": [],
+    "project_page": null,
+    "verification": "Run the analysis again after publishing: the topic should be found on a page of your website.",
+    "action_override": null,
+    "last_detected_at": "2026-12-15T17:23:10.387411+00:00",
+    "relevance_reason": "Shares \"app\" with your products, services or industry.",
+    "first_detected_at": "2026-12-15T17:23:07.714602+00:00",
+    "priority_rationale": "1 inspected competitor has a page about App Maintenance. The topic is related to your offer, but you have not confirmed that you provide it."
+   }
+  ]
+ },
+ "changes": {
+  "total": 5,
+  "status": "ok",
+  "changes": [
+   {
+    "id": "197b0147-169c-4985-8b45-97946144549e",
+    "kind": "title",
+    "after": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+    "before": "Lattice Forge | Mobile App Development in Bengaluru",
+    "domain": "lattice-forge.example",
+    "status": "new",
+    "summary": "The page title changed.",
+    "page_url": "https://lattice-forge.example/",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "2f6989b1-a6c4-4921-9b63-0ac14eb5458b",
+    "kind": "positioning",
+    "after": "Mobile apps and AI products for startups",
+    "before": "Mobile app development for startups",
+    "domain": "lattice-forge.example",
+    "status": "new",
+    "summary": "The main statement of the homepage changed.",
+    "page_url": "https://lattice-forge.example/",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "89cb13c4-43f3-4cc7-81f7-b5858e3b28e9",
+    "kind": "new_service_topic",
+    "after": "Legacy App Modernisation",
+    "before": null,
+    "domain": "lattice-forge.example",
+    "status": "new",
+    "summary": "A service page appeared that was not listed before.",
+    "page_url": "https://lattice-forge.example/services/app-modernisation",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "ada43a58-3d15-43cf-9e49-91faf9db9680",
+    "kind": "sitemap_removed",
+    "after": null,
+    "before": "Pages: https://lattice-forge.example/our-process",
+    "domain": "lattice-forge.example",
+    "status": "new",
+    "summary": "1 page is no longer listed in the sitemap. It may still exist.",
+    "page_url": null,
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "ee223daa-8e62-464a-ae9a-7c2513f8e89e",
+    "kind": "description",
+    "after": "Mobile apps and AI solutions for startups in Bengaluru.",
+    "before": "Mobile app development for startups in Bengaluru.",
+    "domain": "lattice-forge.example",
+    "status": "new",
+    "summary": "The meta description changed.",
+    "page_url": "https://lattice-forge.example/",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "competitor_id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   }
+  ]
+ },
+ "context": {
+  "status": "ok",
+  "changes": [
+   {
+    "id": "197b0147-169c-4985-8b45-97946144549e",
+    "kind": "title",
+    "after": "Lattice Forge | Mobile and AI Product Studio in Bengaluru",
+    "before": "Lattice Forge | Mobile App Development in Bengaluru",
+    "domain": "lattice-forge.example",
+    "summary": "The page title changed.",
+    "page_url": "https://lattice-forge.example/",
+    "relevance": "high",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "2f6989b1-a6c4-4921-9b63-0ac14eb5458b",
+    "kind": "positioning",
+    "after": "Mobile apps and AI products for startups",
+    "before": "Mobile app development for startups",
+    "domain": "lattice-forge.example",
+    "summary": "The main statement of the homepage changed.",
+    "page_url": "https://lattice-forge.example/",
+    "relevance": "high",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "89cb13c4-43f3-4cc7-81f7-b5858e3b28e9",
+    "kind": "new_service_topic",
+    "after": "Legacy App Modernisation",
+    "before": null,
+    "domain": "lattice-forge.example",
+    "summary": "A service page appeared that was not listed before.",
+    "page_url": "https://lattice-forge.example/services/app-modernisation",
+    "relevance": "high",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "ada43a58-3d15-43cf-9e49-91faf9db9680",
+    "kind": "sitemap_removed",
+    "after": null,
+    "before": "Pages: https://lattice-forge.example/our-process",
+    "domain": "lattice-forge.example",
+    "summary": "1 page is no longer listed in the sitemap. It may still exist.",
+    "page_url": null,
+    "relevance": "high",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   },
+   {
+    "id": "ee223daa-8e62-464a-ae9a-7c2513f8e89e",
+    "kind": "description",
+    "after": "Mobile apps and AI solutions for startups in Bengaluru.",
+    "before": "Mobile app development for startups in Bengaluru.",
+    "domain": "lattice-forge.example",
+    "summary": "The meta description changed.",
+    "page_url": "https://lattice-forge.example/",
+    "relevance": "high",
+    "observed_to": "2026-12-15T17:13:17.917+00:00",
+    "observed_from": "2026-12-01T17:23:17.917+00:00"
+   }
+  ],
+  "analyses": 2,
+  "competitors": 4
+ },
+ "overview": {
+  "runs": [
+   {
+    "id": "53a03267-7120-43d7-8ef0-17eb25e8af09",
+    "status": "partial",
+    "trigger": "manual",
+    "created_at": "2026-12-15T17:13:03.917+00:00",
+    "error_code": null,
+    "sites_read": 4,
+    "finished_at": "2026-12-15T17:13:28.917+00:00",
+    "sites_total": 5,
+    "sites_failed": 1,
+    "sites_reused": 0
+   },
+   {
+    "id": "f25b4556-473c-4486-ae22-afc530b29e35",
+    "status": "partial",
+    "trigger": "manual",
+    "created_at": "2026-12-01T17:23:03.917+00:00",
+    "error_code": null,
+    "sites_read": 4,
+    "finished_at": "2026-12-01T17:23:28.917+00:00",
+    "sites_total": 5,
+    "sites_failed": 1,
+    "sites_reused": 0
+   }
+  ],
+  "report": {
+   "generated_at": "2026-12-15T17:23:10.387411+00:00",
+   "engine_version": "compete-v2"
+  },
+  "status": "ok",
+  "frequency": "off",
+  "suggested": [
+   "lattice-forge.example",
+   "quill-copper.example"
+  ],
+  "competitors": [
+   {
+    "id": "ebf32e29-6094-47b9-9b9f-eae2e834c22b",
+    "last": {
+     "usable": true,
+     "crawled_at": "2026-12-15T17:13:17.917+00:00",
+     "pages_read": 7,
+     "stop_reason": "completed"
+    },
+    "name": "Lattice Forge",
+    "note": null,
+    "domain": "lattice-forge.example",
+    "source": "manual",
+    "analyses": 2,
+    "relevance": "high",
+    "created_at": "2026-12-15T17:23:04.502276+00:00",
+    "new_changes": 5
+   },
+   {
+    "id": "70ad3a0e-5cc3-487d-8c00-0961a255f274",
+    "last": {
+     "usable": true,
+     "crawled_at": "2026-12-15T17:13:28.917+00:00",
+     "pages_read": 7,
+     "stop_reason": "completed"
+    },
+    "name": "Quill Copper",
+    "note": null,
+    "domain": "quill-copper.example",
+    "source": "manual",
+    "analyses": 2,
+    "relevance": "medium",
+    "created_at": "2026-12-15T17:23:04.760459+00:00",
+    "new_changes": 0
+   },
+   {
+    "id": "f8fde5dd-4759-409a-be37-123e04447161",
+    "last": {
+     "usable": true,
+     "crawled_at": "2026-12-15T17:13:20.917+00:00",
+     "pages_read": 2,
+     "stop_reason": "completed"
+    },
+    "name": "Pine Street Bakery",
+    "note": null,
+    "domain": "pine-street-bakery.example",
+    "source": "manual",
+    "analyses": 2,
+    "relevance": "low",
+    "created_at": "2026-12-15T17:23:04.955655+00:00",
+    "new_changes": 0
+   },
+   {
+    "id": "6caadb9a-ccb9-49b1-ad19-c542ebfac718",
+    "last": {
+     "usable": false,
+     "crawled_at": "2026-12-15T17:13:09.917+00:00",
+     "pages_read": 0,
+     "stop_reason": "homepage_failed"
+    },
+    "name": "Closed Door Labs",
+    "note": null,
+    "domain": "closed-door-labs.example",
+    "source": "manual",
+    "analyses": 2,
+    "relevance": "unknown",
+    "created_at": "2026-12-15T17:23:05.128954+00:00",
+    "new_changes": 0
+   }
+  ],
+  "new_changes": 5,
+  "opportunities": {
+   "high": 4,
+   "open": 16,
+   "task_created": 0
+  },
+  "has_business_context": true
+ }
+}

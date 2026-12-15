@@ -166,15 +166,14 @@ test('four competitors: every area, the detail sheet, the alert and no AI author
   await page.goto(`/app/p/${COMPARED}/seo/monitoring?event=${ALERT}`);
   await expect(page.getByRole('heading', { name: 'Competitor changes in this period' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/Worth investigating, not an explanation/)).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('heading', { name: 'Competitor changes in this period' }).scrollIntoViewIfNeeded();
+  await page.getByRole('heading', { name: 'Competitor changes in this period' }).evaluate((node) => node.scrollIntoView({ block: 'start' }));
   await page.screenshot({ path: `${SHOTS}/18-alert-context-desktop.png` });
 });
 
 test('dark theme', async ({ page }) => {
   await page.setViewportSize(VIEWPORTS[0]);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
   await open(page, COMPARED);
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(page.getByRole('heading', { name: 'What to do first' })).toBeVisible({ timeout: 15_000 });
   await shot(page, '19-overview-dark');
   await open(page, COMPARED, 'comparison');
@@ -209,7 +208,7 @@ test('live: the app reads real public websites', async ({ page }) => {
     await expect(dialog).toBeHidden({ timeout: 15_000 });
   }
   await page.getByRole('button', { name: 'Analyse competitors' }).click();
-  await expect(page.getByText(/Waiting to start|Reading public pages/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Waiting to start|Reading the public pages/).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'What was read' })).toBeVisible({ timeout: 10 * 60_000 });
   await shot(page, '30-live-overview');
   for (const [tab, search] of [['comparison', ''], ['comparison', '?compare=positioning'], ['comparison', '?compare=technical'], ['opportunities', ''], ['opportunities', '?view=keywords']] as const) {

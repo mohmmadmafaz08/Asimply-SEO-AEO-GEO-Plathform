@@ -15,6 +15,9 @@ export class CompetitorLimitError extends Error {
 
 export type Clock = { now: () => number; sleep: (ms: number) => Promise<void> };
 
+/** Plain JSON, so a later step of the same crawl continues with the same budget, delay and deadline. */
+export type GateState = { deadline: number; count: number; lastEnd: number | null; delay: number; stop: StopReason | null };
+
 export type GateLimits = { maxRequests: number; maxTotalMs: number; requestTimeoutMs: number; minDelayMs: number };
 
 export type RequestGate = {
@@ -27,6 +30,7 @@ export type RequestGate = {
   stopReason: () => StopReason | null;
   requests: () => number;
   delayMs: () => number;
+  state: () => GateState;
 };
 
 const DEFAULT_LIMITS: GateLimits = {
@@ -36,12 +40,12 @@ const DEFAULT_LIMITS: GateLimits = {
   minDelayMs: COMPETITOR_LIMITS.minDelayMs,
 };
 
-export function createRequestGate(clock: Clock, limits: GateLimits = DEFAULT_LIMITS): RequestGate {
-  const deadline = clock.now() + limits.maxTotalMs;
-  let delay = limits.minDelayMs;
-  let count = 0;
-  let lastEnd: number | null = null;
-  let stop: StopReason | null = null;
+export function createRequestGate(clock: Clock, limits: GateLimits = DEFAULT_LIMITS, before?: GateState): RequestGate {
+  const deadline = before?.deadline ?? clock.now() + limits.maxTotalMs;
+  let delay = before?.delay ?? limits.minDelayMs;
+  let count = before?.count ?? 0;
+  let lastEnd = before?.lastEnd ?? null;
+  let stop = before?.stop ?? null;
   let tail: Promise<unknown> = Promise.resolve();
 
   const waitMs = () => (lastEnd === null ? 0 : Math.max(0, lastEnd + delay - clock.now()));
@@ -83,5 +87,6 @@ export function createRequestGate(clock: Clock, limits: GateLimits = DEFAULT_LIM
     stopReason: () => stop,
     requests: () => count,
     delayMs: () => delay,
+    state: () => ({ deadline, count, lastEnd, delay, stop }),
   };
 }

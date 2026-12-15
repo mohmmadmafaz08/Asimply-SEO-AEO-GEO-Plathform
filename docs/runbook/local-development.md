@@ -21,7 +21,8 @@ project is not used for development; see "Hosted backend" below.
    - the Inngest settings, matched to the running stack;
    - `CLERK_JWKS_URL` and `CLERK_JWT_ISSUER`, derived from `VITE_CLERK_PUBLISHABLE_KEY` and checked against
      `[auth.third_party.clerk]` in `supabase/config.toml`;
-   - `ANALYSIS_SITE_SCOPE=local`.
+   - `ANALYSIS_SITE_SCOPE=local`;
+   - `COMPETITOR_ANALYSIS=local`, which lets the local worker read competitors' public pages (ADR 0012).
 
    Secrets come from `supabase/functions/.env`, which is git-ignored:
 

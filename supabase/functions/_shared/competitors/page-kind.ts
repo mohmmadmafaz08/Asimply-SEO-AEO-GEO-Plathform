@@ -47,16 +47,27 @@ export function isLowValuePath(path: string): boolean {
   return segments(path).some((segment) => LISTING_SEGMENTS.has(segment)) || words(path).some((word) => LEGAL_WORDS.has(word));
 }
 
+/** A short address that is about the subject ("/pricing", "/web-design-cost"), not a long title that contains the word. */
+const names = (parts: string[], set: Set<string>) => parts.some((part) => {
+  const list = words(part);
+  return list.length <= 3 && list.some((word) => set.has(word));
+});
+
 export function pageKind(url: string): PageKind {
   const path = pathOf(url);
   if (path === '' || path === '/') return 'homepage';
   const list = words(path);
+  const parts = segments(path);
   const has = (set: Set<string>) => list.some((word) => set.has(word));
   // An article section first: "/blog/web-design-cost" is an article about cost, not a price page.
   if (ARTICLE.has(list[0])) return 'article';
+  if (parts.length > 1 && CASE_STUDY.has(words(parts[0])[0])) return 'case_study';
+  // Inside a service section the section decides: "/services/cost-optimization" is a service, "/services/pricing" is not.
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && SERVICE.has(parts[0]) && !PRICING.has(last) && !COMPARISON.has(last) && !FAQ.has(last)) return 'service';
   if (has(COMPARISON)) return 'comparison';
-  if (has(PRICING)) return 'pricing';
-  if (has(FAQ)) return 'faq';
+  if (names(parts, PRICING)) return 'pricing';
+  if (names(parts, FAQ)) return 'faq';
   if (list.includes('how') && list.includes('works')) return 'process';
   if (has(SERVICE)) return 'service';
   if (has(CASE_STUDY)) return 'case_study';

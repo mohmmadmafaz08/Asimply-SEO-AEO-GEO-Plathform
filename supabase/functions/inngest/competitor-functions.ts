@@ -4,7 +4,8 @@ import { inngest } from '../_shared/inngest.ts';
 import { competitorAnalysisEnabled } from '../_shared/competitors/enabled.ts';
 import { COMPETITOR_ANALYSIS_EVENT, competitorAnalysisEvent } from '../_shared/competitors/events.ts';
 import { createScheduledCompetitorRun, createSupabaseCompetitorStore, dueCompetitorProjects, liveCompetitorDeps } from '../_shared/competitors/supabase-store.ts';
-import { type CompetitorStepRunner, runCompetitorAnalysis } from '../_shared/competitors/worker.ts';
+import type { StepRunner } from '../_shared/competitors/progress.ts';
+import { runCompetitorAnalysis } from '../_shared/competitors/worker.ts';
 
 const eventDataSchema = z.object({ runId: z.string().uuid(), projectId: z.string().uuid() });
 const enabled = () => competitorAnalysisEnabled((name) => Deno.env.get(name));
@@ -14,7 +15,8 @@ export const competitorAnalysis = inngest.createFunction(
     id: 'competitor-analysis',
     name: 'Competitor analysis',
     triggers: { event: COMPETITOR_ANALYSIS_EVENT },
-    retries: 2,
+    // Per step. A step that lands on a worker already near its CPU limit is ended by the platform and simply runs again.
+    retries: 3,
     // One analysis per project (also in the database) and two at a time overall: competitor sites are read slowly.
     concurrency: [{ key: 'event.data.projectId', limit: 1 }, { limit: 2 }],
     idempotency: 'event.data.runId',
@@ -28,8 +30,8 @@ export const competitorAnalysis = inngest.createFunction(
     const data = eventDataSchema.safeParse(event.data);
     if (!data.success) throw new NonRetriableError('[INVALID_EVENT] The analysis event payload is invalid.');
     if (!enabled()) throw new NonRetriableError('[NOT_ENABLED] Competitor analysis is not enabled on this server.');
-    // Step results are small plain JSON (ids, flags, counts); snapshots stay in the database.
-    const runner: CompetitorStepRunner = { run: <T>(id: string, fn: () => Promise<T>) => step.run(id, fn) as unknown as Promise<T> };
+    // Step results are small plain JSON: the pages of one website travel between its steps, then stay in the database.
+    const runner: StepRunner = { run: <T>(id: string, fn: () => Promise<T>) => step.run(id, fn) as unknown as Promise<T> };
     return runCompetitorAnalysis(data.data.runId, runner, liveCompetitorDeps());
   },
 );

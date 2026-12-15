@@ -42,11 +42,12 @@ function otherServices(competitors: Site[], offerings: string[]): { label: strin
   const offeringStems = offerings.map(topicStems);
   for (const site of competitors) {
     for (const page of site.pages.filter((item) => item.kind === 'service')) {
+      // The page already counts for one of the project's offerings, whatever its heading calls it.
+      if (offeringStems.some((wanted) => placeIn(site, page, wanted)?.state === 'dedicated')) continue;
       const label = topicLabel(page.h1, page.title, site.brands);
       if (!label) continue;
       const stems = topicStems(label);
-      const found = new Set(stems);
-      if (offeringStems.some((wanted) => hasAll(found, wanted)) || groups.some((group) => similarity(group.stems, stems) >= SAME_TOPIC)) continue;
+      if (groups.some((group) => similarity(group.stems, stems) >= SAME_TOPIC)) continue;
       groups.push({ label, stems });
     }
   }

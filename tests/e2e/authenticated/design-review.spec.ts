@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { serveAiFixtures } from './ai-routes';
+import { COMPETITOR_ID, serveCompetitorFixtures } from './competitor-routes';
 import { serveAuditFixtures } from './fixture-routes';
 import { serveSeoFixtures } from './seo-routes';
 import { UPDATE_ID } from '../../fixtures/updates-fixtures';
@@ -41,6 +42,16 @@ const SCREENS = [
   ['seo-opportunities', '/seo/opportunities'],
   ['action-plan', '/action-plan'],
   ['competitors', '/competitors'],
+  ['competitors-list', '/competitors/list'],
+  ['competitors-detail', `/competitors/list?site=${COMPETITOR_ID}`],
+  ['competitors-topics', '/competitors/comparison'],
+  ['competitors-positioning', '/competitors/comparison?compare=positioning'],
+  ['competitors-questions', '/competitors/comparison?compare=questions'],
+  ['competitors-technical', '/competitors/comparison?compare=technical'],
+  ['competitors-opportunities', '/competitors/opportunities'],
+  ['competitors-keywords', '/competitors/opportunities?view=keywords'],
+  ['competitors-strategist', '/competitors/opportunities?view=strategist'],
+  ['competitors-changes', '/competitors/changes?show=all'],
   ['module-unavailable', '/aeo'],
   ['settings-project', '/settings/project'],
   ['settings-business-context', '/settings/business-context'],
@@ -60,8 +71,10 @@ function watchErrors(page: Page): string[] {
 
 async function settle(page: Page, path: string) {
   await page.goto(`/app/p/${projectId()}${path}`);
-  await expect(page.getByRole('main')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // An open detail panel is modal: it hides the page behind it from assistive technology, not from view.
+  await expect(page.getByRole('main', { includeHidden: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, includeHidden: true })).toBeVisible();
+  if (path.includes('?site=')) await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.locator('[role=status][aria-label^="Loading"]')).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByRole('status').filter({ hasText: /^Loading/ })).toHaveCount(0, { timeout: 15_000 });
 }
@@ -71,7 +84,7 @@ async function shoot(page: Page, name: string, width: number) {
   mkdirSync(SHOTS, { recursive: true });
   // The workspace scrolls inside its layout, so a full-page capture needs a tall viewport.
   const size = page.viewportSize() ?? { width, height: 900 };
-  const height = await page.getByRole('main').evaluate((main) => main.scrollHeight + main.getBoundingClientRect().top);
+  const height = await page.getByRole('main', { includeHidden: true }).evaluate((main) => main.scrollHeight + main.getBoundingClientRect().top);
   await page.setViewportSize({ width, height: Math.max(size.height, Math.min(Math.ceil(height), 4000)) });
   await page.screenshot({ path: join(SHOTS, `${name}-${width}.png`), animations: 'disabled' });
   await page.setViewportSize(size);
@@ -81,6 +94,7 @@ async function fixtures(page: Page) {
   await serveAuditFixtures(page, projectId(), 'site');
   await serveSeoFixtures(page, projectId(), 'connected');
   await serveAiFixtures(page, projectId(), 'stored');
+  await serveCompetitorFixtures(page, projectId());
 }
 
 for (const [name, path] of SCREENS) {
@@ -99,7 +113,7 @@ for (const [name, path] of SCREENS) {
     await expectNoPageOverflow(page, `${name} on a short laptop`);
     if (SHOTS) {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+      await page.getByRole('button', { name: 'Switch to dark mode', includeHidden: true }).dispatchEvent('click');
       await shoot(page, `${name}-dark`, 1440);
     }
     expect(errors, `${name} logged errors`).toEqual([]);

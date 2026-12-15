@@ -36,7 +36,7 @@ export const isActive = (run: CompetitorRun | undefined) => run?.status === 'que
 /** One sentence on how an analysis went, with the real counts. */
 export function runText(run: CompetitorRun): string {
   if (run.status === 'queued') return 'Waiting to start.';
-  if (run.status === 'running') return `Reading public pages: ${run.sites_read + run.sites_failed} of ${run.sites_total} websites done.`;
+  if (run.status === 'running') return `Reading the public pages of ${run.sites_total} websites, slowly and one after another. This takes a few minutes.`;
   if (run.status === 'failed') return RUN_ERRORS[run.error_code ?? ''] ?? RUN_ERRORS.ANALYSIS_FAILED;
   const parts = [`${run.sites_read} of ${run.sites_total} website${run.sites_total === 1 ? '' : 's'} read`];
   if (run.sites_reused > 0) parts.push(`${run.sites_reused} reused from the last 12 hours`);
@@ -54,7 +54,7 @@ export function analysisStatus(competitor: Competitor): { text: string; tone: To
 
 /** What was seen of a website, and what was not. */
 export function coverageText(site: ReportSite): string {
-  if (site.pages_inspected === 0) return site.stop_reason ? STOP_LABELS[site.stop_reason] ?? 'No page could be read' : 'Not analysed yet';
+  if (site.pages_inspected === 0) return site.last_failed || site.stop_reason ? STOP_LABELS[site.stop_reason ?? ''] ?? 'No page could be read' : 'Not analysed yet';
   const pages = `${site.pages_inspected} page${site.pages_inspected === 1 ? '' : 's'} read`;
   const listed = site.pages_listed === null ? 'no sitemap found' : `${site.pages_listed}${site.list_complete ? '' : '+'} listed in the sitemap`;
   return `${pages} · ${listed}${site.pages_not_read > 0 ? ` · ${site.pages_not_read} not readable` : ''}`;

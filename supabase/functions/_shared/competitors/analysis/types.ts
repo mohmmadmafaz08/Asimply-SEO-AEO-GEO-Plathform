@@ -5,7 +5,7 @@ import type { CompetitorSnapshot } from '../snapshot.ts';
 import type { PageKind } from '../page-kind.ts';
 
 /** Bump whenever a rule, threshold, word list or output shape changes. */
-export const COMPETITOR_ENGINE_VERSION = 'compete-v1';
+export const COMPETITOR_ENGINE_VERSION = 'compete-v2';
 
 export type Relevance = 'high' | 'medium' | 'low' | 'unknown';
 export type CompetitorInput = { id: string; domain: string; name: string | null; relevance: Relevance;

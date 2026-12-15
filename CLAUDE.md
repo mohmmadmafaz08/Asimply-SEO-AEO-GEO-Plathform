@@ -19,7 +19,7 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
 
 ## Current status
 
-- See `docs/DEVELOPMENT_STATUS.md`. M1–M8 are built for local development (M8 is the latest; no later milestone is
+- See `docs/DEVELOPMENT_STATUS.md`. M1–M9 are built for local development (M9 is the latest; no later milestone is
   started). M1–M4 in detail: M4 is complete for local development (M4.9 real-world
   validation, architecture §15.11) but not production-ready (open release gates are listed in the status document).
 - M5 SEO Intelligence (Google Search Console) is built for local development and validated with fixtures only:
@@ -83,8 +83,22 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
     Manual assessments claim `seo_impact_reserve`. Ingestion holds the `search_updates_sync_begin` lease.
   - Recovery items become ordinary `seo_tasks` (source `algorithm_update`). Only M6 title and meta description
     items are executable. Nothing changes a website automatically.
-  - The AI Recovery Advisor is `seo-ai` kind `recovery`, `PROMPT_VERSION` `ai-v4`, under the same gates and
+  - The AI Recovery Advisor is `seo-ai` kind `recovery`, `PROMPT_VERSION` `ai-v5`, under the same gates and
     limits as M5.
+- M9 Competitor Intelligence (`docs/architecture/m9-competitor-intelligence.md`, ADR 0012) is built for local development.
+  Validated on synthetic `.example` websites and on three real public websites (`docs/testing/competitors-local.md`).
+  - Reading competitors is the only exception to "crawl only verified domains": at most five websites a person confirmed,
+    the homepage plus ten sitemap pages each, robots.txt followed, limits in `_shared/competitors/limits.ts`. On only with
+    `COMPETITOR_ANALYSIS=local` on a local stack. Never widen it, and never let a competitor gain verification, ownership
+    or a write path.
+  - Never show or estimate a competitor's traffic, rankings, volume, difficulty, backlinks, authority or revenue. Never
+    propose a competitor that the user did not enter. "Not seen" is never "missing", and a page that was not read again is
+    never "removed".
+  - Bump `COMPETITOR_CRAWLER_VERSION` (`competitor-v3`) on selection, limit or extraction changes, and the comparison
+    engine version (`compete-v2`) on rule changes.
+  - Keep each crawl step small (one page): Edge Functions have about two seconds of CPU.
+  - Competitor changes are context in alerts and update investigations, never a cause. Opportunities become ordinary
+    `seo_tasks` (source `competitor`). Store comparisons only through `competitor_report_store` with a generation.
 - Full-site analysis is off by default. It runs only on a local stack with `ANALYSIS_SITE_SCOPE=local` (functions)
   and `VITE_SITE_ANALYSIS=local` (build); the server check in `start-analysis` is the gate, never the button. Do not
   enable it for hosted environments without approval. Real-provider runs (`tests/e2e/live/`, opt-in) spend
@@ -148,7 +162,7 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
   - connect to the validated IP to prevent DNS rebinding
   - follow redirects manually with a cap, and re-validate every hop
   - cap response size, time, depth and page count
-  - crawl only domains the organization has verified
+  - crawl only domains the organization has verified (one narrow exception: competitor public pages, ADR 0012)
   - respect robots.txt and rate-limit per domain
 - Always require explicit approval for: canonical changes, robots.txt changes, indexing changes, major page rewrites and new article publishing.
 - Deleting pages or content is never automated.
@@ -229,8 +243,8 @@ docs/                       DEVELOPMENT_STATUS.md, architecture/, adr/, testing/
 supabase/migrations/        append-only migrations
 supabase/tests/             pgTAP
 supabase/functions/         Edge Functions (Deno): create-verification, verify-site, start-analysis,
-                            firecrawl-test, search-console, seo-ai, wordpress, inngest; shared server code in _shared/
-                            (ai/, analysis/, crawl/, crawl/html/, seo/, dataforseo/, wordpress/)
+                            firecrawl-test, search-console, seo-ai, wordpress, competitors, inngest; shared server code in _shared/
+                            (ai/, analysis/, competitors/, crawl/, crawl/html/, seo/, dataforseo/, wordpress/)
 wordpress/asimply-connector/  the WordPress connector plugin (PHP); local test sites in tests/wordpress/
 src/app-routes/             routes
 src/components/, src/features/, src/lib/
@@ -255,7 +269,7 @@ Backend-only code lives in `supabase/functions/_shared` (the "server" rules abov
   described under "Data protection"
 - HTTP security probes: `npm run test:security` (local PostgREST only; refuses any non-local endpoint)
 - End to end: `npm run test:e2e` (isolated local Supabase; reload data with `npm run test:e2e:db -- load`; 3 workers locally)
-- Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`, `deno check --config search-console/deno.json search-console/index.ts` and `deno check --config seo-ai/deno.json seo-ai/index.ts`, `deno check --config wordpress/deno.json wordpress/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
+- Edge Functions: from `supabase/functions`, `deno check --config inngest/deno.json inngest/index.ts`, `deno check --config search-console/deno.json search-console/index.ts` and `deno check --config seo-ai/deno.json seo-ai/index.ts`, `deno check --config wordpress/deno.json wordpress/index.ts`, `deno check --config competitors/deno.json competitors/index.ts`; the other four with `deno check --node-modules-dir=none <fn>/index.ts`. Delete any root `deno.lock` this creates.
 - Secret scan: `npm run check:secrets` (tracked files) and `npm run check:secrets:history`
 - Audit query benchmarks (local stack only; `npm run db:local -- backup` first, then afterwards restore that backup
   with `npm run db:local -- restore <id> --confirm-replace-local-data` to remove the seed): seed with

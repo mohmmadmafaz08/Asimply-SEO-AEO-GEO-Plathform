@@ -16,7 +16,7 @@ EXCEPTION WHEN others THEN
 END;
 $$;
 CREATE FUNCTION pg_temp.snap(p_domain text, p_at timestamptz, p_title text, p_outcome text DEFAULT 'ok') RETURNS jsonb LANGUAGE sql AS $$
-  SELECT jsonb_build_object('crawler_version', 'competitor-v2', 'domain', p_domain, 'stop_reason', 'completed', 'finished_at', p_at,
+  SELECT jsonb_build_object('crawler_version', 'competitor-v3', 'domain', p_domain, 'stop_reason', 'completed', 'finished_at', p_at,
     'homepage_url', 'https://' || p_domain || '/?session=secret123', 'sitemap', jsonb_build_object('listed', jsonb_build_array('https://' || p_domain || '/p?token=abc')),
     'robots', jsonb_build_object('status', 'found'),
     'pages', jsonb_build_array(jsonb_build_object('url', 'https://' || p_domain || '/?session=secret123', 'outcome', p_outcome, 'title', p_title)));
@@ -150,9 +150,9 @@ SELECT ok(public.competitor_fail_stale_runs(45) >= 1, 'stale runs are ended');
 SELECT is((SELECT status || ':' || error_code FROM public.competitor_runs WHERE id = current_setting('test.run3')::uuid), 'failed:STALE', 'the lost run is failed');
 
 -- Reports: generation, decisions -------------------------------------------------------------------------------------------------
-SELECT is(public.competitor_report_store(current_setting('test.project')::uuid, 100, NULL, '{"engine_version":"compete-v1","note":"https://c.example/?token=abc"}',
+SELECT is(public.competitor_report_store(current_setting('test.project')::uuid, 100, NULL, '{"engine_version":"compete-v2","note":"https://c.example/?token=abc"}',
   jsonb_build_array(pg_temp.opp('service:a'), pg_temp.opp('service:b'), pg_temp.opp('service:c'))) ->> 'stored', 'true', 'a comparison is stored');
-SELECT is(public.competitor_report_store(current_setting('test.project')::uuid, 99, NULL, '{"engine_version":"compete-v1"}', '[]') ->> 'stored', 'false', 'an older computation changes nothing');
+SELECT is(public.competitor_report_store(current_setting('test.project')::uuid, 99, NULL, '{"engine_version":"compete-v2"}', '[]') ->> 'stored', 'false', 'an older computation changes nothing');
 SELECT is((SELECT count(*)::integer FROM public.competitor_opportunities WHERE project_id = current_setting('test.project')::uuid AND detected), 3, 'and removes no opportunity');
 SELECT is(pg_temp.errcode(format('SELECT public.competitor_opportunity_save(%L, %L, %L, null, null, %L)', current_setting('test.project'), 'service:a', 'dismissed', 'clerk_c_v')), 'MS001', 'a viewer decides nothing');
 SELECT public.competitor_opportunity_save(current_setting('test.project')::uuid, 'service:a', 'dismissed', NULL, 'Not ours', 'clerk_c_e');
@@ -163,7 +163,7 @@ SELECT is(public.seo_task_create(current_setting('test.project')::uuid, '{"sourc
 SELECT is(pg_temp.errcode(format('SELECT public.competitor_opportunity_task_created(%L, %L, %L, %L)', current_setting('test.project'), 'service:b', gen_random_uuid(), 'clerk_c_a')), 'P0002', 'the task must exist in the project');
 SELECT public.competitor_opportunity_task_created(current_setting('test.project')::uuid, 'service:b', current_setting('test.task')::uuid, 'clerk_c_a');
 SELECT is(pg_temp.errcode(format('SELECT public.competitor_opportunity_save(%L, %L, %L, null, null, %L)', current_setting('test.project'), 'service:b', 'dismissed', 'clerk_c_a')), 'RC001', 'a decision cannot hide its task');
-SELECT public.competitor_report_store(current_setting('test.project')::uuid, 101, NULL, '{"engine_version":"compete-v1"}', jsonb_build_array(pg_temp.opp('service:d')));
+SELECT public.competitor_report_store(current_setting('test.project')::uuid, 101, NULL, '{"engine_version":"compete-v2"}', jsonb_build_array(pg_temp.opp('service:d')));
 SELECT is((SELECT string_agg(item_key || ':' || status || ':' || detected, ' ' ORDER BY item_key) FROM public.competitor_opportunities WHERE project_id = current_setting('test.project')::uuid),
   'service:a:dismissed:false service:b:task_created:false service:d:open:true', 'decisions outlive the detection; undecided ones do not');
 SELECT is((SELECT count(*)::integer FROM public.seo_task_executions WHERE task_id = current_setting('test.task')::uuid), 0, 'a competitor task has no executable change');

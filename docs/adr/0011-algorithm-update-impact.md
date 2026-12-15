@@ -24,6 +24,6 @@ announcements, false causal claims ("the update penalised you"), and conclusions
 ## Consequences
 
 - Bump `IMPACT_ENGINE_VERSION` on any window, threshold, class or recovery rule change.
-- Bump `PROMPT_VERSION` on any recovery prompt, schema or validation change (now `ai-v4`).
+- Bump `PROMPT_VERSION` on any recovery prompt, schema or validation change (`ai-v5` since M9).
 - Sites without traffic or history get honest "insufficient data" results rather than estimates.
 - Overlapping updates and seasonality are reported, not corrected for.

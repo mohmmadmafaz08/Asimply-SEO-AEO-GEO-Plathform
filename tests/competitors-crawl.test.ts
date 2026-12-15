@@ -6,6 +6,7 @@ import { createRequestGate } from '../supabase/functions/_shared/competitors/gat
 import {
   COMPETITOR_LIMITS, COMPETITOR_USER_AGENT, MAX_PAGES_PER_COMPETITOR,
 } from '../supabase/functions/_shared/competitors/limits.ts';
+import { pageKind } from '../supabase/functions/_shared/competitors/page-kind.ts';
 import { competitorSnapshotSchema } from '../supabase/functions/_shared/competitors/snapshot.ts';
 import { parseCompetitorTarget } from '../supabase/functions/_shared/competitors/target.ts';
 import { createCrawlScope } from '../supabase/functions/_shared/crawl/scope.ts';
@@ -45,7 +46,7 @@ test('robots.txt first, then the homepage, the sitemap and up to ten chosen page
   assert.deepEqual(fake.requested().slice(0, 3), [`${ORIGIN}/robots.txt`, `${ORIGIN}/`, `${ORIGIN}/sitemap.xml`]);
   assert.equal(snapshot.stop_reason, 'completed');
   assert.equal(snapshot.scope_label, 'public_pages_only');
-  assert.equal(snapshot.crawler_version, 'competitor-v2');
+  assert.equal(snapshot.crawler_version, 'competitor-v3');
   assert.deepEqual(snapshot.pages.map((item) => [item.kind, item.outcome]), [
     ['homepage', 'ok'], ['service', 'ok'], ['about', 'ok'], ['faq', 'ok'], ['article', 'ok'],
   ]);
@@ -308,3 +309,47 @@ function socketTransport(responses: string[], addresses: Record<string, string[]
   };
   return { transport, written, connected, resolved };
 }
+
+test('a crawl continued from stored steps makes the same requests and gives the same snapshot', async () => {
+  const locs = [`${ORIGIN}/services/a`, `${ORIGIN}/services/b`, `${ORIGIN}/services/c`, `${ORIGIN}/about`];
+  const routes = { ...Object.fromEntries(locs.map((loc) => [loc, page(loc)])),
+    [`${ORIGIN}/`]: { body: `<html><head><title>Home</title></head><body><h1>Home</h1><a href="/services/c">C</a><a href="/about">About</a></body></html>` } };
+  const whole = site(routes, locs, `User-agent: *\nCrawl-delay: 4\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+  const expected = await run(whole);
+  const fake = site(routes, locs, `User-agent: *\nCrawl-delay: 4\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+  // As a durable runner does: everything passed on is JSON, and each step runs on a replay of the ones before it.
+  const done = new Map<string, string>();
+  const once = () => crawlCompetitor(target(), { fetcher: fake.fetcher, clock: fake.clock }, { run: async <T>(id: string, fn: () => Promise<T>): Promise<T> => {
+    const earlier = done.get(id);
+    if (earlier !== undefined) return JSON.parse(earlier) as T;
+    done.set(id, JSON.stringify(await fn()));
+    throw new Error('continue later');
+  } });
+  let snapshot = null;
+  for (let attempt = 0; attempt < 10 && !snapshot; attempt += 1) snapshot = await once().catch(() => null);
+  assert.deepEqual([...done.keys()], ['home', 'sitemap', 'pages-1', 'pages-2', 'pages-3', 'pages-4']);
+  assert.deepEqual(snapshot, expected);
+  assert.deepEqual(fake.requested(), whole.requested(), 'robots.txt is requested once for the whole crawl');
+  assert.equal(snapshot!.robots.crawl_delay_ms, 4000, 'the delay the site asked for holds in every step');
+  assert.equal(snapshot!.pages[0].links_to_sample.length, 2, 'links between pages of different steps are kept');
+});
+
+test('a large website that lists its posts first: page sitemaps are read first, so service pages are compared', async () => {
+  const index = `<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['post-sitemap', 'post-sitemap2', 'author-sitemap', 'page-sitemap']
+    .map((name) => `<sitemap><loc>${ORIGIN}/${name}.xml</loc></sitemap>`).join('')}</sitemapindex>`;
+  const posts = Array.from({ length: 20 }, (_, n) => `${ORIGIN}/blog/post-${n}`);
+  const fake = site({ [`${ORIGIN}/sitemap.xml`]: { body: index, contentType: 'application/xml' },
+    [`${ORIGIN}/page-sitemap.xml`]: { body: sitemapXml(`${ORIGIN}/services/web-design`, `${ORIGIN}/pricing`), contentType: 'application/xml' },
+    [`${ORIGIN}/post-sitemap.xml`]: { body: sitemapXml(...posts), contentType: 'application/xml' },
+    ...Object.fromEntries([`${ORIGIN}/services/web-design`, `${ORIGIN}/pricing`, ...posts].map((loc) => [loc, page(loc)])) });
+  const snapshot = await run(fake);
+  assert.deepEqual(snapshot.pages.slice(0, 3).map((item) => item.kind), ['homepage', 'service', 'pricing']);
+  assert.equal(snapshot.sitemap.listed_complete, false, 'a list that was cut short is not complete');
+});
+
+test('page kinds: an address that only contains a price word is not a price page', () => {
+  const kind = (path: string) => pageKind(`${ORIGIN}${path}`);
+  assert.deepEqual(['/pricing', '/services/pricing', '/web-design-cost', '/our-prices/'].map(kind), ['pricing', 'pricing', 'pricing', 'pricing']);
+  assert.deepEqual(['/services/cloud-assessment-cost-optimization', '/portfolio/house-price-prediction', '/docs/cost-to-make-a-mobile-app', '/case-studies/ai-driven-health-support-app'].map(kind),
+    ['service', 'case_study', 'other', 'case_study']);
+});

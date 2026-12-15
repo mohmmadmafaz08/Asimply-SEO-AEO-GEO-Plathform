@@ -6,7 +6,7 @@ import { CRAWLER_PRODUCT_TOKEN } from '../crawl/config.ts';
 // Nothing here marks a domain verified or grants any write capability.
 
 /** Stored with every competitor snapshot; bump it whenever selection, limits or extraction rules change. */
-export const COMPETITOR_CRAWLER_VERSION = 'competitor-v2';
+export const COMPETITOR_CRAWLER_VERSION = 'competitor-v3';
 
 /** Enforced again by the database in the storage step. */
 export const MAX_COMPETITORS_PER_PROJECT = 5;
@@ -15,10 +15,13 @@ export const MAX_COMPETITORS_PER_PROJECT = 5;
 export const MAX_PAGES_PER_COMPETITOR = 11;
 export const MAX_SITEMAP_PAGES_PER_COMPETITOR = MAX_PAGES_PER_COMPETITOR - 1;
 
+/** Pages read in one durable step: an Edge Function may use about two seconds of CPU, and one large page can cost most of one. */
+export const PAGES_PER_STEP = 1;
+
 export const COMPETITOR_LIMITS = {
   /** Every request to the competitor (robots.txt, sitemaps, pages and each redirect hop) counts. */
   maxRequests: 30,
-  /** Wall-clock budget for one competitor; no request starts unless its full timeout still fits. */
+  /** Wall-clock budget for one competitor, pauses between steps included; no request starts unless its full timeout still fits. */
   maxTotalMs: 90_000,
   /** One request, connection to last byte. */
   requestTimeoutMs: 10_000,
