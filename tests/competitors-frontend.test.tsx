@@ -62,6 +62,9 @@ test('wording: a website that was tried and failed is not called unanalysed, and
   assert.equal(coverageText(site('closed-door-labs.example')), 'No page could be read');
   assert.equal(coverageText({ ...site('closed-door-labs.example'), last_failed: false }), 'Not analysed yet');
   assert.match(coverageText(site('lattice-forge.example')), /^7 pages read · 6 listed in the sitemap$/);
+  // A page that was never tried is not called unreadable.
+  assert.match(coverageText({ ...site('lattice-forge.example'), pages_not_read: 2, stop_reason: 'time_limit' }), / · 2 not read \(stopped at the time limit\)$/);
+  assert.match(coverageText({ ...site('lattice-forge.example'), pages_not_read: 1, stop_reason: 'completed' }), / · 1 not read$/);
   assert.equal(analysisStatus({ ...overview.competitors[0], last: null }).text, 'Not analysed yet');
   assert.equal(runText(overview.runs[0]), '4 of 5 websites read, 1 could not be read.');
 });

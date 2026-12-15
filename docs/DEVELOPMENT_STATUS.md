@@ -8,7 +8,7 @@ keys, tokens or personal data here. Verify everything below against `git log` an
 As-built record `docs/architecture/m9-competitor-intelligence.md`, ADR 0012, local validation
 `docs/testing/competitors-local.md`. Not production-ready: nothing is pushed or deployed. Migrations
 `20261226090000_competitor_intelligence.sql` and `20261226090100_competitor_functions.sql` are applied locally only,
-after verified backup `20261215T150250Z`. **M9 commits: `6d18121` (first part) and the commit that adds this section.**
+after verified backup `20261215T150250Z`. **M9 commits: `6d18121` (first part) `9db7e73`.**
 
 **Built:** competitor management (at most five, entered by a person), a bounded reader of public pages, comparison of
 positioning, topics, questions and technical checks (`compete-v2`), opportunities with evidence that become Action Plan
@@ -18,7 +18,7 @@ authority figure is shown for a competitor.
 
 **Validation:**
 - *Synthetic* (`.example` websites, own organization): two readings, 5 changes, 16 opportunities.
-- *Real public websites*, through the app, into a separate local organization: three competitors with 11 pages each and
+- *Real public websites*, through the app, into a separate local organization: three competitors with 9, 11 and 11 pages read (the first reached the 90 s limit) and
   the demonstration website with 1 page (it has no sitemap). The first run failed because one website needed more CPU than an
   Edge Function may use; the crawl now runs in one-page steps (`competitor-v3`) and later runs completed.
 - No live AI call was made. No change on a real competitor has been observed yet (needs a later second reading).

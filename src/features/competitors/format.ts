@@ -57,7 +57,9 @@ export function coverageText(site: ReportSite): string {
   if (site.pages_inspected === 0) return site.last_failed || site.stop_reason ? STOP_LABELS[site.stop_reason ?? ''] ?? 'No page could be read' : 'Not analysed yet';
   const pages = `${site.pages_inspected} page${site.pages_inspected === 1 ? '' : 's'} read`;
   const listed = site.pages_listed === null ? 'no sitemap found' : `${site.pages_listed}${site.list_complete ? '' : '+'} listed in the sitemap`;
-  return `${pages} · ${listed}${site.pages_not_read > 0 ? ` · ${site.pages_not_read} not readable` : ''}`;
+  const limited = site.stop_reason === 'time_limit' || site.stop_reason === 'request_limit';
+  const missed = site.pages_not_read === 0 ? '' : ` · ${site.pages_not_read} not read${limited ? ` (${STOP_LABELS[site.stop_reason ?? ''].toLowerCase()})` : ''}`;
+  return `${pages} · ${listed}${missed}`;
 }
 
 export const STATE_LABELS: Record<TopicState, string> = { dedicated: 'Own page', mentioned: 'Mentioned', not_found: 'Not seen', uncertain: 'Not known' };

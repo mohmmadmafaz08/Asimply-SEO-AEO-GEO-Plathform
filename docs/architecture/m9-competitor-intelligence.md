@@ -77,7 +77,7 @@ Every comparison is stored with a generation from `seo_monitoring_begin`, so an 
 - *Synthetic* (`.example` websites): two readings, 5 changes, 16 opportunities; a website blocked by robots.txt; every
   screen in light, dark, 820 and 390 px.
 - *Real public websites*, through the app: mafazstudios.netlify.app (own, 1 page, no sitemap) against appinventiv.com,
-  simform.com and intellectsoft.net (11 pages each). The first attempt failed on the CPU limit. Two later runs completed
+  simform.com and intellectsoft.net (up to 11 pages each; in the last run appinventiv.com reached the 90 s limit after 9). The first attempt failed on the CPU limit. Two later runs completed
   in about three minutes. They also exposed and led to fixes for: post sitemaps used up the file limit, so no service
   page was read; long addresses containing "cost" or "support" counted as pricing or FAQ pages; a UI/UX page also
   appeared as a separate topic.
@@ -88,6 +88,7 @@ Every comparison is stored with a generation from `seo_monitoring_begin`, so an 
 - The "Says it is for" row lists every sentence that looks like an audience statement and can be long.
 - A step can still be ended by the CPU limit when its worker is already busy. It is repeated up to three times; in the
   last real run this happened twice and the run completed.
+- A slow website can reach the 90 s limit before all chosen pages are read; the screen says so.
 - No change has been observed on a real competitor yet: that needs a second reading after the website changes.
 - The AI strategist was tested with stored answers only; no live call was made.
 - Not for hosted use until the crawler information page is published and the release is approved (ADR 0012).
