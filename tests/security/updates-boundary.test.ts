@@ -66,7 +66,7 @@ const assertDenied = (reply: Reply, label: string) => {
 };
 
 function assessment(update: string, outcome: string) {
-  return { update_id: update, engine_version: 'impact-v1', update_revision: 1, outcome, stage: 'final', detail: 'Probe.', data_through: '2026-10-20',
+  return { update_id: update, engine_version: 'impact-v2', update_revision: 1, outcome, stage: 'final', detail: 'Probe.', data_through: '2026-10-20',
     baseline_start: '2026-08-04', baseline_end: '2026-08-31', rollout_start: '2026-09-01', rollout_end: '2026-09-12', post_start: '2026-09-13',
     post_end: '2026-10-10', window_days: 28,
     result: { contributors: { pages: [{ label: `https://upd-a.example/account?session=${SECRET}` }] },

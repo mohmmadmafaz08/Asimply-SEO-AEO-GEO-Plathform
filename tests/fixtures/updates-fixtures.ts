@@ -21,7 +21,7 @@ function list() {
   const ongoing = { ...u, id: ONGOING_ID, title: 'December 2026 core update', status: 'ongoing', start_date: '2026-11-24', end_date: null,
     started_at: '2026-11-24T17:00:00Z', ended_at: null, revision: 1, revised_at: null,
     assessment: { outcome: 'pending', stage: 'preliminary', detail: 'The rollout is still in progress according to Google.', assessed_at: '2026-12-14T09:00:00Z',
-      engine_version: 'impact-v1', update_revision: 1, data_through: '2026-12-11', window_days: 14, headline: null } };
+      engine_version: 'impact-v2', update_revision: 1, data_through: '2026-12-11', window_days: 14, headline: null } };
   const pick = ({ id, kind, title, status, severity, start_date, end_date, started_at, ended_at, source_url, docs_url, revision, revised_at, last_seen_at }: Record<string, unknown>) =>
     ({ id, kind, title, status, severity, start_date, end_date, started_at, ended_at, source_url, docs_url, revision, revised_at, last_seen_at });
   return { status: 'ok', sync: { last_attempt_at: '2026-12-14T09:00:00Z', last_success_at: '2026-12-14T09:00:00Z', last_status: 'succeeded',

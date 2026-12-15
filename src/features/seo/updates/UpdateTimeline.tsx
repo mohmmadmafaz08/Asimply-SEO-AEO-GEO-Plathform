@@ -7,7 +7,7 @@ import { formatDay, formatRange } from '../dateRange';
 import { UPDATE_STATUSES, UPDATE_TYPES } from '../seoParams';
 import { Panel } from '../components/Panel';
 import { Segmented } from '../components/primitives';
-import { changeLabel, KIND_LABELS, kindGroup, OUTCOME_LABELS, OUTCOME_TONES, stageText, TYPE_FILTER_LABELS } from './format';
+import { changeLabel, KIND_LABELS, kindGroup, OUTCOME_LABELS, OUTCOME_TONES, REVISED_SINCE, stageText, TYPE_FILTER_LABELS } from './format';
 
 const STATUS_LABELS = { all: 'All', ongoing: 'Rolling out', completed: 'Completed' } as const;
 
@@ -38,6 +38,7 @@ function UpdateRow({ update, range, onOpen }: { update: UpdateListItem; range: U
           <span className="block text-sm tabular-nums text-primary">Clicks {changeLabel('clicks', a.headline.clicks)} · Impressions {changeLabel('impressions', a.headline.impressions)}</span>
         )}
         <span className="block text-xs text-muted">{a?.detail ?? overlapText(update, range)}</span>
+        {a && a.update_revision < update.revision && <span className="block text-xs text-secondary">{REVISED_SINCE}</span>}
       </button>
     </li>
   );

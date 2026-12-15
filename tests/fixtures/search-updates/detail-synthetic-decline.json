@@ -7,7 +7,7 @@
             "scope": "site",
             "status": "succeeded",
             "finished_at": "2026-05-11T10:00:00+00:00",
-            "findings_count": 1
+            "findings_count": 0
         },
         {
             "id": "6d720000-0000-4000-8000-0000000000b2",
@@ -48,7 +48,7 @@
         "source_url": "https://status.search.google.com/incidents/wdAXJk6LRRihEjpzEeWE",
         "start_date": "2026-05-21",
         "started_at": "2026-05-21T15:40:00+00:00",
-        "last_seen_at": "2026-12-14T15:50:25.388335+00:00",
+        "last_seen_at": "2026-12-15T13:52:45.451777+00:00",
         "first_seen_at": "2026-12-14T15:50:21.919231+00:00",
         "status_impact": "SERVICE_INFORMATION",
         "source_created_at": "2026-05-21T15:43:28+00:00",
@@ -647,7 +647,7 @@
                     "relative": -0.1908,
                     "direction": "decline",
                     "daysRequired": 20,
-                    "daysConsistent": 0
+                    "daysConsistent": null
                 },
                 {
                     "metric": "ctr",
@@ -659,7 +659,7 @@
                     "relative": -0.1716,
                     "direction": "decline",
                     "daysRequired": 20,
-                    "daysConsistent": 0
+                    "daysConsistent": null
                 },
                 {
                     "metric": "position",
@@ -671,7 +671,7 @@
                     "relative": null,
                     "direction": "decline",
                     "daysRequired": 20,
-                    "daysConsistent": 0
+                    "daysConsistent": null
                 }
             ],
             "rollout": {
@@ -729,6 +729,38 @@
             "keywords": [
                 {
                     "key": "f2a40868a32378569eeb1f33797bcc85f31df92cef6c91b6778060d82c8e2cc5",
+                    "side": "decline",
+                    "label": "web design pricing plans",
+                    "changes": [
+                        {
+                            "metric": "clicks",
+                            "absolute": -819,
+                            "material": true,
+                            "relative": -0.697,
+                            "direction": "decline"
+                        },
+                        {
+                            "metric": "impressions",
+                            "absolute": -18343,
+                            "material": true,
+                            "relative": -0.4952,
+                            "direction": "decline"
+                        },
+                        {
+                            "metric": "ctr",
+                            "absolute": -0.012683,
+                            "material": true,
+                            "relative": -0.3998,
+                            "direction": "decline"
+                        },
+                        {
+                            "metric": "position",
+                            "absolute": 1.6,
+                            "material": false,
+                            "relative": null,
+                            "direction": "decline"
+                        }
+                    ],
                     "current": {
                         "ctr": 0.019039,
                         "clicks": 356,
@@ -736,28 +768,32 @@
                         "impressions": 18698
                     },
                     "keyword": "web design pricing plans",
+                    "material": true,
+                    "page_key": null,
                     "previous": {
                         "ctr": 0.031722,
                         "clicks": 1175,
                         "position": 3.2,
                         "impressions": 37041
                     },
-                    "topic_group": "Pricing"
+                    "topic_group": "Pricing",
+                    "clicks_change": -819,
+                    "clicks_relative": -0.697
                 }
             ],
             "progress": {
                 "days": 28,
                 "note": "The latest final days compared with the pre-update baseline over equal windows. This shows how search performance compares now; it does not show that the site recovered or why it changed.",
                 "window": {
-                    "end": "2026-12-11",
-                    "start": "2026-11-14"
+                    "end": "2026-12-12",
+                    "start": "2026-11-15"
                 },
                 "comparison": {
                     "ctr": {
-                        "current": 0.018646,
-                        "absolute": -0.003751,
+                        "current": 0.018643,
+                        "absolute": -0.003754,
                         "previous": 0.022397,
-                        "relative": -0.1675
+                        "relative": -0.1676
                     },
                     "clicks": {
                         "current": 2488,
@@ -772,17 +808,17 @@
                         "relative": 0.1744
                     },
                     "impressions": {
-                        "current": 133431,
-                        "absolute": -31279,
+                        "current": 133455,
+                        "absolute": -31255,
                         "previous": 164710,
-                        "relative": -0.1899
+                        "relative": -0.1898
                     }
                 }
             },
             "recovery": {
                 "items": [
                     {
-                        "key": "finding:58599f8c-d1dc-4cbc-8272-22ea0c6c954c",
+                        "key": "finding:be7447dbee1e3b659ee3d1817936e398",
                         "page": "https://decline.updates.test/pricing",
                         "group": "immediate",
                         "query": null,
@@ -802,7 +838,7 @@
                         "dependencies": [
                         ],
                         "verification": "Re-run the Website Audit and confirm the finding is gone.",
-                        "priority_rationale": "New since the audit before the rollout and on a page whose clicks fell."
+                        "priority_rationale": "New since the audit before the rollout and on a page whose clicks fell materially."
                     },
                     {
                         "key": "change:6d720000-0000-4000-8000-0000000000d1",
@@ -878,9 +914,9 @@
                         "title": "Improve how https://decline.updates.test/services appears in results",
                         "action": "Rewrite the SEO title and meta description so they describe the page accurately for its main queries, then apply them through the approval flow. Google's guidance for this update: https://developers.google.com/search/updates/core-updates",
                         "effort": "low",
-                        "problem": "Clicks fell from 664 to 394 while impressions held steady (post-update window against the baseline).",
+                        "problem": "Clicks fell from 664 to 394, while impressions changed by less than 25% (42240 to 31917) (post-update window against the baseline).",
                         "evidence": [
-                            "page-ctr"
+                            "page-decline"
                         ],
                         "page_key": "509640065dcfba4acfb09f440f029faf9c6855f40b96b2bd380e3cd127c9a18a",
                         "priority": "high",
@@ -983,6 +1019,36 @@
                         "key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2",
                         "side": "decline",
                         "label": "https://decline.updates.test/pricing",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -819,
+                                "material": true,
+                                "relative": -0.697,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -18343,
+                                "material": true,
+                                "relative": -0.4952,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.012683,
+                                "material": true,
+                                "relative": -0.3998,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.6,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.019039,
                             "clicks": 356,
@@ -1001,9 +1067,90 @@
                         "clicks_relative": -0.697
                     },
                     {
+                        "key": "55679b2710ee08050a9dbb003ff3a447c6242511b9f4331fae7f1d0654423584",
+                        "side": "improvement",
+                        "label": "https://decline.updates.test/",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": 6,
+                                "material": false,
+                                "relative": 0.0057,
+                                "direction": "improvement"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -68,
+                                "material": false,
+                                "relative": -0.0043,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": 0.000667,
+                                "material": false,
+                                "relative": 0.01,
+                                "direction": "improvement"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": -0.01,
+                                "material": false,
+                                "relative": null,
+                                "direction": "improvement"
+                            }
+                        ],
+                        "current": {
+                            "ctr": 0.067359,
+                            "clicks": 1064,
+                            "position": 1.4,
+                            "impressions": 15796
+                        },
+                        "material": false,
+                        "page_key": "55679b2710ee08050a9dbb003ff3a447c6242511b9f4331fae7f1d0654423584",
+                        "previous": {
+                            "ctr": 0.066692,
+                            "clicks": 1058,
+                            "position": 1.41,
+                            "impressions": 15864
+                        },
+                        "clicks_change": 6,
+                        "clicks_relative": 0.0057
+                    },
+                    {
                         "key": "509640065dcfba4acfb09f440f029faf9c6855f40b96b2bd380e3cd127c9a18a",
                         "side": "decline",
                         "label": "https://decline.updates.test/services",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -270,
+                                "material": true,
+                                "relative": -0.4066,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -10323,
+                                "material": false,
+                                "relative": -0.2444,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.003375,
+                                "material": false,
+                                "relative": -0.2147,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.75,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.012345,
                             "clicks": 394,
@@ -1025,6 +1172,36 @@
                         "key": "69b6ffd76fd00281dcb418e9c82a3035e48748c1bc657661fabdb285e5ce8535",
                         "side": "decline",
                         "label": "https://decline.updates.test/blog/choosing-a-web-designer",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -2,
+                                "material": false,
+                                "relative": -0.005,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": 682,
+                                "material": false,
+                                "relative": 0.0131,
+                                "direction": "improvement"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.000137,
+                                "material": false,
+                                "relative": -0.0179,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 0.07,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.007529,
                             "clicks": 396,
@@ -1041,27 +1218,59 @@
                         },
                         "clicks_change": -2,
                         "clicks_relative": -0.005
-                    },
+                    }
+                ],
+                "topics": [
                     {
-                        "key": "55679b2710ee08050a9dbb003ff3a447c6242511b9f4331fae7f1d0654423584",
-                        "side": "improvement",
-                        "label": "https://decline.updates.test/",
+                        "key": null,
+                        "side": "decline",
+                        "label": "Pricing",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -819,
+                                "material": true,
+                                "relative": -0.697,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -18343,
+                                "material": true,
+                                "relative": -0.4952,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.012683,
+                                "material": true,
+                                "relative": -0.3998,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.6,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
-                            "ctr": 0.067359,
-                            "clicks": 1064,
-                            "position": 1.4,
-                            "impressions": 15796
+                            "ctr": 0.019039469461974542,
+                            "clicks": 356,
+                            "position": 4.8,
+                            "impressions": 18698
                         },
-                        "material": false,
-                        "page_key": "55679b2710ee08050a9dbb003ff3a447c6242511b9f4331fae7f1d0654423584",
+                        "material": true,
+                        "page_key": null,
                         "previous": {
-                            "ctr": 0.066692,
-                            "clicks": 1058,
-                            "position": 1.41,
-                            "impressions": 15864
+                            "ctr": 0.031721605788180667,
+                            "clicks": 1175,
+                            "position": 3.2,
+                            "impressions": 37041
                         },
-                        "clicks_change": 6,
-                        "clicks_relative": 0.0057
+                        "clicks_change": -819,
+                        "clicks_relative": -0.697
                     }
                 ],
                 "devices": [
@@ -1069,55 +1278,154 @@
                         "key": "e689bcfc1a296b4b942120b901ce43cbad04dc0337aacc1f61f643f8abe3500b",
                         "side": "decline",
                         "label": "DESKTOP",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -729,
+                                "material": true,
+                                "relative": -0.3296,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -18853,
+                                "material": false,
+                                "relative": -0.1908,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.003839,
+                                "material": false,
+                                "relative": -0.1715,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.32,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.018544,
                             "clicks": 1483,
                             "position": 8.66,
                             "impressions": 79973
                         },
+                        "material": true,
                         "page_key": null,
                         "previous": {
                             "ctr": 0.022383,
                             "clicks": 2212,
                             "position": 7.34,
                             "impressions": 98826
-                        }
+                        },
+                        "clicks_change": -729,
+                        "clicks_relative": -0.3296
                     },
                     {
                         "key": "55e4deb9e4fa1a71f8d4419af5e401fc22754b8c41c4cfccabf07deeec40cc2a",
                         "side": "decline",
                         "label": "MOBILE",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -455,
+                                "material": true,
+                                "relative": -0.3324,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -11629,
+                                "material": false,
+                                "relative": -0.1908,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.003929,
+                                "material": false,
+                                "relative": -0.1749,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.32,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.018534,
                             "clicks": 914,
                             "position": 8.66,
                             "impressions": 49315
                         },
+                        "material": true,
                         "page_key": null,
                         "previous": {
                             "ctr": 0.022463,
                             "clicks": 1369,
                             "position": 7.34,
                             "impressions": 60944
-                        }
+                        },
+                        "clicks_change": -455,
+                        "clicks_relative": -0.3324
                     },
                     {
                         "key": "e811f7022e53be2d4b7e8565d0e37c386b4264d4350dc536744ba103c7444c6b",
                         "side": "decline",
                         "label": "TABLET",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -32,
+                                "material": true,
+                                "relative": -0.2963,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -937,
+                                "material": false,
+                                "relative": -0.1897,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.002876,
+                                "material": false,
+                                "relative": -0.1316,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.32,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.018986,
                             "clicks": 76,
                             "position": 8.66,
                             "impressions": 4003
                         },
+                        "material": true,
                         "page_key": null,
                         "previous": {
                             "ctr": 0.021862,
                             "clicks": 108,
                             "position": 7.34,
                             "impressions": 4940
-                        }
+                        },
+                        "clicks_change": -32,
+                        "clicks_relative": -0.2963
                     }
                 ],
                 "queries": [
@@ -1125,6 +1433,36 @@
                         "key": "f2a40868a32378569eeb1f33797bcc85f31df92cef6c91b6778060d82c8e2cc5",
                         "side": "decline",
                         "label": "web design pricing plans",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -819,
+                                "material": true,
+                                "relative": -0.697,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -18343,
+                                "material": true,
+                                "relative": -0.4952,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.012683,
+                                "material": true,
+                                "relative": -0.3998,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.6,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.019039,
                             "clicks": 356,
@@ -1143,9 +1481,90 @@
                         "clicks_relative": -0.697
                     },
                     {
+                        "key": "c7458a5227f3c7fa7b11d3b16b3db9f949635c041a7be16a15d1c04d50ce8629",
+                        "side": "improvement",
+                        "label": "asimply demo studio",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": 6,
+                                "material": false,
+                                "relative": 0.0057,
+                                "direction": "improvement"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -68,
+                                "material": false,
+                                "relative": -0.0043,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": 0.000667,
+                                "material": false,
+                                "relative": 0.01,
+                                "direction": "improvement"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": -0.01,
+                                "material": false,
+                                "relative": null,
+                                "direction": "improvement"
+                            }
+                        ],
+                        "current": {
+                            "ctr": 0.067359,
+                            "clicks": 1064,
+                            "position": 1.4,
+                            "impressions": 15796
+                        },
+                        "material": false,
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.066692,
+                            "clicks": 1058,
+                            "position": 1.41,
+                            "impressions": 15864
+                        },
+                        "clicks_change": 6,
+                        "clicks_relative": 0.0057
+                    },
+                    {
                         "key": "d77a1e4d0fea8ab1dae494de933d765d5ddeb25a7a168e90ebde2d468b91318c",
                         "side": "decline",
                         "label": "website maintenance service",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -270,
+                                "material": true,
+                                "relative": -0.4066,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -10323,
+                                "material": false,
+                                "relative": -0.2444,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.003375,
+                                "material": false,
+                                "relative": -0.2147,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.75,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.012345,
                             "clicks": 394,
@@ -1167,6 +1586,36 @@
                         "key": "304e852d4608f92fd19ae22778f02712b1886bfd0c7dcad0dd8d3c08516677c2",
                         "side": "decline",
                         "label": "how to choose a web designer",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -2,
+                                "material": false,
+                                "relative": -0.005,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": 682,
+                                "material": false,
+                                "relative": 0.0131,
+                                "direction": "improvement"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.000137,
+                                "material": false,
+                                "relative": -0.0179,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 0.07,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.007529,
                             "clicks": 396,
@@ -1183,27 +1632,110 @@
                         },
                         "clicks_change": -2,
                         "clicks_relative": -0.005
+                    }
+                ],
+                "sections": [
+                    {
+                        "key": null,
+                        "side": "decline",
+                        "label": "Top-level pages",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -1083,
+                                "material": true,
+                                "relative": -0.3738,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -28734,
+                                "material": true,
+                                "relative": -0.302,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.003133,
+                                "material": false,
+                                "relative": -0.1029,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.36,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
+                        "current": {
+                            "ctr": 0.027315,
+                            "clicks": 1814,
+                            "position": 6.61,
+                            "impressions": 66411
+                        },
+                        "material": true,
+                        "page_key": null,
+                        "previous": {
+                            "ctr": 0.030448,
+                            "clicks": 2897,
+                            "position": 5.25,
+                            "impressions": 95145
+                        },
+                        "clicks_change": -1083,
+                        "clicks_relative": -0.3738
                     },
                     {
-                        "key": "c7458a5227f3c7fa7b11d3b16b3db9f949635c041a7be16a15d1c04d50ce8629",
-                        "side": "improvement",
-                        "label": "asimply demo studio",
+                        "key": null,
+                        "side": "decline",
+                        "label": "/blog/",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -2,
+                                "material": false,
+                                "relative": -0.005,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": 682,
+                                "material": false,
+                                "relative": 0.0131,
+                                "direction": "improvement"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.000137,
+                                "material": false,
+                                "relative": -0.0179,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 0.07,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
-                            "ctr": 0.067359,
-                            "clicks": 1064,
-                            "position": 1.4,
-                            "impressions": 15796
+                            "ctr": 0.007529,
+                            "clicks": 396,
+                            "position": 11.25,
+                            "impressions": 52600
                         },
                         "material": false,
                         "page_key": null,
                         "previous": {
-                            "ctr": 0.066692,
-                            "clicks": 1058,
-                            "position": 1.41,
-                            "impressions": 15864
+                            "ctr": 0.007666,
+                            "clicks": 398,
+                            "position": 11.18,
+                            "impressions": 51918
                         },
-                        "clicks_change": 6,
-                        "clicks_relative": 0.0057
+                        "clicks_change": -2,
+                        "clicks_relative": -0.005
                     }
                 ],
                 "countries": [
@@ -1211,57 +1743,160 @@
                         "key": "5fc90ab335783816990ffd960cbad0afd64510a53f895b4d02b9f8b279c0ed08",
                         "side": "decline",
                         "label": "usa",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -607,
+                                "material": true,
+                                "relative": -0.3278,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -15707,
+                                "material": false,
+                                "relative": -0.1907,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.003807,
+                                "material": false,
+                                "relative": -0.1693,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.32,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.018679,
                             "clicks": 1245,
                             "position": 8.66,
                             "impressions": 66654
                         },
+                        "material": true,
                         "page_key": null,
                         "previous": {
                             "ctr": 0.022486,
                             "clicks": 1852,
                             "position": 7.34,
                             "impressions": 82361
-                        }
+                        },
+                        "clicks_change": -607,
+                        "clicks_relative": -0.3278
                     },
                     {
                         "key": "4691511b6bed23e521dbc641c352329c27f8dfbab1cecb3cce4186e9fee35d4c",
                         "side": "decline",
                         "label": "ind",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -363,
+                                "material": true,
+                                "relative": -0.3279,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -9424,
+                                "material": false,
+                                "relative": -0.1907,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.003798,
+                                "material": false,
+                                "relative": -0.1695,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.32,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.018605,
                             "clicks": 744,
                             "position": 8.66,
                             "impressions": 39989
                         },
+                        "material": true,
                         "page_key": null,
                         "previous": {
                             "ctr": 0.022403,
                             "clicks": 1107,
                             "position": 7.34,
                             "impressions": 49413
-                        }
+                        },
+                        "clicks_change": -363,
+                        "clicks_relative": -0.3279
                     },
                     {
                         "key": "2148e73cd8cbe5a6af23943de11860ed00d0f49ede4bfae3f76abe82b751c593",
                         "side": "decline",
                         "label": "gbr",
+                        "changes": [
+                            {
+                                "metric": "clicks",
+                                "absolute": -246,
+                                "material": true,
+                                "relative": -0.337,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "impressions",
+                                "absolute": -6288,
+                                "material": false,
+                                "relative": -0.1909,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "ctr",
+                                "absolute": -0.004001,
+                                "material": false,
+                                "relative": -0.1805,
+                                "direction": "decline"
+                            },
+                            {
+                                "metric": "position",
+                                "absolute": 1.32,
+                                "material": false,
+                                "relative": null,
+                                "direction": "decline"
+                            }
+                        ],
                         "current": {
                             "ctr": 0.018163,
                             "clicks": 484,
                             "position": 8.66,
                             "impressions": 26648
                         },
+                        "material": true,
                         "page_key": null,
                         "previous": {
                             "ctr": 0.022164,
                             "clicks": 730,
                             "position": 7.34,
                             "impressions": 32936
-                        }
+                        },
+                        "clicks_change": -246,
+                        "clicks_relative": -0.337
                     }
                 ]
+            },
+            "query_clicks": {
+                "current": 2210,
+                "previous": 3295
             },
             "investigation": {
                 "items": [
@@ -1328,6 +1963,36 @@
                         "limitations": "Timing alone does not show that a change had an effect. Changes made outside Asimply are not recorded."
                     },
                     {
+                        "key": "page-decline",
+                        "level": "observed",
+                        "pages": [
+                            {
+                                "page": "https://decline.updates.test/pricing",
+                                "page_key": "b6a53ecfe52b10a3b37d7dbe48ed9a08a71ba4936ac8421fa02f7b01ddeebca2"
+                            },
+                            {
+                                "page": "https://decline.updates.test/services",
+                                "page_key": "509640065dcfba4acfb09f440f029faf9c6855f40b96b2bd380e3cd127c9a18a"
+                            }
+                        ],
+                        "title": "2 pages lost clicks materially",
+                        "detail": "Page https://decline.updates.test/pricing: clicks 1175 to 356, impressions 37041 to 18698; Page https://decline.updates.test/services: clicks 664 to 394, impressions 42240 to 31917",
+                        "source": "Google Search Console (pages)",
+                        "category": "content_intent",
+                        "relevance": "Where the loss is measured. Clicks falling while impressions hold points to the result snippet or position; both falling points to fewer appearances.",
+                        "limitations": "Shows where clicks fell, not why."
+                    },
+                    {
+                        "key": "saved-keywords",
+                        "level": "observed",
+                        "title": "1 saved keyword declined",
+                        "detail": "\"web design pricing plans\" (Pricing): clicks 1175 to 356, position 3.2 to 4.8",
+                        "source": "Google Search Console (saved keywords)",
+                        "category": "content_intent",
+                        "relevance": "Keywords the team chose to follow, measured over the same windows.",
+                        "limitations": "Average position is impression-weighted, not a live ranking."
+                    },
+                    {
                         "key": "concentrated-decline",
                         "level": "possible",
                         "pages": [
@@ -1341,11 +2006,21 @@
                             }
                         ],
                         "title": "The click loss is concentrated on a few pages",
-                        "detail": "https://decline.updates.test/pricing, https://decline.updates.test/services account for 100% of the clicks lost by the listed pages.",
+                        "detail": "100% of the clicks lost by the listed pages come from https://decline.updates.test/pricing, https://decline.updates.test/services.",
                         "source": "Google Search Console (pages)",
                         "category": "content_intent",
                         "relevance": "A concentrated decline could mean these pages answer their main queries less well than other results; reviewing them against those queries is a way to check.",
                         "limitations": "A hypothesis to check, not a finding: the data shows where clicks fell, not why."
+                    },
+                    {
+                        "key": "segments",
+                        "level": "observed",
+                        "title": "6 device or country segments lost clicks",
+                        "detail": "DESKTOP: clicks -33%; MOBILE: clicks -33.2%; TABLET: clicks -29.6%; usa: clicks -32.8%; ind: clicks -32.8%; gbr: clicks -33.7%",
+                        "source": "Google Search Console (devices and countries)",
+                        "category": "external_demand",
+                        "relevance": "A change limited to one device or country narrows where to look; a similar change in all of them does not.",
+                        "limitations": "Only segments above the volume minimums are compared."
                     },
                     {
                         "key": "seasonality-unknown",
@@ -1374,14 +2049,14 @@
         "outcome": "decline",
         "post_end": "2026-06-30",
         "post_start": "2026-06-03",
-        "assessed_at": "2026-12-14T15:51:44.562904+00:00",
+        "assessed_at": "2026-12-15T14:14:24.924164+00:00",
         "rollout_end": "2026-06-02",
         "window_days": 28,
         "baseline_end": "2026-05-20",
-        "data_through": "2026-12-11",
+        "data_through": "2026-12-12",
         "rollout_start": "2026-05-21",
         "baseline_start": "2026-04-23",
-        "engine_version": "impact-v1",
+        "engine_version": "impact-v2",
         "update_revision": 1
     },
     "overlapping": [

@@ -122,19 +122,26 @@ async function declineExtras(project: string, owner: string, anchor: Anchor): Pr
   const sha = (text: string) => createHash('sha256').update(text).digest('hex');
   const id = (suffix: string) => `6d720000-0000-4000-8000-0000000000${suffix}`;
   const at = (date: string) => `${date} 10:00:00+00`;
-  const audit = (run: string, page: string, finished: string, title: string) => [
+  // What a real site run records, so audit_compare can tell a new finding from one the earlier audit did not check.
+  const manifest = { engine: 'v2', extractor_version: 'html-v3', rules: { 'metadata.description.missing': 1 } };
+  const signals = Object.fromEntries(['rendered_head', 'source_head', 'response_headers', 'redirects', 'headings', 'links', 'images', 'structured_data',
+    'questions', 'entities', 'content'].map((name) => [name, 'collected']));
+  const stats = { extractor_version: 'html-v3', word_count_source: 'html', truncated_fields: [] };
+  const audit = (run: string, page: string, finished: string, title: string, description: string | null, findings: number) => [
     `insert into public.analysis_runs (id, project_id, organization_id, scope, page_limit, status, stage, pages_done, pages_total, findings_count, requested_by,
-      started_at, finished_at, engine_version) values (${q(run)}, ${q(project)}, ${q(UPDATES_ORG)}, 'site', 10, 'succeeded', 'completed', 1, 1, 1, ${q(owner)},
-      ${q(at(finished))}, ${q(at(finished))}, 'v2');`,
-    `insert into public.analysis_pages (id, run_id, project_id, organization_id, url, final_url, normalized_url, http_status, title, meta_description, headings,
-      internal_link_count, external_link_count, word_count, fetched_at, depth, source, fetch_status, indexability) values (${q(page)}, ${q(run)}, ${q(project)},
-      ${q(UPDATES_ORG)}, ${q(url)}, ${q(url)}, ${q(url)}, 200, ${q(title)}, null, '[]'::jsonb, 0, 0, 420, ${q(at(finished))}, 1, 'link', 'fetched', 'indexable');`];
+      started_at, finished_at, created_at, engine_version, rule_manifest) values (${q(run)}, ${q(project)}, ${q(UPDATES_ORG)}, 'site', 10, 'succeeded', 'completed', 1, 1, ${findings}, ${q(owner)},
+      ${q(at(finished))}, ${q(at(finished))}, ${q(at(finished))}, 'v2', ${json(manifest)});`,
+    `insert into public.analysis_pages (id, run_id, project_id, organization_id, url, final_url, normalized_url, url_hash, http_status, title, meta_description, headings,
+      internal_link_count, external_link_count, word_count, fetched_at, depth, source, fetch_status, indexability, signal_status, content_stats)
+      values (${q(page)}, ${q(run)}, ${q(project)},
+      ${q(UPDATES_ORG)}, ${q(url)}, ${q(url)}, ${q(url)}, ${bytea(key)}, 200, ${q(title)}, ${q(description)}, '[]'::jsonb, 0, 0, 420, ${q(at(finished))}, 1, 'link', 'fetched', 'indexable',
+      ${json(signals)}, ${json(stats)});`];
   const change = addDays(anchor.start, 5);
   return [
     `insert into public.seo_saved_keywords (project_id, organization_id, keyword, source, tags, created_by, topic_group, target_page_key)
       values (${q(project)}, ${q(UPDATES_ORG)}, 'web design pricing plans', 'search_console', array['synthetic'], ${q(owner)}, 'Pricing', ${bytea(key)});`,
-    ...audit(id('b1'), id('c1'), addDays(anchor.start, -10), 'Web design pricing plans | Demo studio'),
-    ...audit(id('b2'), id('c2'), addDays(anchor.end, 20), 'Plans | Demo studio'),
+    ...audit(id('b1'), id('c1'), addDays(anchor.start, -10), 'Web design pricing plans | Demo studio', 'Compare the pricing plans (synthetic).', 0),
+    ...audit(id('b2'), id('c2'), addDays(anchor.end, 20), 'Plans | Demo studio', null, 1),
     `insert into public.analysis_findings (run_id, page_id, project_id, organization_id, rule_id, rule_version, category, severity, title, description,
       recommendation, evidence, scope, origin, attribution, fingerprint) values (${q(id('b2'))}, ${q(id('c2'))}, ${q(project)}, ${q(UPDATES_ORG)},
       'metadata.description.missing', 1, 'metadata', 'medium', 'Meta description is missing', 'The page has no meta description (synthetic finding).',
@@ -145,9 +152,9 @@ async function declineExtras(project: string, owner: string, anchor: Anchor): Pr
       now() - interval '6 days', ${q(owner)}, now() - interval '1 day');`,
     // What an M6 WordPress write leaves behind (an applied and verified title change), marked synthetic in its events.
     `insert into public.seo_tasks (id, project_id, organization_id, source, title, action, priority, effort, horizon, page_display, page_key, action_type,
-      status, completion_source, created_by, updated_by) values (${q(id('d1'))}, ${q(project)}, ${q(UPDATES_ORG)}, 'manual', 'Set the SEO title of the pricing page',
+      status, completion_source, created_at, status_changed_at, created_by, updated_by) values (${q(id('d1'))}, ${q(project)}, ${q(UPDATES_ORG)}, 'manual', 'Set the SEO title of the pricing page',
       'Shorten the SEO title (synthetic validation data).', 'medium', 'low', 'week', ${q(url)}, ${bytea(key)}, 'set_seo_title', 'verified', 'integration',
-      ${q(owner)}, ${q(owner)});`,
+      ${q(at(change))}, ${q(at(change))}, ${q(owner)}, ${q(owner)});`,
     ...[['created', null, 'suggested'], ['approved', 'awaiting_approval', 'approved'], ['applied', 'approved', 'applied'], ['verified', 'applied', 'verified']]
       .map(([event, from, to]) => `insert into public.seo_task_events (task_id, project_id, organization_id, event, from_status, to_status, actor, created_at, details)
         values (${q(id('d1'))}, ${q(project)}, ${q(UPDATES_ORG)}, ${q(event)}, ${q(from)}, ${q(to)}, ${q(event === 'created' || event === 'approved' ? owner : 'asimply')},

@@ -23,10 +23,14 @@ export async function fromRecovery(context: ProjectContext, source: { updateId: 
   if (!loaded.ok) return loaded;
   const doc = docSchema.safeParse(loaded.value);
   if (!doc.success) return { ok: true, value: null };
-  const item = (doc.data.assessment.result.recovery?.items ?? []).map((entry) => itemSchema.safeParse(entry))
-    .find((parsed) => parsed.success && parsed.data.key === source.key);
-  if (!item?.success) return { ok: true, value: null };
-  const rec = item.data;
+  const items = (doc.data.assessment.result.recovery?.items ?? []).flatMap((entry) => {
+    const parsed = itemSchema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const rec = items.find((entry) => entry.key === source.key);
+  if (!rec) return { ok: true, value: null };
+  // Dependencies are stored as item keys; people read the titles.
+  const dependencies = rec.dependencies.flatMap((key) => items.filter((entry) => entry.key === key).map((entry) => entry.title.slice(0, 200)));
   const state = await context.deps.store.recoveryState(context.project.id, source.updateId, source.key);
   if (!state.ok) return state;
   if (state.value?.status === 'dismissed') return { ok: true, value: null };
@@ -36,7 +40,7 @@ export async function fromRecovery(context: ProjectContext, source: { updateId: 
     rationale: `${rec.problem} ${rec.priority_rationale} Assessed for the ${doc.data.update.title}; the assessment shows what changed, not why.`.slice(0, 2000),
     evidence: [{ type: 'search_update', id: doc.data.update.id, label: doc.data.update.title.slice(0, 200), source: doc.data.update.source_url, item: rec.key }],
     page_display: rec.page, page_key: rec.page_key, priority: rec.priority, effort: rec.effort, horizon: HORIZON[rec.group],
-    dependencies: rec.dependencies.slice(0, 5), expected_outcome: 'The step is done and recorded; its effect is compared in a later assessment over equal windows.',
+    dependencies: dependencies.slice(0, 5), expected_outcome: 'The step is done and recorded; its effect is compared in a later assessment over equal windows.',
     verification_method: rec.verification.slice(0, 1000),
   };
   if (!source.actionType) return { ok: true, value: { ...base, source_ref: `${source.updateId}:${rec.key}` } };

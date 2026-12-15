@@ -1,9 +1,9 @@
-// Deterministic recovery recommendations (impact-v1, pure), built only from the assessment and its investigation.
+// Deterministic recovery recommendations (pure), built only from the assessment and its investigation.
 // Groups: immediate investigation, short-term improvements, ongoing monitoring. Each item has a stable key (the team's
 // decisions are stored against it), the problem, evidence, action, a priority with its rationale, effort, dependencies,
 // how to verify the action was done, and limitations. No item promises rankings, traffic or a recovery date, and none
 // changes the website: executable items become Action Plan tasks that still need approval (M6).
-import type { MarkedContributor, ImpactEvidence } from './evidence.ts';
+import { findingsOnDecliningPages, type ImpactEvidence, lostClicks, type MarkedContributor } from './evidence.ts';
 import type { Outcome } from './assess.ts';
 import type { InvestigationItem } from './investigate.ts';
 import type { UpdateRef } from './windows.ts';
@@ -33,14 +33,15 @@ function immediate(input: Input): RecoveryItem[] {
       effort: 'low', dependencies: [], verification: 'Run URL Inspection again from the Pages view and confirm the page is indexed with the expected canonical.',
       limitations: 'The stored inspection may predate the rollout.', action_types: [] });
   }
-  for (const finding of (input.evidence.new_findings ?? []).filter((row) => row.on_declining_page).slice(0, 5)) {
+  for (const finding of findingsOnDecliningPages(input.evidence, input.pages).slice(0, 5)) {
     const executable = METADATA_RULE.test(finding.rule_id ?? '') && finding.page_key;
-    items.push({ key: `finding:${finding.id}`, group: 'immediate', title: `Fix: ${finding.title ?? 'audit finding'}`,
+    // Keyed by fingerprint: the same problem keeps its decision and task after the next audit.
+    items.push({ key: `finding:${finding.fingerprint.slice(0, 32)}`, group: 'immediate', title: `Fix: ${finding.title ?? 'audit finding'}`,
       problem: `A new ${finding.severity ?? ''} audit finding on ${finding.page ?? 'a page'} that lost clicks.`.replace('  ', ' '),
       page: finding.page, page_key: finding.page_key, query: null, evidence: ['audit-findings-declining'],
       action: executable ? 'Write a better text for this field, review it, and apply it through the approval flow.' : 'Fix the problem described in the audit finding.',
       priority: finding.severity === 'critical' || finding.severity === 'high' ? 'high' : 'medium',
-      priority_rationale: 'New since the audit before the rollout and on a page whose clicks fell.', effort: 'low', dependencies: [],
+      priority_rationale: 'New since the audit before the rollout and on a page whose clicks fell materially.', effort: 'low', dependencies: [],
       verification: 'Re-run the Website Audit and confirm the finding is gone.', limitations: 'The finding may be unrelated to the click change.',
       action_types: executable ? [/title/.test(finding.rule_id ?? '') ? 'set_seo_title' : 'set_meta_description'] : [] });
   }
@@ -65,14 +66,14 @@ function immediate(input: Input): RecoveryItem[] {
 function shortTerm(input: Input): RecoveryItem[] {
   const items: RecoveryItem[] = [];
   const guidance = input.docsUrl ? ` Google's guidance for this update: ${input.docsUrl}` : '';
-  for (const page of input.pages.filter((row) => row.side === 'decline' && row.material).slice(0, 5)) {
+  for (const page of lostClicks(input.pages).slice(0, 5)) {
     const impressionsKept = (page.previous.impressions ?? 0) > 0
       && Math.abs(((page.current.impressions ?? 0) - (page.previous.impressions ?? 0)) / (page.previous.impressions ?? 1)) < 0.25;
     const ctr = impressionsKept && page.page_key;
     items.push({ key: `${ctr ? 'ctr' : 'page'}:${short(page.page_key ?? page.key)}`, group: 'short_term',
       title: ctr ? `Improve how ${page.label} appears in results` : `Review ${page.label} against the queries it lost`,
-      problem: `Clicks fell from ${page.previous.clicks ?? 0} to ${page.current.clicks ?? 0}${ctr ? ' while impressions held steady' : ''} (post-update window against the baseline).`,
-      page: page.label, page_key: page.page_key, query: null, evidence: [ctr ? 'page-ctr' : 'page-decline'],
+      problem: `Clicks fell from ${page.previous.clicks ?? 0} to ${page.current.clicks ?? 0}${ctr ? `, while impressions changed by less than 25% (${page.previous.impressions ?? 0} to ${page.current.impressions ?? 0})` : ''} (post-update window against the baseline).`,
+      page: page.label, page_key: page.page_key, query: null, evidence: ['page-decline'],
       action: (ctr ? 'Rewrite the SEO title and meta description so they describe the page accurately for its main queries, then apply them through the approval flow.'
         : 'Compare the page with the queries that lost clicks (query view) and improve how completely and clearly it answers them.') + guidance,
       priority: 'high', priority_rationale: 'One of the pages with the largest material click loss.', effort: ctr ? 'low' : 'medium',
@@ -109,7 +110,7 @@ function monitoring(input: Input): RecoveryItem[] {
     priority_rationale: 'Shows whether the change persists, without reacting to single days.', effort: 'low', dependencies: [],
     verification: 'The progress section compares the latest weeks with the baseline over equal windows.',
     limitations: 'A later improvement does not show which action, if any, caused it.', action_types: [] }];
-  const declining = input.pages.filter((row) => row.side === 'decline' && row.material && row.page_key);
+  const declining = lostClicks(input.pages).filter((row) => row.page_key);
   if (declining.length > 0) {
     items.push({ key: 'monitor-pages', group: 'monitoring', title: 'Monitor the pages that lost clicks',
       problem: `${declining.length} page${declining.length === 1 ? '' : 's'} lost clicks materially.`, page: null, page_key: null, query: null,

@@ -12,8 +12,7 @@ import { projectPath } from '@/src/features/workspace/sections';
 import type { SeoView } from '../view';
 import { formatDay, formatRange } from '../dateRange';
 import { changeLabel } from './format';
-
-type Entry = { at: string; text: string; href?: string };
+import { planCounts, taskEntries, type TimelineEntry } from './recoveryTasks';
 
 /**
  * Two separate questions: was the recommended work done (Action Plan status; "verified" only after Asimply re-read the
@@ -25,14 +24,16 @@ export function ProgressTimeline({ view, detail }: { view: SeoView; detail: Upda
   const u = detail.update;
   const progress = detail.assessment?.result.progress ?? null;
   const own = (tasks.data ?? []).filter((task) => task.source === 'algorithm_update' && task.source_ref?.startsWith(`${u.id}:`));
-  const entries: Entry[] = [
+  const since = detail.assessment?.baseline_start ?? u.start_date;
+  const counts = planCounts(detail.assessment?.result.recovery?.items ?? [], detail.recovery, own);
+  const entries: TimelineEntry[] = [
     { at: u.started_at, text: `${u.title} began (Google)` },
     ...(u.ended_at ? [{ at: u.ended_at, text: 'Rollout completed (Google)' }] : []),
-    ...detail.audits.filter((run) => run.finished_at).map((run) => ({ at: run.finished_at!, text: `Website Audit ${run.status} (${run.findings_count ?? 0} findings)`,
+    ...detail.audits.filter((run) => run.finished_at).map((run) => ({ at: run.finished_at!, text: `Website Audit ${run.status} (${run.findings_count ?? 0} finding${run.findings_count === 1 ? '' : 's'})`,
       href: auditPath(view.projectId, 'overview', { runId: run.id }) })),
-    ...detail.alerts.map((alert) => ({ at: alert.first_detected_at, text: `Monitoring alert: ${alert.metric} ${alert.direction} (${alert.scope}${alert.page ? `, ${alert.page}` : alert.query ? `, “${alert.query}”` : ''})`,
+    ...detail.alerts.map((alert) => ({ at: alert.first_detected_at, text: `Change detected by monitoring: ${alert.metric} ${alert.direction} (${alert.scope}${alert.page ? `, ${alert.page}` : alert.query ? `, “${alert.query}”` : ''})`,
       href: view.href('monitoring', { event: alert.id }) })),
-    ...own.map((task) => ({ at: task.created_at, text: `Task added: ${task.title}` })),
+    ...taskEntries(tasks.data ?? [], u.id, since),
     ...(detail.assessment ? [{ at: detail.assessment.assessed_at, text: `Assessed (${detail.assessment.engine_version})` }] : []),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
@@ -40,6 +41,7 @@ export function ProgressTimeline({ view, detail }: { view: SeoView; detail: Upda
     <div className="space-y-8">
       <DetailSection title="Implementation">
         <p className="text-xs text-muted">Work status from the Action Plan. Done is not the same as effective.</p>
+        {!tasks.isPending && !tasks.isError && <p className="text-sm text-primary">{counts}</p>}
         {tasks.isPending ? <InlineLoading label="Loading tasks" />
           : tasks.isError ? <InlineError message={errorMessage(tasks.error, 'Could not load the Action Plan.')} onRetry={() => void tasks.refetch()} />
           : own.length === 0 ? <p className="text-sm text-secondary">No recommendation of this update is in the Action Plan yet.</p>

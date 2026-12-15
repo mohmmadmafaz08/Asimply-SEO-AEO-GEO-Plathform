@@ -44,8 +44,14 @@ export type UpdateList = z.infer<typeof updateListSchema>;
 export type UpdateListItem = UpdateList['updates'][number];
 
 const metrics = z.object({ clicks: nullableNumber, impressions: nullableNumber, ctr: nullableNumber, position: nullableNumber });
+const METRIC_NAMES = ['clicks', 'impressions', 'ctr', 'position'] as const;
+const rowChange = z.object({ metric: z.enum(METRIC_NAMES), absolute: nullableNumber, relative: nullableNumber,
+  direction: z.enum(['decline', 'improvement']).nullable().catch(null), material: z.boolean().catch(false) });
+export type RowChange = z.infer<typeof rowChange>;
+/** changes is absent in assessments stored before impact-v2. */
 const contributor = z.object({ side: z.enum(['decline', 'improvement']), label: nullableText, key: nullableText, page_key: nullableText,
-  current: metrics, previous: metrics, material: z.boolean().catch(false), clicks_change: nullableNumber, clicks_relative: nullableNumber });
+  current: metrics, previous: metrics, material: z.boolean().catch(false), clicks_change: nullableNumber.default(null),
+  clicks_relative: nullableNumber.default(null), changes: list(rowChange).default([]) });
 export type Contributor = z.infer<typeof contributor>;
 const window = z.object({ start: date, end: date });
 
@@ -78,9 +84,12 @@ const resultSchema = z.object({
   metrics: list(metricResult), daily: list(dailyPoint),
   rollout: z.object({ start: date, end: date, days_with_data: z.number(), clicks_per_day: nullableNumber, impressions_per_day: nullableNumber,
     baseline_clicks_per_day: nullableNumber, baseline_impressions_per_day: nullableNumber }).nullable().catch(null),
-  contributors: z.object({ pages: list(contributor), queries: list(contributor), devices: list(contributor), countries: list(contributor) })
-    .catch({ pages: [], queries: [], devices: [], countries: [] }),
-  keywords: list(z.object({ keyword: z.string(), key: nullableText, topic_group: nullableText, current: metrics, previous: metrics })),
+  contributors: z.object({ pages: list(contributor), queries: list(contributor), devices: list(contributor), countries: list(contributor),
+    sections: list(contributor).default([]), topics: list(contributor).default([]) })
+    .catch({ pages: [], queries: [], devices: [], countries: [], sections: [], topics: [] }),
+  keywords: list(contributor.extend({ side: z.enum(['decline', 'improvement']).catch('improvement'), label: nullableText.default(null),
+    page_key: nullableText.default(null), material: z.boolean().catch(false).default(false), keyword: z.string(), topic_group: nullableText })),
+  query_clicks: z.object({ previous: z.number(), current: z.number() }).nullable().catch(null),
   coverage: z.record(z.string(), z.object({ days_in_range: z.number(), days_fetched: z.number(), days_truncated: z.number() }).nullable().catch(null))
     .nullable().catch(null),
   overlapping: list(z.object({ id: z.string().uuid(), kind: z.string(), title: z.string(), during: z.array(z.string()).catch([]) })),

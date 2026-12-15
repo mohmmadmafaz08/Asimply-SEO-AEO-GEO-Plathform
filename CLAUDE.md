@@ -73,9 +73,10 @@ Asimply AI is a B2B SaaS that helps businesses improve visibility in traditional
   the real property has too little data and is assessed as insufficient data.
   - The only update source is Google's Search Status Dashboard feed. Never add, edit or seed an announcement by hand,
     and never list industry speculation. `search_updates` is global and must never hold tenant data.
-  - Impact rules are deterministic (`impact-v1`, `_shared/seo/updates/impact/`). Bump `IMPACT_ENGINE_VERSION`
+  - Impact rules are deterministic (`impact-v2`, `_shared/seo/updates/impact/`). Bump `IMPACT_ENGINE_VERSION`
     on any window, threshold, class or recovery rule change. Never evaluate incomplete windows, never treat
-    missing days as zero, and never score.
+    missing days as zero, and never score. New audit findings come only from `audit_compare` (same scope), never from a
+    raw fingerprint difference.
   - Never attribute a cause to an update, in code, copy or AI output. Competitors, backlinks, penalties and ranking
     factors are listed as not measured. Never call a site "recovered".
   - Store assessments only through `seo_store_update_assessments` with a generation from `seo_monitoring_begin`.

@@ -1,4 +1,4 @@
-// Assessment windows for one official update (impact-v1, pure). The baseline and the post-update window have the
+// Assessment windows for one official update (pure). The baseline and the post-update window have the
 // same length in whole weeks, so they contain the same weekdays and are compared as equal periods, never as unequal raw
 // totals. The rollout itself is excluded from both and shown as daily averages only.
 //
@@ -10,7 +10,7 @@
 // * Discover updates concern Google Discover, which web-search data does not measure: not applicable.
 import { addDays } from '../../sync/plan.ts';
 
-export const IMPACT_ENGINE_VERSION = 'impact-v1';
+export const IMPACT_ENGINE_VERSION = 'impact-v2';
 export const FULL_WINDOW_DAYS = 28;
 export const MIN_POST_DAYS = 14;
 /** Search Console keeps about 16 months of data; older updates are not assessed. */

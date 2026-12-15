@@ -1,22 +1,15 @@
 import { MetricStrip } from '@/src/components/shared/Metrics';
-import type { MetricResult, UpdateDetail } from '@/src/lib/api/updatesSchemas';
+import type { UpdateDetail } from '@/src/lib/api/updatesSchemas';
 import { DetailSection } from '@/src/features/audit/components/primitives';
 import type { SeoView } from '../view';
 import { formatDay, formatRange } from '../dateRange';
 import { formatCount } from '../format';
 import { MeasuredLabel, MetricTile } from '../components/primitives';
-import { changeLabel, deltaDirection, formatValue, HEADLINE_LABELS, type HeadlineMetric, percent } from './format';
+import { changeLabel, deltaDirection, formatValue, HEADLINE_LABELS, type HeadlineMetric, metricResultText, percent } from './format';
 import { Contributors } from './Contributors';
 import { LazyImpactChart } from './LazyImpactChart';
 
 const METRICS: HeadlineMetric[] = ['clicks', 'impressions', 'ctr', 'position'];
-
-function materialText(row: MetricResult | undefined): string {
-  if (!row) return '';
-  if (!row.eligible) return 'Below the volume minimums';
-  const days = `consistent on ${row.daysConsistent ?? 0} days (${row.daysRequired ?? '—'} needed)`;
-  return row.material ? `Material · ${days}` : `Not material · ${days}`;
-}
 
 /** The measured comparison: equal, weekday-matched windows before and after the rollout, the daily series and what moved. */
 export function ImpactArea({ view, detail }: { view: SeoView; detail: UpdateDetail }) {
@@ -46,7 +39,7 @@ export function ImpactArea({ view, detail }: { view: SeoView; detail: UpdateDeta
             const row = r.metrics?.find((item) => item.metric === metric);
             return (
               <MetricTile key={metric} label={HEADLINE_LABELS[metric]} value={formatValue(metric, change?.current)}
-                detail={`Before ${formatValue(metric, change?.previous)}${preliminary ? '' : ` · ${materialText(row)}`}`}
+                detail={`Before ${formatValue(metric, change?.previous)}${preliminary ? '' : ` · ${metricResultText(row)}`}`}
                 delta={{ text: changeLabel(metric, change), direction: deltaDirection(metric, change), label: `change against the ${a.window_days}-day baseline` }} />
             );
           })}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assessSite, consistentWeekdays } from '../supabase/functions/_shared/seo/updates/impact/assess.ts';
-import { markContributors, parseImpactEvidence } from '../supabase/functions/_shared/seo/updates/impact/evidence.ts';
+import { establishedLandingChanges, findingsOnDecliningPages, markContributors, markKeywords, parseImpactEvidence, topicRows } from '../supabase/functions/_shared/seo/updates/impact/evidence.ts';
 import { investigate } from '../supabase/functions/_shared/seo/updates/impact/investigate.ts';
 import { recoveryPlan } from '../supabase/functions/_shared/seo/updates/impact/recovery.ts';
 import { type ImpactStore, runImpact } from '../supabase/functions/_shared/seo/updates/impact/run.ts';
@@ -121,6 +121,7 @@ const contributor = (label: string, key: string, side: 'decline' | 'improvement'
   previous: { clicks: previous, impressions: prevImpr, ctr: null, position: 5 } });
 const KEY_A = 'a'.repeat(64);
 const KEY_B = 'b'.repeat(64);
+const FINGERPRINT = 'f'.repeat(64);
 const FINDING_ID = '11111111-1111-4111-8111-111111111111';
 const RUN_NEW = '22222222-2222-4222-8222-222222222222';
 const RUN_OLD = '33333333-3333-4333-8333-333333333333';
@@ -136,9 +137,10 @@ function evidenceDoc(overrides: Record<string, unknown> = {}) {
     breadth: { queries: 40, down: 30, up: 2 },
     inspections: [{ page_key: KEY_A, page: 'https://s.test/a', verdict: 'FAIL', coverage_state: 'Crawled - currently not indexed',
       indexing_state: null, robots_txt_state: null, page_fetch_state: null, canonical_match: true, inspected_at: '2026-11-01T00:00:00Z' }],
-    audit: { latest: { run_id: RUN_NEW, finished_at: '2026-11-01T00:00:00Z', scope: 'site' }, before: { run_id: RUN_OLD, finished_at: '2026-09-01T00:00:00Z', scope: 'site' } },
-    new_findings: [{ id: FINDING_ID, run_id: RUN_NEW, rule_id: 'metadata.title.missing', severity: 'high', category: 'metadata', title: 'Missing title',
-      page: 'https://s.test/b', page_key: KEY_B, on_declining_page: true }],
+    audit: { latest: { run_id: RUN_NEW, finished_at: '2026-11-01T00:00:00Z', scope: 'site' }, before: { run_id: RUN_OLD, finished_at: '2026-09-01T00:00:00Z', scope: 'site' },
+      new_total: 1, not_comparable: 0 },
+    new_findings: [{ id: FINDING_ID, fingerprint: FINGERPRINT, run_id: RUN_NEW, rule_id: 'metadata.title.missing', severity: 'high', category: 'metadata', title: 'Missing title',
+      page: 'https://s.test/b', page_key: KEY_B }],
     website_changes: [{ task_id: '44444444-4444-4444-8444-444444444444', title: 'Set the SEO title', action_type: 'set_seo_title', event: 'applied',
       page: 'https://s.test/a', page_key: KEY_A, at: '2026-10-05T00:00:00Z' }],
     ...overrides,
@@ -151,7 +153,7 @@ test('investigation: evidence levels, sources and limitations; no cause is asser
   const evidence = parseImpactEvidence(evidenceDoc());
   const pages = markContributors(evidence.pages, T, 28);
   assert.deepEqual(pages.map((p) => p.material), [true, true, false], 'small changes are not material');
-  const items = investigate({ update: CORE, outcome: 'decline', evidence, pages, overlaps: [], changeRatio: T.change_ratio,
+  const items = investigate({ update: CORE, outcome: 'decline', evidence, pages, segments: [], keywords: [], siteClicks: -0.4, overlaps: [], changeRatio: T.change_ratio,
     seasonality: { available: true, clicks_relative: -0.05, impressions_relative: 0.01, baseline: W.baseline, post: W.post } });
   const level = (key: string) => items.find((item) => item.key === key)?.level;
   assert.equal(level('update-timing'), 'possible');
@@ -163,11 +165,12 @@ test('investigation: evidence levels, sources and limitations; no cause is asser
   assert.equal(level('seasonality'), 'observed');
   assert.equal(level('not-measured'), 'insufficient');
   for (const item of items) {
+    assert.doesNotMatch(item.detail, /^(https?:)?\/\//, `${item.key}: masking would read the whole text as one URL`);
     assert.ok(item.source && item.limitations && item.relevance, `${item.key} has source, relevance and limitations`);
     assert.doesNotMatch(`${item.title} ${item.detail} ${item.relevance}`, CAUSAL, item.key);
   }
   const none = investigate({ update: CORE, outcome: 'no_material_change', evidence: parseImpactEvidence({ ...evidenceDoc(), audit: { latest: null, before: null } }),
-    pages: [], overlaps: [{ id: 'x', kind: 'spam_update', title: 'Spam', during: ['post'] }], changeRatio: T.change_ratio, seasonality: null });
+    pages: [], segments: [], keywords: [], siteClicks: 0, overlaps: [{ id: 'x', kind: 'spam_update', title: 'Spam', during: ['post'] }], changeRatio: T.change_ratio, seasonality: null });
   assert.equal(none.find((item) => item.key === 'audit-comparison')?.level, 'insufficient');
   assert.equal(none.find((item) => item.key === 'seasonality-unknown')?.level, 'insufficient');
   assert.equal(none.find((item) => item.key === 'update-timing'), undefined, 'no change: the update is not offered as an explanation');
@@ -177,7 +180,7 @@ test('investigation: evidence levels, sources and limitations; no cause is asser
 test('recovery plan: three groups, stable keys, executable metadata items, no promises', () => {
   const evidence = parseImpactEvidence(evidenceDoc());
   const pages = markContributors(evidence.pages, T, 28);
-  const investigation = investigate({ update: CORE, outcome: 'decline', evidence, pages, overlaps: [], changeRatio: T.change_ratio, seasonality: null });
+  const investigation = investigate({ update: CORE, outcome: 'decline', evidence, pages, segments: [], keywords: [], siteClicks: -0.4, overlaps: [], changeRatio: T.change_ratio, seasonality: null });
   const items = recoveryPlan({ update: CORE, outcome: 'decline', evidence, pages, investigation, availableFrom: null, docsUrl: 'https://developers.google.com/search/updates/core-updates' });
   assert.deepEqual([...new Set(items.map((item) => item.group))], ['immediate', 'short_term', 'monitoring']);
   for (const item of items) {
@@ -187,8 +190,11 @@ test('recovery plan: three groups, stable keys, executable metadata items, no pr
   }
   const keys = items.map((item) => item.key);
   assert.ok(keys.includes(`index:${KEY_A.slice(0, 16)}`));
-  assert.ok(keys.includes(`finding:${FINDING_ID}`));
-  assert.deepEqual(items.find((item) => item.key === `finding:${FINDING_ID}`)!.action_types, ['set_seo_title']);
+  const findingKey = `finding:${FINGERPRINT.slice(0, 32)}`;
+  assert.ok(keys.includes(findingKey), 'keyed by fingerprint: the decision survives the next audit');
+  const known = new Set([...investigation, ...items].map((item) => item.key));
+  for (const item of items) for (const key of [...item.evidence, ...item.dependencies]) assert.ok(known.has(key), `${item.key} refers to ${key}, which exists`);
+  assert.deepEqual(items.find((item) => item.key === findingKey)!.action_types, ['set_seo_title']);
   assert.ok(keys.includes('manual-actions'));
   const page = items.find((item) => item.key === `ctr:${KEY_A.slice(0, 16)}`)!;
   assert.deepEqual(page.dependencies, [`index:${KEY_A.slice(0, 16)}`], 'indexing comes before content work on the same page');
@@ -265,4 +271,76 @@ test('runImpact: a project without Search Console data gets honest insufficient-
   assert.equal(summary.dataThrough, null);
   assert.equal(saved[0].assessments[0].outcome, 'insufficient_data');
   assert.match(String(saved[0].assessments[0].detail), /No final Search Console data/);
+});
+
+test('seasonality: only a change in the same direction a year earlier counts as similar', () => {
+  const evidence = parseImpactEvidence(evidenceDoc());
+  const item = (clicks: number) => investigate({ update: CORE, outcome: 'decline', evidence, pages: [], segments: [], keywords: [], siteClicks: -0.4, overlaps: [],
+    changeRatio: T.change_ratio, seasonality: { available: true, clicks_relative: clicks, impressions_relative: 0, baseline: W.baseline, post: W.post } })
+    .find((entry) => entry.key === 'seasonality')!;
+  assert.equal(item(-0.4).level, 'supported');
+  assert.match(item(-0.4).title, /A similar change/);
+  assert.equal(item(0.4).level, 'observed', 'a rise a year earlier does not make a decline seasonal');
+  assert.match(item(0.4).title, /No similar change/);
+});
+
+test('audit findings: only those on pages with a material loss are linked; what the earlier audit could not check is not called new', () => {
+  const onStable = { id: FINDING_ID, fingerprint: FINGERPRINT, run_id: RUN_NEW, rule_id: 'metadata.title.missing', severity: 'high', category: 'metadata',
+    title: 'Missing title', page: 'https://s.test/d', page_key: KEY_B };
+  const doc = evidenceDoc({ pages: [contributor('https://s.test/d', KEY_B, 'decline', 11, 10)], new_findings: [onStable] });
+  const evidence = parseImpactEvidence(doc);
+  const pages = markContributors(evidence.pages, T, 28);
+  assert.deepEqual(findingsOnDecliningPages(evidence, pages), [], 'one lost click is not a lead');
+  const run = (raw: Record<string, unknown>) => {
+    const parsed = parseImpactEvidence(raw);
+    return investigate({ update: CORE, outcome: 'decline', evidence: parsed, pages: markContributors(parsed.pages, T, 28), segments: [], keywords: [], siteClicks: -0.4,
+      overlaps: [], changeRatio: T.change_ratio, seasonality: null });
+  };
+  assert.equal(run(doc).find((item) => item.key === 'audit-findings-other')?.level, 'observed');
+  const audit = { ...(evidenceDoc().audit), new_total: 0, not_comparable: 7 };
+  const unknown = run(evidenceDoc({ audit, new_findings: [] })).find((item) => item.category === 'technical')!;
+  assert.equal(unknown.level, 'insufficient');
+  assert.match(unknown.detail, /7 findings could not be compared.*not called new/);
+  assert.equal(parseImpactEvidence(evidenceDoc({ audit: { ...audit, before: null } })).new_findings, null, 'no earlier audit of the same scope: no comparison');
+});
+
+test('landing pages: only queries with enough baseline clicks are compared', () => {
+  const row = (clicks: number) => ({ query: 'q', key: KEY_A, before: { page: 'https://s.test/a', page_key: KEY_A, clicks }, after: { page: 'https://s.test/b', page_key: KEY_B, clicks: 3 } });
+  const evidence = parseImpactEvidence(evidenceDoc({ landing_changes: [row(1), row(400)] }));
+  assert.deepEqual(establishedLandingChanges(evidence, T, 28).map((entry) => entry.before.clicks), [400]);
+});
+
+test('rows: impression, CTR and position changes are marked too, with a lower position as an improvement', () => {
+  const metrics = (clicks: number, impressions: number, position: number) => ({ clicks, impressions, ctr: clicks / impressions, position });
+  const [row] = markContributors([{ side: 'decline', label: '/x', key: null, page_key: null, previous: metrics(400, 8000, 4), current: metrics(390, 3000, 9) }], T, 28);
+  const of = (name: string) => row.changes.find((change) => change.metric === name)!;
+  assert.deepEqual([of('clicks').material, row.material], [false, false]);
+  assert.deepEqual([of('impressions').material, of('impressions').direction], [true, 'decline']);
+  assert.deepEqual([of('position').material, of('position').direction, of('position').absolute, of('position').relative], [true, 'decline', 5, null]);
+  assert.deepEqual([of('ctr').material, of('ctr').direction], [true, 'improvement']);
+});
+
+test('saved keywords and topics: marked like queries, topic groups add up their keywords with a weighted position', () => {
+  const keyword = (name: string, group: string | null, before: number, after: number, position: number, impressions = 4000) => ({ keyword: name, key: KEY_A, topic_group: group,
+    previous: { clicks: before, impressions, ctr: before / impressions, position }, current: { clicks: after, impressions, ctr: after / impressions, position } });
+  const evidence = parseImpactEvidence(evidenceDoc({ keywords: [keyword('a', 'Pricing', 300, 100, 4), keyword('b', 'Pricing', 100, 50, 8, 12000), keyword('c', null, 5, 5, 3)] }));
+  const keywords = markKeywords(evidence.keywords, T, 28);
+  assert.deepEqual(keywords.map((row) => [row.keyword, row.material]), [['a', true], ['b', true], ['c', false]]);
+  const topics = topicRows(evidence.keywords, T, 28);
+  assert.equal(topics.length, 1, 'keywords without a topic form no topic');
+  assert.deepEqual([topics[0].label, topics[0].previous.clicks, topics[0].current.clicks, topics[0].current.position, topics[0].side], ['Pricing', 400, 150, 7, 'decline']);
+  const items = investigate({ update: CORE, outcome: 'decline', evidence, pages: [], segments: [], keywords, siteClicks: -0.4, overlaps: [], changeRatio: T.change_ratio, seasonality: null });
+  assert.match(items.find((item) => item.key === 'saved-keywords')!.detail, /"a" \(Pricing\): clicks 300 to 100/);
+});
+
+test('runImpact: devices, countries, sections and keywords are stored marked', async () => {
+  const site = days('2026-08-01', '2026-11-20', (d) => ({ clicks: d < CORE.start_date ? 60 : 30, impressions: 2000 }));
+  const segment = contributor('MOBILE', 'MOBILE', 'decline', 900, 400, 30000, 30000);
+  const { store, saved } = memoryImpactStore(site, [CORE], evidenceDoc({ devices: [segment], countries: [segment], sections: [{ ...segment, label: '/blog/' }],
+    query_clicks: { previous: 1000, current: 500 } }) as never);
+  await runImpact(store, 'p', '2026-12-14');
+  const result = saved[0].assessments[0].result as { contributors: Record<string, { material: boolean; clicks_change: number }[]>; query_clicks: unknown };
+  for (const name of ['devices', 'countries', 'sections']) assert.deepEqual([result.contributors[name][0].material, result.contributors[name][0].clicks_change], [true, -500], name);
+  assert.deepEqual(result.query_clicks, { previous: 1000, current: 500 });
+  assert.equal(saved[0].assessments[0].engine_version, 'impact-v2');
 });

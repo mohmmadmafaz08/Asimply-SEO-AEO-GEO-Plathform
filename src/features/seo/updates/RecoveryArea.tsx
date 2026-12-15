@@ -1,5 +1,6 @@
 import { GROUPS, type UpdateDetail } from '@/src/lib/api/updatesSchemas';
 import { DetailSection } from '@/src/features/audit/components/primitives';
+import { useTasks } from '@/src/features/ai/useAi';
 import { RecoveryAdvisor } from '@/src/features/ai/RecoveryAdvisor';
 import type { SeoView } from '../view';
 import { GROUP_LABELS } from './format';
@@ -11,9 +12,11 @@ import { RecoveryItemCard } from './RecoveryItemCard';
  * the progress since, and optional AI advice. Recommendations become ordinary Action Plan tasks; none changes the website.
  */
 export function RecoveryArea({ view, detail }: { view: SeoView; detail: UpdateDetail }) {
+  const tasks = useTasks(view.projectId);
   const a = detail.assessment;
   if (!a) return <p className="text-sm text-secondary">The recovery plan is built with the assessment, which has not run yet.</p>;
   const items = a.result.recovery?.items ?? [];
+  const titles = new Map([...(a.result.investigation?.items ?? []), ...items].map((item) => [item.key, item.title]));
   const decisions = new Map(detail.recovery.map((row) => [row.key, row]));
   return (
     <div className="space-y-8">
@@ -30,7 +33,8 @@ export function RecoveryArea({ view, detail }: { view: SeoView; detail: UpdateDe
         return (
           <DetailSection key={group} title={GROUP_LABELS[group]}>
             <ul className="space-y-3">
-              {groupItems.map((item) => <RecoveryItemCard key={item.key} view={view} updateId={detail.update.id} item={item} decision={decisions.get(item.key)} />)}
+              {groupItems.map((item) => <RecoveryItemCard key={item.key} view={view} updateId={detail.update.id} item={item} titles={titles}
+                tasks={tasks.data ?? []} decision={decisions.get(item.key)} />)}
             </ul>
           </DetailSection>
         );

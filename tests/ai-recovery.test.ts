@@ -23,7 +23,7 @@ const UPDATE_DOC = {
     status: 'completed', start_date: '2026-11-10', end_date: '2026-11-24', source_url: 'https://status.search.google.com/incidents/WLxcJyC6jMWMfryxsKMc',
     docs_url: 'https://developers.google.com/search/updates/core-updates', revision: 1 },
   assessment: {
-    outcome: 'decline', stage: 'final', detail: 'Material change: clicks declined, CTR declined.', engine_version: 'impact-v1', data_through: '2026-12-26',
+    outcome: 'decline', stage: 'final', detail: 'Material change: clicks declined, CTR declined.', engine_version: 'impact-v2', data_through: '2026-12-26',
     baseline_start: '2026-10-13', baseline_end: '2026-11-09', rollout_start: '2026-11-10', rollout_end: '2026-11-24', post_start: '2026-11-25',
     post_end: '2026-12-22', window_days: 28, update_revision: 1, assessed_at: '2026-12-27T00:00:00Z',
     result: {
@@ -37,7 +37,7 @@ const UPDATE_DOC = {
         detail: 'Windows before and after.', source: 'Google Search Status Dashboard', limitations: 'Timing alone does not confirm a relation.' }] },
       recovery: { items: [
         { key: `ctr:${PAGE_KEY16}`, group: 'short_term', title: 'Improve how https://example.com/pricing appears in results', problem: 'Clicks fell from 400 to 150 while impressions held steady.',
-          page: 'https://example.com/pricing', page_key: PAGE, query: null, evidence: ['page-ctr'], action: 'Rewrite the SEO title and meta description.',
+          page: 'https://example.com/pricing', page_key: PAGE, query: null, evidence: ['page-decline'], action: 'Rewrite the SEO title and meta description.',
           priority: 'high', priority_rationale: 'Largest loss.', effort: 'low', dependencies: [], verification: 'Asimply re-reads the live page.',
           limitations: 'Not guaranteed.', action_types: ['set_seo_title', 'set_meta_description'] },
         { key: 'manual-actions', group: 'immediate', title: 'Check Manual actions and Security issues in Search Console', problem: 'Asimply cannot see manual actions.',

@@ -1,4 +1,4 @@
-// Site-level impact classification (impact-v1, pure). Reuses the monitoring arithmetic and eligibility rules (M7): a
+// Site-level impact classification (pure). Reuses the monitoring arithmetic and eligibility rules (M7): a
 // metric changed materially only when both windows are complete, the volume is established (the weekly minimums scaled
 // to the window length), the change reaches the relative threshold and the absolute floor, and it holds on at least 5
 // of every 7 post-update days compared with the baseline mean of the same weekday. The outcome is a class, never a score.
@@ -11,7 +11,9 @@ export type Outcome = 'decline' | 'improvement' | 'no_material_change' | 'mixed'
 
 export type MetricChange = {
   metric: Metric; previous: number | null; current: number | null; absolute: number | null; relative: number | null;
-  direction: Direction | null; material: boolean; eligible: boolean; daysConsistent: number; daysRequired: number;
+  direction: Direction | null; material: boolean; eligible: boolean;
+  /** null when not checked: the change did not reach the thresholds. */
+  daysConsistent: number | null; daysRequired: number;
 };
 
 export type SiteAssessment = { outcome: Outcome; detail: string; metrics: MetricChange[]; baseline: Totals | null; post: Totals | null;
@@ -73,7 +75,7 @@ export function compareMetric(series: Series, base: Totals, cur: Totals, w: { ba
   const daysRequired = Math.ceil((w.days * 5) / 7);
   const { absolute, relative: rawRelative } = change(previous, current);
   const relative = metric === 'position' ? null : rawRelative;
-  const empty = { metric, previous, current, absolute, relative, direction: null, material: false, eligible: false, daysConsistent: 0, daysRequired };
+  const empty = { metric, previous, current, absolute, relative, direction: null, material: false, eligible: false, daysConsistent: null, daysRequired };
   if (absolute === null || absolute === 0) return empty;
   const direction = directionOf(metric, absolute);
   const isEligible = eligible(metric, direction, base, cur, minimums(thresholds, w.days, 'site'));

@@ -9,7 +9,7 @@ Local stack only. Nothing here calls Gemini or WordPress, and nothing writes to 
 # 1. Stack and backend (see docs/runbook/local-development.md)
 supabase start
 npm run db:local -- backup                      # before applying migrations
-supabase migration up --local                   # applies 20261223090000_algorithm_updates.sql
+supabase migration up --local                   # applies 20261223090000, 20261224090000 and 20261225090000
 
 # 2. Official updates (real data). Run twice: the second run reports 0 inserted and N unchanged.
 npx tsx scripts/updates-local.ts ingest
@@ -41,6 +41,20 @@ Then open `npm run dev`, switch to the synthetic organization and go to SEO Inte
 
 On every project: the ongoing December 2026 core update is pending (preliminary), the Discover update is not
 applicable. Re-running `seed` or `assess` stores the same results (`stale: 0`).
+
+## Browser workflow (opt-in)
+
+With `npm run dev:backend` running and the Clerk test user seeded as `--member <id>:editor`:
+
+```powershell
+$env:SUPABASE_API_PORT='55321'; $env:UPDATES_WORKFLOW='1'
+npx playwright test --project=updates
+```
+
+`tests/e2e/live/updates-workflow.spec.ts` walks timeline, impact, investigation, recovery plan (edit, dismiss, restore,
+tasks), progress and Action Plan on the decline project, opens the six other scenarios, and checks tablet and 390 px for
+horizontal overflow. Screenshots go to `tests/e2e/.local/updates/` (git-ignored). Re-seed before each run: the workflow
+stores decisions and creates tasks. It makes no AI call and writes to no website.
 
 ## Tests
 

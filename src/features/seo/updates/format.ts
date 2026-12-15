@@ -1,5 +1,5 @@
 import type { Tone } from '@/src/components/shared/Dot';
-import type { Level, MetricChange, Outcome, UpdateKind } from '@/src/lib/api/updatesSchemas';
+import type { Level, MetricChange, MetricResult, Outcome, UpdateKind } from '@/src/lib/api/updatesSchemas';
 import type { UpdateTypeFilter } from '../seoParams';
 import { formatCount, formatCtr, formatPosition } from '../format';
 
@@ -43,6 +43,9 @@ export const LEVEL_HELP: Record<Level, string> = {
 export const GROUP_LABELS = { immediate: 'Immediate investigation', short_term: 'Short-term improvements', monitoring: 'Monitoring' } as const;
 export const EFFORT_LABELS = { low: 'Low effort', medium: 'Medium effort', high: 'High effort' } as const;
 
+/** An assessment of an earlier version of the announcement (for example before Google corrected a date). */
+export const REVISED_SINCE = 'Google changed this announcement after the assessment. It is re-assessed after the next synchronization, or on request.';
+
 export type HeadlineMetric = 'clicks' | 'impressions' | 'ctr' | 'position';
 export const HEADLINE_LABELS: Record<HeadlineMetric, string> = { clicks: 'Clicks', impressions: 'Impressions', ctr: 'CTR', position: 'Average position' };
 
@@ -72,3 +75,12 @@ export function deltaDirection(metric: HeadlineMetric, change: MetricChange | un
 
 export const percent = (value: number | null | undefined) =>
   (value === null || value === undefined ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value * 100).toFixed(1)}%`);
+
+/** Why a site metric counts as changed or not. The day check runs only for changes that reach the thresholds. */
+export function metricResultText(row: MetricResult | undefined): string {
+  if (!row) return '';
+  if (row.absolute === 0) return 'No change';
+  if (!row.eligible) return 'Below the volume minimums';
+  if (!row.material && !row.daysConsistent) return 'Not material · below the change threshold';
+  return `${row.material ? 'Material' : 'Not material'} · consistent on ${row.daysConsistent ?? 0} days (${row.daysRequired ?? '—'} needed)`;
+}

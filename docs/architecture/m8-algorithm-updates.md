@@ -1,6 +1,6 @@
 # M8: Google algorithm updates, impact analysis and recovery (as built, local development)
 
-Status: built for local development (2026-12-14). Not deployed. Decision record: ADR 0011. Local validation:
+Status: built for local development (2026-12-14, reviewed and corrected as `impact-v2` on 2026-12-15, §9). Not deployed. Decision record: ADR 0011. Local validation:
 `docs/testing/algorithm-updates-local.md`.
 
 ## 1. What it does
@@ -9,9 +9,10 @@ Status: built for local development (2026-12-14). Not deployed. Decision record:
    (`https://status.search.google.com/incidents.json`): core, spam and other ranking updates, Discover updates, and
    crawling, indexing and serving incidents. Nothing else is a source: industry speculation is never listed.
 2. **Assesses each update for each project** from the project's own final Search Console data with deterministic
-   rules (`impact-v1`): decline, improvement, no material change, mixed, insufficient data, pending or not applicable.
+   rules (`impact-v2`): decline, improvement, no material change, mixed, insufficient data, pending or not applicable.
    No score.
-3. **Shows where it changed**: pages, queries, devices, countries and saved keywords, linked to the SEO Pages and
+3. **Shows where it changed**: pages, site sections, queries, saved keywords, their topic groups, devices and countries,
+   ranked by clicks, impressions, CTR or position, linked to the SEO Pages and
    Keywords views.
 4. **Investigates** with graded evidence items (observed, supported, possible, insufficient), each with source,
    relevance and limitations. Competitors, backlinks, penalties, manual actions and ranking factors are never
@@ -52,7 +53,7 @@ audits since the baseline). Another tenant's project returns `not_found`; the sh
 - Idempotency and corrections: a SHA-256 content hash per incident. Same hash → unchanged; a different hash → a new
   revision with the changed fields and the previous version in `search_update_revisions`.
 
-## 4. Impact rules (`impact-v1`, `_shared/seo/updates/impact/`)
+## 4. Impact rules (`impact-v2`, `_shared/seo/updates/impact/`)
 
 - **Windows** (equal length in whole weeks, so the same weekdays): final = 28 days after the rollout end vs the 28
   days before the start; early = 14 or 21 days when 14–27 days have passed; pending = ongoing or fewer than 14 days
@@ -66,6 +67,13 @@ audits since the baseline). Another tenant's project returns `not_found`; the sh
 - **Context**: overlapping official updates (their effects cannot be separated), seasonality (the same windows 364
   days earlier, when collected), Search Console truncation, progress (latest window vs baseline once it no longer
   touches the rollout).
+- **Rows**: each listed row is checked for all four metrics with the subject minimums. Pages and queries are the largest
+  click changes per side plus the largest impression and position changes. Google omits rare queries, so the share of
+  site clicks the query rows cover is stored (`query_clicks`) and shown.
+- **Audit comparison** (`seo_internal.impact_audit`): the latest audit, finished after the rollout began, against the
+  last audit of the same scope before it, through `audit_compare`. A finding is new only if the earlier audit could have
+  found it; the rest are counted as not comparable. Findings and inspections are linked only to pages with a material loss.
+- **Seasonality** is "similar" only for a change of at least the threshold in the same direction.
 - **Concurrency**: the generation comes from `seo_monitoring_begin`, taken before inputs load;
   `seo_store_update_assessments` (advisory lock per project) refuses an older generation or older `data_through`.
   Manual assessments: `seo_impact_reserve` (atomic, 120 s), released on failure. Assessments run after each sync
@@ -100,5 +108,25 @@ plan (decisions, progress timeline, optional AI). All states: loading, error, em
 - The live Gemini path for `recovery` was not called (it needs explicit user action and counts against limits).
 - The only real property has no traffic: real assessments say insufficient data; directional results were validated
   on synthetic projects anchored on real update dates.
-- Breakdowns list at most 15 pages and queries; Search Console row limits can make them incomplete (stated).
+- Google's feed starts with the December 2025 core update; older updates are not listed (stated on the timeline).
+- Breakdowns show at most 15 rows per metric; Search Console row limits can make them incomplete (stated).
 - Seasonality needs data from a year earlier; most new projects do not have it.
+
+## 9. Review against the brief (2026-12-15, `impact-v2`)
+
+Migrations `20261224090000_algorithm_update_evidence.sql` and `20261225090000_algorithm_update_audit_fix.sql` (a name
+clash in the first one, found by its database test). No table changed. Corrected, each with a regression test or a step
+in the browser workflow:
+
+- Audit findings were called new across different scopes and coverage; a homepage audit before a site audit made every
+  other page's findings look new.
+- Seasonality called an earlier rise "similar" to a decline.
+- Device and country rows never showed their change; findings were linked to pages that lost a single click.
+- The decision on an audit finding was lost after the next audit (keys now use the fingerprint).
+- Figures below the threshold read "consistent on 0 days", although the days had not been checked.
+- Dismissing or restoring an item erased its edited action and note; the second of two actions could not be added.
+- Cards showed no evidence, and "Do first" showed internal keys.
+- The progress timeline lacked applied, verified, rolled-back and manually completed work, and plan counts.
+- Nothing said when Google had changed an announcement after the assessment.
+
+Assessments stored by `impact-v1` still render; they are replaced after the next synchronization or on request.

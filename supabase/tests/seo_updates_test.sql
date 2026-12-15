@@ -122,7 +122,7 @@ SELECT is(pg_temp.errcode(format('SELECT public.search_updates_store(%L, %L, %L)
 
 -- Assessments: generation and data-date stale guard -------------------------------------------------------------------
 CREATE FUNCTION pg_temp.assessment(p_update text, p_through date, p_outcome text) RETURNS jsonb LANGUAGE sql AS $$
-  SELECT jsonb_build_object('update_id', p_update, 'engine_version', 'impact-v1', 'update_revision', 2, 'outcome', p_outcome, 'stage', 'final',
+  SELECT jsonb_build_object('update_id', p_update, 'engine_version', 'impact-v2', 'update_revision', 2, 'outcome', p_outcome, 'stage', 'final',
     'detail', 'Material change: clicks declined.', 'data_through', p_through, 'baseline_start', '2026-08-04', 'baseline_end', '2026-08-31',
     'rollout_start', '2026-09-01', 'rollout_end', '2026-09-12', 'post_start', '2026-09-13', 'post_end', '2026-10-10', 'window_days', 28,
     'result', jsonb_build_object('headline', jsonb_build_object('clicks', jsonb_build_object('previous', 100, 'current', 50)),
@@ -206,6 +206,67 @@ SELECT is(public.seo_task_create(current_setting('test.project')::uuid, jsonb_bu
 SELECT is(pg_temp.errcode(format('INSERT INTO public.ai_generations (project_id, organization_id, kind, subject_key, input_hash, evidence_digest, prompt_version, provider, model, requested_by) '
   || 'VALUES (%L, %L, ''recovery'', %L, sha256(''a''), sha256(''b''), ''ai-v4'', ''gemini'', ''m'', ''x'')', current_setting('test.project'), current_setting('test.org'),
   current_setting('test.update'))), 'none', 'recovery is an AI generation kind');
+
+-- Impact evidence (impact-v2): comparable audits only, sections, impression and position movers ------------------------------
+RESET ROLE;
+CREATE FUNCTION pg_temp.audit(p_scope text, p_finished timestamptz, p_findings text[], p_signals text DEFAULT 'collected', p_paths text[] DEFAULT '{/a/one}') RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE run uuid; project uuid := current_setting('test.project')::uuid; org uuid := current_setting('test.org')::uuid; path text; page uuid;
+BEGIN
+  INSERT INTO public.analysis_runs (project_id, organization_id, requested_by, scope, page_limit, status, stage, finished_at, created_at, engine_version, rule_manifest)
+  VALUES (project, org, 'clerk_u_a', p_scope, CASE p_scope WHEN 'site' THEN 10 ELSE 1 END, 'succeeded', 'completed', p_finished, p_finished, 'v2',
+    '{"engine":"v2","extractor_version":"html-v3","rules":{"metadata.description.missing":1}}') RETURNING id INTO run;
+  FOREACH path IN ARRAY p_paths LOOP
+    INSERT INTO public.analysis_pages (run_id, project_id, organization_id, url, normalized_url, url_hash, fetch_status, http_status, title, word_count, depth, source,
+      signal_status, content_stats)
+    VALUES (run, project, org, 'https://u.example' || path, 'https://u.example' || path, sha256(convert_to('https://u.example' || path, 'UTF8')), 'fetched', 200, 'T', 300, 1, 'link',
+      (SELECT jsonb_object_agg(s, p_signals) FROM unnest(array['rendered_head','source_head','response_headers','redirects','headings','links','images','structured_data',
+        'questions','entities','content']) AS s), '{"extractor_version":"html-v3","word_count_source":"html","truncated_fields":[]}') RETURNING id INTO page;
+    IF path = ANY (p_findings) THEN
+      INSERT INTO public.analysis_findings (run_id, page_id, project_id, organization_id, scope, rule_id, rule_version, category, severity, title, description,
+        recommendation, evidence, attribution, origin)
+      VALUES (run, page, project, org, 'page', 'metadata.description.missing', 1, 'metadata', 'medium', 'No description', 'D', 'R', '{}', 'website', 'page_rule');
+    END IF;
+  END LOOP;
+  RETURN run;
+END $$;
+CREATE FUNCTION pg_temp.evidence() RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.seo_update_impact_evidence(current_setting('test.project')::uuid, '2026-09-13', '2026-10-10', '2026-08-04', '2026-08-31', '2026-09-01') $$;
+GRANT EXECUTE ON FUNCTION pg_temp.evidence() TO service_role;
+CREATE FUNCTION pg_temp.dim(p_dimension text, p_date date, p_key text, p_clicks integer, p_impressions integer, p_position numeric) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.gsc_dimension_daily (project_id, organization_id, search_type, dimension, date, key, page_key_hash, clicks, impressions, position)
+  VALUES (current_setting('test.project')::uuid, current_setting('test.org')::uuid, 'web', p_dimension, p_date, p_key,
+    CASE WHEN p_dimension = 'page' THEN sha256(convert_to(p_key, 'UTF8')) END, p_clicks, p_impressions, p_position) $$;
+SELECT pg_temp.dim('page', d, 'https://u.example/a/one', CASE WHEN d < '2026-09-01' THEN 300 ELSE 100 END, 5000, 4) FROM (VALUES ('2026-08-10'::date), ('2026-09-20')) AS v(d);
+SELECT pg_temp.dim('page', d, 'https://u.example/b/two?token=secret', 50, CASE WHEN d < '2026-09-01' THEN 9000 ELSE 2000 END, CASE WHEN d < '2026-09-01' THEN 3 ELSE 9 END)
+  FROM (VALUES ('2026-08-10'::date), ('2026-09-20')) AS v(d);
+SELECT pg_temp.dim('query', d, 'plumber', CASE WHEN d < '2026-09-01' THEN 200 ELSE 80 END, 4000, 4) FROM (VALUES ('2026-08-10'::date), ('2026-09-20')) AS v(d);
+
+SELECT pg_temp.audit('homepage', '2026-08-20T10:00:00Z', '{}');
+SELECT pg_temp.audit('site', '2026-09-20T10:00:00Z', '{/a/one,/b/two}', 'collected', '{/a/one,/b/two}');
+SET LOCAL ROLE service_role;
+SELECT is(pg_temp.evidence() -> 'new_findings', 'null'::jsonb, 'a homepage audit before and a site audit after are not compared: nothing is called new');
+SELECT is(pg_temp.evidence() #> '{audit,before}', 'null'::jsonb, 'no earlier audit of the same scope');
+RESET ROLE;
+SELECT pg_temp.audit('site', '2026-08-22T10:00:00Z', '{}');
+SET LOCAL ROLE service_role;
+SELECT is((SELECT array_agg(f ->> 'page') FROM jsonb_array_elements(pg_temp.evidence() -> 'new_findings') AS f), array['https://u.example/a/one'],
+  'same scope: only the finding on the page the earlier audit checked is new');
+SELECT is(pg_temp.evidence() #>> '{audit,new_total}', '1', 'one finding is confirmed as new');
+SELECT is(pg_temp.evidence() #>> '{audit,not_comparable}', '1', 'the one on a page the earlier audit did not fetch is counted as not comparable');
+SELECT matches(pg_temp.evidence() #>> '{new_findings,0,fingerprint}', '^[0-9a-f]{64}$', 'findings carry the fingerprint that later audits share');
+SELECT results_eq($$SELECT s ->> 'label', (s #>> '{current,clicks}')::integer - (s #>> '{previous,clicks}')::integer FROM jsonb_array_elements(pg_temp.evidence() -> 'sections') AS s$$,
+  $$VALUES ('/a/'::text, -200), ('/b/'::text, 0)$$, 'pages add up by section');
+SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(pg_temp.evidence() -> 'pages') AS p WHERE p ->> 'label' = 'https://u.example/b/two?token=***'),
+  'a page whose impressions and position fell is listed although its clicks did not move, masked');
+SELECT is(pg_temp.evidence() -> 'query_clicks', '{"previous": 200, "current": 80}'::jsonb, 'the clicks the query rows cover');
+RESET ROLE;
+-- An earlier audit that did not collect the signal cannot confirm absence.
+DELETE FROM public.analysis_runs WHERE project_id = current_setting('test.project')::uuid AND scope = 'site' AND finished_at < '2026-09-01';
+SELECT pg_temp.audit('site', '2026-08-23T10:00:00Z', '{}', 'unavailable');
+SET LOCAL ROLE service_role;
+SELECT is(pg_temp.evidence() #>> '{audit,new_total}', '0', 'an audit without the needed signal confirms nothing as new');
+SELECT is(pg_temp.evidence() #>> '{audit,not_comparable}', '2', 'and says how much could not be compared');
 
 -- Member reads: masked, tenant-isolated -------------------------------------------------------------------------------
 RESET ROLE;

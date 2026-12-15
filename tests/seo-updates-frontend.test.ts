@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { generationSchema, recoveryOutputSchema, taskSchema } from '../src/lib/api/aiSchemas.ts';
 import { updateDetailSchema, updateListSchema } from '../src/lib/api/updatesSchemas.ts';
 import { applySeoChange, parseSeoSearch, seoPath } from '../src/features/seo/seoParams.ts';
-import { changeLabel, deltaDirection, kindGroup } from '../src/features/seo/updates/format.ts';
+import { changeLabel, deltaDirection, kindGroup, metricResultText } from '../src/features/seo/updates/format.ts';
+import { dimensionRows, materialText, queryShare, rankRows, rowChange } from '../src/features/seo/updates/contributorRows.ts';
+import { planCounts, remainingActionTypes, taskEntries } from '../src/features/seo/updates/recoveryTasks.ts';
 import { evidenceHref } from '../src/features/ai/links.ts';
 import { sourceLink } from '../src/features/ai/plan/taskLinks.ts';
 
@@ -74,4 +76,62 @@ test('recovery generations parse with facts, hypotheses and actions kept apart',
     cannot_tell: ['Competitor activity'], validation: { rejected: 0, removedSentences: 0, relabelled: 0 }, limitations: [] });
   assert.equal(output.hypotheses.length, 1);
   assert.equal(generationSchema.shape.kind.parse('recovery'), 'recovery');
+});
+
+const makeTask = (overrides: Record<string, unknown>) => taskSchema.parse({ id: '55555555-5555-4555-8555-555555555555', source: 'algorithm_update', source_ref: `${UPDATE}:k`,
+  title: 'T', action: 'A', rationale: null, evidence: [], page_display: null, page_key_hex: null, priority: 'medium', effort: 'low', horizon: 'now', dependencies: [],
+  expected_outcome: null, verification_method: null, notes: null, status: 'suggested', completion_source: null, created_at: '2026-12-14T00:00:00Z',
+  updated_at: '2026-12-14T00:00:00Z', status_changed_at: '2026-12-15T00:00:00Z', ...overrides });
+
+test('a recommendation with a title and a description action keeps offering the one without a task', () => {
+  const key = 'a'.repeat(64);
+  const item = { key: 'ctr:abc', page_key: key, action_types: ['set_seo_title', 'set_meta_description'] as ('set_seo_title' | 'set_meta_description')[] };
+  const own = makeTask({ source_ref: `${UPDATE}:ctr:abc:set_seo_title`, action_type: 'set_seo_title' });
+  assert.deepEqual(remainingActionTypes(item, UPDATE, []), item.action_types);
+  assert.deepEqual(remainingActionTypes(item, UPDATE, [own]), ['set_meta_description']);
+  const elsewhere = makeTask({ source: 'manual', source_ref: null, action_type: 'set_meta_description', page_key_hex: key, status: 'awaiting_approval' });
+  assert.deepEqual(remainingActionTypes(item, UPDATE, [own, elsewhere]), [], 'an open task for the same page and field counts');
+  assert.deepEqual(remainingActionTypes(item, UPDATE, [{ ...elsewhere, status: 'verified' }]), item.action_types, 'a finished one does not block a new change');
+});
+
+test('progress: the plan is counted by status, and applied, verified, rolled back and manual completions are on the timeline', () => {
+  const items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
+  const decisions = [{ key: 'b', status: 'dismissed' as const }, { key: 'c', status: 'task_created' as const }];
+  assert.equal(planCounts(items, decisions, []), '1 recommendation open · 1 dismissed');
+  assert.equal(planCounts(items, decisions, [{ status: 'applied' }, { status: 'verified' }, { status: 'approved' }]),
+    '1 recommendation open · 1 dismissed · 3 tasks: 1 to do, 1 done but not verified, 1 verified on the live page');
+  const execution = { state: 'verified', revision: 1, field: 'title', applied_at: '2026-12-16T10:00:00Z', verified_at: '2026-12-16T10:01:00Z' };
+  const other = makeTask({ source: 'manual', source_ref: null, title: 'Site change', status: 'verified', completion_source: 'integration', action_type: 'set_seo_title', execution });
+  assert.deepEqual(taskEntries([other], UPDATE, '2026-12-01').map((entry) => entry.text),
+    ['Website change applied: Site change', 'Website change verified on the live page: Site change'], 'recorded website changes from any source, not their creation');
+  const manual = makeTask({ title: 'Checked', status: 'applied', completion_source: 'manual' });
+  assert.deepEqual(taskEntries([manual], UPDATE, '2026-12-01').map((entry) => entry.text), ['Task added: Checked', 'Task marked done by the team (not verified): Checked']);
+  assert.deepEqual(taskEntries([other], UPDATE, '2026-12-17'), [], 'nothing from before the baseline');
+});
+
+test('where it changed: ranked by the chosen metric with material rows first, and query coverage is stated', () => {
+  const result = updateDetailSchema.parse(DETAIL).assessment!.result;
+  const row = (label: string, position: [number, number], material: boolean) => ({ ...result.contributors!.pages[0], label, changes: [{ metric: 'position' as const,
+    absolute: position[1] - position[0], relative: null, direction: 'decline' as const, material }],
+    previous: { clicks: 1, impressions: 10, ctr: 0.1, position: position[0] }, current: { clicks: 1, impressions: 10, ctr: 0.1, position: position[1] } });
+  const ranked = rankRows([row('tiny', [5, 45], false), row('real', [4, 9], true), row('same', [3, 3], false)], 'position');
+  assert.deepEqual(ranked.map((entry) => entry.label), ['real', 'tiny']);
+  assert.equal(rowChange(ranked[0], 'position').relative, null);
+  assert.equal(materialText(ranked[0]), 'Average position declined');
+  assert.equal(materialText(ranked[1]), '—');
+  assert.ok(dimensionRows(result, 'keywords').every((entry) => entry.label));
+  assert.match(queryShare(result) ?? '', /leaves out rare queries/);
+  const old = structuredClone(DETAIL);
+  for (const entry of old.assessment.result.contributors.pages) delete entry.changes;
+  delete old.assessment.result.query_clicks;
+  assert.ok(rankRows(updateDetailSchema.parse(old).assessment!.result.contributors!.pages, 'clicks').length > 0, 'an assessment stored by impact-v1 still renders');
+});
+
+test('a day count is shown only when the days were checked', () => {
+  const row = { metric: 'impressions' as const, previous: 100, current: 81, absolute: -19, relative: -0.19, direction: 'decline' as const, material: false, eligible: true, daysConsistent: null, daysRequired: 20 };
+  assert.equal(metricResultText(row), 'Not material · below the change threshold');
+  assert.equal(metricResultText({ ...row, daysConsistent: 12 }), 'Not material · consistent on 12 days (20 needed)');
+  assert.equal(metricResultText({ ...row, material: true, daysConsistent: 28 }), 'Material · consistent on 28 days (20 needed)');
+  assert.equal(metricResultText({ ...row, absolute: 0, eligible: false }), 'No change');
+  assert.equal(metricResultText({ ...row, eligible: false }), 'Below the volume minimums');
 });

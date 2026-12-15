@@ -8,7 +8,7 @@ import type { SeoView } from '../view';
 import { formatDay, formatRange } from '../dateRange';
 import { UPDATE_AREAS, type UpdateArea } from '../seoParams';
 import { Segmented } from '../components/primitives';
-import { KIND_LABELS, OUTCOME_LABELS, OUTCOME_TONES, stageText } from './format';
+import { KIND_LABELS, OUTCOME_LABELS, OUTCOME_TONES, REVISED_SINCE, stageText } from './format';
 import { ImpactArea } from './ImpactArea';
 import { InvestigationArea } from './InvestigationArea';
 import { RecoveryArea } from './RecoveryArea';
@@ -75,6 +75,7 @@ export function UpdateDetailView({ view, updateId, list }: { view: SeoView; upda
             Google&apos;s guidance<ExternalLink className="h-3 w-3" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a>}
         </p>
         {summary?.assessment === null && <p className="text-sm text-secondary">Not assessed for this project yet. Assessments run after each Search Console synchronization.</p>}
+        {a && a.update_revision < u.revision && <p role="note" className="text-sm text-secondary">{REVISED_SINCE}</p>}
       </header>
       <OfficialRecord detail={detail} />
       <Segmented label="Update area" value={view.search.area} onChange={(next) => view.update({ area: next })}

@@ -17,6 +17,8 @@ export function UpdatesStatus({ view, list }: { view: SeoView; list: UpdateList 
   const sync = list.sync;
   const stale = !sync?.last_success_at || Date.now() - Date.parse(sync.last_success_at) > 2 * DAY;
   const range = list.data_range;
+  const earliest = list.updates.at(-1)?.start_date;
+  const engine = list.updates.find((item) => item.assessment)?.assessment?.engine_version;
   return (
     <Panel title="Source and data" label={<span className="text-xs text-muted">Official · Google Search Status Dashboard</span>}>
       <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
@@ -38,11 +40,11 @@ export function UpdatesStatus({ view, list }: { view: SeoView; list: UpdateList 
         </div>
         <div className="space-y-0.5">
           <dt className="text-xs text-secondary">Assessments</dt>
-          <dd className="text-primary">Recomputed after each Search Console synchronization. Rules impact-v1.</dd>
+          <dd className="text-primary">Recomputed after each Search Console synchronization.{engine ? ` Rules ${engine}.` : ''}</dd>
         </div>
       </dl>
       <p className="text-xs text-muted">
-        Only updates Google announced on its Search Status Dashboard are listed; industry speculation is not. An assessment compares this
+        Only updates Google announced on its Search Status Dashboard are listed; industry speculation is not.{earliest ? ` The stored announcements go back to ${formatDay(earliest)}; Google's feed does not list older ones.` : ''} An assessment compares this
         site&apos;s data before and after an update. It shows what changed around the update, never that the update caused it.
       </p>
       {view.canEdit && (

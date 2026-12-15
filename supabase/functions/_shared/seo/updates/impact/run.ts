@@ -6,7 +6,7 @@ import { siteSeries, type Series, totals, metricValue, METRICS, daysOf } from '.
 import { resolveMonitoringThresholds, type MonitoringThresholds } from '../../monitoring/thresholds.ts';
 import { addDays } from '../../sync/plan.ts';
 import { assessSite, change, unavailableDays, type Outcome } from './assess.ts';
-import { markContributors, parseImpactEvidence } from './evidence.ts';
+import { establishedLandingChanges, markContributors, markKeywords, parseImpactEvidence, topicRows } from './evidence.ts';
 import { investigate, type Seasonality } from './investigate.ts';
 import { recoveryPlan } from './recovery.ts';
 import { IMPACT_ENGINE_VERSION, MAX_UPDATE_AGE_DAYS, daysBetween, overlapping, planWindows, type Plan, type UpdateRef, type Window } from './windows.ts';
@@ -109,14 +109,19 @@ async function assessOne(store: ImpactStore, projectId: string, update: UpdateRe
         method: `Preliminary: the latest ${plan.days ?? 0} final days against the ${plan.days ?? 0} days before the rollout start. Not classified until the rollout is complete and 14 days of final data follow.`,
         limitations: ['A preliminary comparison includes rollout days and is not a classification.'] } };
   }
-  const evidence = parseImpactEvidence(await store.evidence(projectId, { baseline: plan.baseline, post: plan.post, rolloutStart: update.start_date }));
+  const loaded = parseImpactEvidence(await store.evidence(projectId, { baseline: plan.baseline, post: plan.post, rolloutStart: update.start_date }));
+  const evidence = { ...loaded, landing_changes: establishedLandingChanges(loaded, thresholds, plan.days) };
   const pages = markContributors(evidence.pages, thresholds, plan.days);
   const queries = markContributors(evidence.queries, thresholds, plan.days);
+  const devices = markContributors(evidence.devices, thresholds, plan.days);
+  const countries = markContributors(evidence.countries, thresholds, plan.days);
+  const keywords = markKeywords(evidence.keywords, thresholds, plan.days);
   const site = assessSite(series, plan, thresholds, { decline: pages.some((p) => p.material && p.side === 'decline'),
     improvement: pages.some((p) => p.material && p.side === 'improvement') });
   const outcome: Outcome = site.outcome;
   const season = seasonality(series, plan.baseline, plan.post);
-  const investigation = investigate({ update, outcome, evidence, pages, seasonality: season, overlaps, changeRatio: thresholds.change_ratio });
+  const investigation = investigate({ update, outcome, evidence, pages, segments: [...devices, ...countries], keywords, seasonality: season, overlaps,
+    changeRatio: thresholds.change_ratio, siteClicks: site.metrics.find((item) => item.metric === 'clicks')?.relative ?? null });
   const seen = new Set<string>();
   const items = recoveryPlan({ update, outcome, evidence, pages, investigation, availableFrom: null, docsUrl: update.docs_url ?? null })
     .filter((item) => (seen.has(item.key) ? false : (seen.add(item.key), true)));
@@ -126,7 +131,8 @@ async function assessOne(store: ImpactStore, projectId: string, update: UpdateRe
     result: {
       headline: headline(series, plan.baseline, plan.post), metrics: site.metrics, unavailable_days: site.unavailable,
       daily: daily(series, plan.baseline.start, plan.post.end, update, span), rollout: rolloutAverages(series, update, dataThrough!, plan.baseline),
-      contributors: { pages, queries, devices: evidence.devices, countries: evidence.countries }, keywords: evidence.keywords,
+      contributors: { pages, queries, devices, countries, sections: markContributors(evidence.sections, thresholds, plan.days),
+        topics: topicRows(evidence.keywords, thresholds, plan.days) }, keywords, query_clicks: evidence.query_clicks,
       coverage: evidence.coverage ?? null, overlapping: overlaps, seasonality: season, progress: progress(series, plan, update, dataThrough!),
       investigation: { items: investigation }, recovery: { items }, thresholds,
       method: `${plan.days} final days after the rollout (${plan.post.start} to ${plan.post.end}) against the ${plan.days} days before it began (${plan.baseline.start} to ${plan.baseline.end}): equal windows with the same weekdays. Rollout days are excluded. A metric changed materially when it moved by at least ${Math.round(thresholds.change_ratio * 100)}% (position: ${thresholds.position_change} positions), above the volume minimums, on at least ${Math.ceil((plan.days * 5) / 7)} of ${plan.days} days against the same weekday's baseline mean.`,

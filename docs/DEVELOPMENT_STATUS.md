@@ -1,7 +1,36 @@
 # Development status
 
-Last updated: 2026-12-14. Update after every milestone and before ending a major session. Never put credentials,
+Last updated: 2026-12-15. Update after every milestone and before ending a major session. Never put credentials,
 keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
+
+## M8 review and corrections (2026-12-15): `impact-v2`, COMMITTED LOCALLY
+
+The committed M8 was reviewed against its brief. Defects and gaps were corrected; what and why is in
+`docs/architecture/m8-algorithm-updates.md` §9. Migrations `20261224090000_algorithm_update_evidence.sql` and
+`20261225090000_algorithm_update_audit_fix.sql` are applied locally only, after verified backup `20261215T134613Z`.
+No table, prompt, AI gate or limit changed. No AI call, website write, deployment or push was made.
+
+- Real data: the official feed was ingested again (12 unchanged). The demonstration project was re-assessed on its own
+  data: 9 insufficient data, 2 pending, 1 not applicable.
+- Synthetic data: the seven `*.updates.test` projects were re-seeded, with the expected outcome for each.
+
+| Check | Result |
+|---|---|
+| Typecheck, build, Deno check of all eight Edge Functions, secret scan | clean |
+| Unit | 787/787 |
+| pgTAP | 1439/1439, 29 files (`seo_updates_test.sql`: 89) |
+| HTTP probes (with `npm run dev:backend`; 3 skip without it) | 34/34 |
+| M8 browser workflow (new, opt-in: `UPDATES_WORKFLOW=1`), desktop, tablet, 390 px | 6/6 |
+| E2E default suite | 274 passed, 17 failed, 72 skipped, while the machine had under 0.1 GB of free memory |
+| The 17, rerun alone | 16 passed; `settings-integrations` failed |
+
+`settings-integrations` (also recorded below) needs the real `wordpress` Edge Function: it gets HTTP 503 without
+`npm run dev:backend` and passes with it. Do not run the full E2E suite beside the backend or a seed on this machine.
+
+Push state: `git reflog show origin/main` records a push of `c81ea37` on 2026-12-14 23:15, so M4 to M8 up to that commit
+are on GitHub. The "not pushed" notes below predate it.
+
+Next: the user's own check (`docs/testing/algorithm-updates-local.md`). No later milestone is started.
 
 ## M8 Google algorithm updates (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
 

@@ -63,12 +63,12 @@ export function ImpactChart({ daily }: { daily: DailyPoint[] }) {
       ) : (
         <div className="h-[240px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={daily} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <LineChart data={daily} margin={{ top: 22, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--color-chart-grid)" />
               {bands.map(({ phase, range }) => range && (
                 <ReferenceArea key={phase} x1={range.start} x2={range.end} ifOverflow="extendDomain" strokeOpacity={0}
                   fill={phase === 'rollout' ? 'var(--color-chart-grid)' : 'var(--color-chart-previous)'} fillOpacity={phase === 'rollout' ? 0.9 : 0.08}
-                  label={{ value: PHASE_LABELS[phase], position: 'insideTop', fontSize: 11, fill: 'var(--color-text-muted)' }} />
+                  label={{ value: PHASE_LABELS[phase], position: 'top', fontSize: 11, fill: 'var(--color-text-muted)' }} />
               ))}
               <XAxis dataKey="date" tickFormatter={formatShortDay} tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }} tickLine={false}
                 axisLine={{ stroke: 'var(--color-chart-grid)' }} minTickGap={24} />
