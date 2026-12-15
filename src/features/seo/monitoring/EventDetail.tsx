@@ -2,6 +2,7 @@ import { StatusText } from '@/src/components/shared/Dot';
 import { errorMessage } from '@/src/features/audit/useAudit';
 import { DetailSection } from '@/src/features/audit/components/primitives';
 import { InlineError, InlineLoading } from '@/src/features/audit/components/states';
+import { CompetitorContext } from '@/src/features/competitors/CompetitorContext';
 import { EventExplanation } from '@/src/features/ai/EventExplanation';
 import type { SeoView } from '../view';
 import { DetailSheet } from '../details/shared';
@@ -45,6 +46,7 @@ export function EventDetail({ view }: { view: SeoView }) {
                 <ol className="list-decimal space-y-1 pl-5 text-sm text-primary">{event.evidence.steps.map((step) => <li key={step}>{step}</li>)}</ol>
               )}
             </DetailSection>
+            <CompetitorContext projectId={view.projectId} start={event.baseline_start} end={event.current_end} />
             <EventExplanation projectId={view.projectId} eventId={event.id} />
             <EventActions projectId={view.projectId} detail={detail} canEdit={view.canEdit} />
           </>

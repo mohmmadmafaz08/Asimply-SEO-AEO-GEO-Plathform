@@ -88,6 +88,7 @@ export function functionsEnv(base, { apiUrl, clerk, wordpressLocal = false }) {
     CLERK_JWKS_URL: `https://${clerk}/.well-known/jwks.json`,
     CLERK_JWT_ISSUER: `https://${clerk}`,
     ANALYSIS_SITE_SCOPE: 'local',
+    COMPETITOR_ANALYSIS: 'local',
     ...(wordpressLocal ? { WORDPRESS_LOCAL_TEST: 'local' } : {}),
   };
 }

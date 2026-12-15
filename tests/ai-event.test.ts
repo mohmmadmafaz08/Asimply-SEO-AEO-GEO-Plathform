@@ -136,7 +136,7 @@ test('AI explanation of an event: needs the event, sends it as the subject, vali
   assert.match(h.prompts[0].prompt, /SUBJECT EVENT\nThe evidence item with ref E1\./);
   assert.match(h.prompts[0].prompt, /Never state a cause as fact/);
   assert.equal(result.body.generation.promptVersion, PROMPT_VERSION);
-  assert.equal(PROMPT_VERSION, 'ai-v4');
+  assert.equal(PROMPT_VERSION, 'ai-v5');
   assert.equal(result.body.generation.output.possible_explanations.length, 1);
   const latest = await h.call({ action: 'latest', kind: 'event', eventId: EVENT_ID });
   assert.equal(latest.body.generation.id, result.body.generation.id);

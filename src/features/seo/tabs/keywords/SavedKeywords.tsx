@@ -18,7 +18,7 @@ import { SaveKeywordButton } from '../../components/SaveKeywordButton';
 import { TagEditor } from './TagEditor';
 
 const PAGE_SIZE = 25;
-const SOURCE_TEXT = { search_console: 'From Search Console', content: 'From content', manual: 'Added manually' } as const;
+const SOURCE_TEXT = { search_console: 'From Search Console', content: 'From content', manual: 'Added manually', competitor: 'From a competitor comparison' } as const;
 
 function AddKeyword({ view }: { view: SeoView }) {
   const [text, setText] = useState('');

@@ -142,7 +142,7 @@ export function isUnsafeAddress(address: string): boolean {
   return !isGlobalUnicast || isSpecialUse;
 }
 
-function parseWebsiteUrl(value: string): URL {
+export function parseWebsiteUrl(value: string): URL {
   if (!value || value.length > MAX_URL_LENGTH) {
     throw new PublicWebsiteUrlError('invalid_url', 'Enter a valid website URL.');
   }

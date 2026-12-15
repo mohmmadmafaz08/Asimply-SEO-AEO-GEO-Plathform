@@ -139,7 +139,8 @@ export const keywordIdeaSchema = z.object({
 });
 export const keywordIdeasSchema = z.object({ status: z.literal('ok'), items: z.array(keywordIdeaSchema).max(100) });
 
-export const savedSourceSchema = z.enum(['search_console', 'content', 'manual']);
+export const savedSourceSchema = z.enum(['search_console', 'content', 'manual', 'competitor']);
+export type SavedSource = z.infer<typeof savedSourceSchema>;
 export const savedKeywordSchema = z.object({
   id: z.string().uuid(), keyword: z.string(), key_hash: z.string(), source: savedSourceSchema, tags: z.array(z.string()), created_at: z.string(),
   current: metricsSchema.nullable(), previous: metricsSchema.nullable(), observed_in_range: z.boolean(), intent: intentSchema,

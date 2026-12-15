@@ -1,5 +1,6 @@
 import { evidenceLinkSchema, type SeoTask } from '@/src/lib/api/aiSchemas';
 import { auditPath } from '@/src/features/audit/auditParams';
+import { competitorPath } from '@/src/features/competitors/competitorParams';
 import { seoPath } from '@/src/features/seo/seoParams';
 import { evidenceHref } from '../links';
 
@@ -45,6 +46,8 @@ export function sourceLink(projectId: string, task: Pick<SeoTask, 'source' | 'so
         ? { text: 'Open the recovery plan of the update', href: seoPath(projectId, 'updates', undefined, { update, area: 'recovery' }) }
         : null;
     }
+    case 'competitor':
+      return { text: 'Open the opportunity in Competitors', href: competitorPath(projectId, 'opportunities') };
     default:
       return null;
   }

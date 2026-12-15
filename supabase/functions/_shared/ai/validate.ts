@@ -15,7 +15,7 @@ export type Validated<K extends AiKind> = { output: AiOutput<K> & { validation: 
 const MEASURED: EvidenceType[] = ['search_totals', 'query', 'search_page', 'inspection', 'performance_event', 'event_contributor', 'update_impact',
   'update_contributor'];
 const OBSERVED: EvidenceType[] = ['audit', 'page', 'finding', 'recommendation', 'candidate', 'site', 'business', 'website_change', 'search_update',
-  'investigation', 'recovery_item'];
+  'investigation', 'recovery_item', 'competitor_comparison', 'competitor_site', 'competitor_topic', 'competitor_opportunity', 'competitor_change'];
 export const NOT_MEASURED = 'Search visibility is not measured: no Google Search Console data is available for this period.';
 
 export class Checker {
@@ -167,6 +167,21 @@ export function validateOptimize(raw: AiOutput<'optimize'>, evidence: Evidence, 
   return { ...result, suggestions };
 }
 
+export type Brief = AiOutput<'strategy'>['briefs'][number];
+
+/** A content brief, or null when it has no valid evidence, loses its explanation or contains unusable copy. */
+export function checkBrief(check: Checker, brief: Brief): Brief | null {
+  const evidenceRefs = check.valid(brief.evidence);
+  const why = check.prose(brief.why_it_matters);
+  const verify = check.prose(brief.how_to_verify);
+  if (evidenceRefs.length === 0) return check.reject(brief.title, 'no valid evidence reference');
+  if (!why || !verify) return check.reject(brief.title, 'explanation removed by the claim checks');
+  const problem = [brief.title, brief.cta, ...brief.outline, ...brief.questions].map((value) => check.copyProblem(value))
+    .find((value) => value !== null);
+  if (problem) return check.reject(brief.title, `brief copy: ${problem}`);
+  return { ...brief, why_it_matters: why, how_to_verify: verify, evidence: check.refs(evidenceRefs) };
+}
+
 export function validateStrategy(raw: AiOutput<'strategy'>, evidence: Evidence): Validated<'strategy'> {
   const check = new Checker(evidence);
   const keywords = raw.keywords.flatMap((item) => {
@@ -188,17 +203,7 @@ export function validateStrategy(raw: AiOutput<'strategy'>, evidence: Evidence):
     const rationale = check.prose(item.rationale);
     return rationale ? [{ ...item, rationale, evidence: check.refs(item.evidence) }] : [];
   });
-  const briefs = check.list(raw.briefs, (brief) => {
-    const evidenceRefs = check.valid(brief.evidence);
-    const why = check.prose(brief.why_it_matters);
-    const verify = check.prose(brief.how_to_verify);
-    if (evidenceRefs.length === 0) return check.reject(brief.title, 'no valid evidence reference');
-    if (!why || !verify) return check.reject(brief.title, 'explanation removed by the claim checks');
-    const problem = [brief.title, brief.cta, ...brief.outline, ...brief.questions].map((value) => check.copyProblem(value))
-      .find((value) => value !== null);
-    if (problem) return check.reject(brief.title, `brief copy: ${problem}`);
-    return { ...brief, why_it_matters: why, how_to_verify: verify, evidence: check.refs(evidenceRefs) };
-  });
+  const briefs = check.list(raw.briefs, (brief) => checkBrief(check, brief));
   return check.result<'strategy'>({ keywords, clusters, briefs });
 }
 

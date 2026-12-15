@@ -5,12 +5,14 @@ import type { AiConfig } from '../_shared/ai/config.ts';
 import { buildEvidence, evidenceDigest, evidenceForPrompt, sha256, toHex, type Evidence, type EvidenceItem } from '../_shared/ai/evidence.ts';
 import { rawEvidenceSchema } from '../_shared/ai/evidence-schema.ts';
 import { addEventEvidence, rawEventSchema } from '../_shared/ai/event-evidence.ts';
+import { addCompetitorEvidence, rawCompetitorsSchema } from '../_shared/ai/competitor-evidence.ts';
 import { addUpdateEvidence, rawUpdateSchema } from '../_shared/ai/update-evidence.ts';
 import { buildPrompt, PROMPT_VERSION } from '../_shared/ai/prompts.ts';
 import { AiProviderError } from '../_shared/ai/provider.ts';
 import { jsonSchemaFor, OUTPUT_SCHEMAS } from '../_shared/ai/schemas.ts';
 import { validateCopilot, validateOptimize, validatePlan, validateStrategy, validateSummary } from '../_shared/ai/validate.ts';
 import { validateEvent } from '../_shared/ai/validate-event.ts';
+import { validateCompetitive } from '../_shared/ai/validate-competitive.ts';
 import { validateRecovery } from '../_shared/ai/validate-recovery.ts';
 import { failure, limitFailure, providerCode, providerFailure, unavailable } from './responses.ts';
 import type { GenerationKind, GenerationRecord, ProjectRecord, Role, SeoAiDeps } from './types.ts';
@@ -22,18 +24,22 @@ export type GenerationRequest = { kind: GenerationKind; subjectKey: string; page
 export type Generated = { ok: true; record: GenerationRecord; cached: boolean } | { ok: false; response: Response };
 
 const MAX_OUTPUT_TOKENS: Record<GenerationKind, number> = { summary: 8192, copilot: 6144, optimize: 8192, strategy: 12288, plan: 12288,
-  event: 6144, recovery: 8192 };
+  event: 6144, recovery: 8192, competitive: 12288 };
+const SUBJECT_REF: Partial<Record<GenerationKind, string>> = { event: 'E1', recovery: 'U1', competitive: 'CM1' };
 const RETRY_CODES = new Set(['AI_TIMEOUT', 'AI_PROVIDER_UNAVAILABLE', 'AI_INVALID_OUTPUT']);
 
 export function sourceView(item: EvidenceItem) {
   return { ref: item.ref, type: item.type, label: item.label, asOf: item.asOf, link: item.link };
 }
 
+type Missing = 'event_not_found' | 'update_not_found' | 'no_comparison';
+
 /** Loads and parses the evidence. A malformed evidence document is an error, never silently replaced. With an event,
  * its items are added (subject ref E1); 'event_not_found' when the event is not in this project. With an update, its
- * assessment's items are added (subject ref U1); 'update_not_found' when the project has no assessment of it. */
+ * assessment's items are added (subject ref U1); 'update_not_found' when the project has no assessment of it. For the
+ * strategist, the comparison is added (subject ref CM1); 'no_comparison' when no competitor was analysed. */
 export async function loadEvidence(context: ProjectContext, pageKey: string | null, eventId: string | null = null,
-  updateId: string | null = null): Promise<Evidence | null | 'event_not_found' | 'update_not_found'> {
+  updateId: string | null = null, comparison = false): Promise<Evidence | null | Missing> {
   const raw = await context.deps.store.evidence(context.project.id, pageKey);
   if (!raw.ok) return null;
   const parsed = rawEvidenceSchema.safeParse(raw.value);
@@ -46,6 +52,16 @@ export async function loadEvidence(context: ProjectContext, pageKey: string | nu
     const facts = rawUpdateSchema.safeParse(update.value);
     if (!facts.success) return null;
     addUpdateEvidence(evidence, facts.data);
+    return evidence;
+  }
+  if (comparison) {
+    const loaded = await context.deps.store.competitorEvidence(context.project.id);
+    if (!loaded.ok) return null;
+    if (loaded.value === null) return 'no_comparison';
+    const facts = rawCompetitorsSchema.safeParse(loaded.value);
+    if (!facts.success) return null;
+    if (!facts.data.sites.some((site) => !site.own && site.pages_inspected > 0)) return 'no_comparison';
+    addCompetitorEvidence(evidence, facts.data);
     return evidence;
   }
   if (!eventId) return evidence;
@@ -82,6 +98,7 @@ function validated(kind: GenerationKind, parsed: unknown, evidence: Evidence, pa
     case 'optimize': return validateOptimize(parsed as never, evidence, evidence.pages.get(pageKey ?? '')!);
     case 'event': return validateEvent(parsed as never, evidence, 'E1');
     case 'recovery': return validateRecovery(parsed as never, evidence);
+    case 'competitive': return validateCompetitive(parsed as never, evidence);
   }
 }
 
@@ -117,10 +134,13 @@ export async function generate(context: ProjectContext, request: GenerationReque
   const { config } = gate;
   const store = context.deps.store;
   const evidence = await loadEvidence(context, request.pageKey, request.kind === 'event' ? request.eventId ?? null : null,
-    request.kind === 'recovery' ? request.updateId ?? null : null);
+    request.kind === 'recovery' ? request.updateId ?? null : null, request.kind === 'competitive');
   if (evidence === 'event_not_found') return { ok: false, response: failure(404, 'EVENT_NOT_FOUND', 'This alert does not exist in the project.') };
   if (evidence === 'update_not_found') {
     return { ok: false, response: failure(404, 'UPDATE_NOT_ASSESSED', 'This update has not been assessed for the project yet.') };
+  }
+  if (evidence === 'no_comparison') {
+    return { ok: false, response: failure(404, 'COMPETITORS_NOT_ANALYSED', 'Analyse at least one competitor before asking for a strategy.') };
   }
   if (!evidence) return { ok: false, response: unavailable('load the project evidence') };
   const page = request.pageKey ? evidence.pages.get(request.pageKey) : undefined;
@@ -130,7 +150,7 @@ export async function generate(context: ProjectContext, request: GenerationReque
 
   const evidenceJson = evidenceForPrompt(evidence);
   const prompt = buildPrompt({ kind: request.kind, evidenceJson, limitations: evidence.limitations, question: request.question,
-    history: request.history, subjectRef: request.kind === 'event' ? 'E1' : request.kind === 'recovery' ? 'U1' : page?.ref });
+    history: request.history, subjectRef: SUBJECT_REF[request.kind] ?? page?.ref });
   const inputHash = toHex(await sha256(JSON.stringify([request.kind, request.subjectKey, PROMPT_VERSION, config.provider, config.model,
     prompt.system, prompt.prompt])));
   const reservation = await store.reserve({ projectId: context.project.id, kind: request.kind, subjectKey: request.subjectKey, inputHash,
@@ -181,7 +201,7 @@ export async function generate(context: ProjectContext, request: GenerationReque
 export async function withStaleness(context: ProjectContext, record: GenerationRecord, pageKey: string | null, eventId: string | null = null,
   updateId: string | null = null) {
   if (record.promptVersion !== PROMPT_VERSION) return { ...record, stale: true };
-  const evidence = await loadEvidence(context, pageKey, eventId, record.kind === 'recovery' ? updateId : null);
-  const stale = evidence && evidence !== 'event_not_found' && evidence !== 'update_not_found' ? toHex(await evidenceDigest(evidence)) !== record.evidenceDigest : null;
+  const evidence = await loadEvidence(context, pageKey, eventId, record.kind === 'recovery' ? updateId : null, record.kind === 'competitive');
+  const stale = evidence && typeof evidence !== 'string' ? toHex(await evidenceDigest(evidence)) !== record.evidenceDigest : null;
   return { ...record, stale };
 }

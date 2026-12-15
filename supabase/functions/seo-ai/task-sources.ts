@@ -3,24 +3,16 @@
 // tasks. Executable tasks (M6: set_seo_title, set_meta_description) also carry the page's original URL, read here on the
 // server; creating one changes nothing on the website.
 import type { ProjectContext } from './generate.ts';
+import { fromCompetitor } from './task-competitor.ts';
+import { executable, FIELD_TEXT, HTTP_URL, type ActionType } from './task-executable.ts';
 import { fromEvent } from './task-event.ts';
 import { fromRecovery } from './task-recovery.ts';
 import type { Result } from './types.ts';
 
-export type ActionType = 'set_seo_title' | 'set_meta_description';
+export type { ActionType } from './task-executable.ts';
 /** Recommendation types that concern a page's SEO title or meta description (the user picks which field to change). */
 export const EXECUTABLE_RECOMMENDATIONS = new Set(['weak_metadata', 'metadata_alignment', 'low_ctr']);
 const FINDING_ACTIONS: [RegExp, ActionType][] = [[/^metadata\.title\./, 'set_seo_title'], [/^metadata\.description\./, 'set_meta_description']];
-const FIELD_TEXT: Record<ActionType, string> = { set_seo_title: 'SEO title', set_meta_description: 'meta description' };
-const HTTP_URL = /^https?:\/\//;
-
-/** The fixed outcome and verification of an executable task: a change on the live page, never a ranking claim. */
-function executable(actionType: ActionType, targetUrl: string): Task {
-  const field = FIELD_TEXT[actionType];
-  return { action_type: actionType, target_url: targetUrl.slice(0, 2048), effort: 'low',
-    expected_outcome: `The page's ${field} in WordPress is the approved text, and the live page shows it.`,
-    verification_method: `After applying, Asimply re-reads the public page and compares its ${field} with the approved text. This shows the change is live; it does not show rankings or clicks.` };
-}
 
 export type TaskSource =
   | { type: 'plan'; generationId: string; index: number }
@@ -29,6 +21,7 @@ export type TaskSource =
   | { type: 'finding'; findingId: string }
   | { type: 'event'; eventId: string }
   | { type: 'recovery'; updateId: string; key: string; actionType?: ActionType }
+  | { type: 'competitor'; key: string; actionType?: ActionType }
   | { type: 'manual'; title: string; action: string; priority: 'high' | 'medium' | 'low'; horizon: 'now' | 'week' | 'month' };
 
 type Task = Record<string, unknown>;
@@ -113,7 +106,7 @@ async function fromSuggestion(context: ProjectContext, id: string): Promise<Resu
   }
   return { ok: true, value: {
     source: 'suggestion', source_ref: String(value.id), title: (str(details.title, 200) ?? `Update the ${label}`).slice(0, 200),
-    action: (value.kind === 'content_brief' ? `Write and publish new content from this brief:\n\n${proposed}`
+    action: (details.from === 'competitive' && value.kind !== 'content_brief' ? proposed : value.kind === 'content_brief' ? `Write and publish new content from this brief:\n\n${proposed}`
       : `Change the ${label}${page ? ` of ${page}` : ''} to:\n\n${proposed}`).slice(0, 2000),
     rationale: join([str(details.problem, 990), str(details.why_it_matters, 1000)], 2000) || null,
     evidence: Array.isArray(details.sources) ? details.sources.slice(0, 20) : [], page_display: page, page_key: value.page_key_hex ?? null,
@@ -149,6 +142,7 @@ export function taskFrom(context: ProjectContext, source: TaskSource): Promise<R
     case 'finding': return fromFinding(context, source.findingId);
     case 'event': return fromEvent(context, source.eventId);
     case 'recovery': return fromRecovery(context, source);
+    case 'competitor': return fromCompetitor(context, source);
     case 'manual': return Promise.resolve({ ok: true, value: { source: 'manual', source_ref: null, title: source.title, action: source.action,
       priority: source.priority, horizon: source.horizon } });
   }

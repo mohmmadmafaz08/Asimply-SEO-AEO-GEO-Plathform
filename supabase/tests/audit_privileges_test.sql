@@ -90,6 +90,13 @@ INSERT INTO expected_reads VALUES
   ('analysis_runs', 'id,project_id,organization_id,scope,page_limit,status,stage,pages_done,findings_count,requested_by,error_code,error_message,created_at,started_at,heartbeat_at,finished_at,pages_total,pages_failed,pages_skipped,partial,engine_version,robots_status,sitemap_urls_found,sitemap_truncated,rule_manifest'),
   ('analysis_url_checks', 'id,run_id,project_id,organization_id,url_hash,http_status,method,attempts,error_code,checked_at,state,outcome,requests,confirm_after,linking_pages,broken_via_redirect,url_display,final_url_display,observation_count'),
   ('business_contexts', 'id,project_id,industry,target_locations,products_services,target_audience,competitor_urls,created_at,updated_at'),
+  ('competitor_changes', 'id,project_id,organization_id,competitor_id,run_id,kind,change_display,observed_from,observed_to,status,reviewed_at,created_at'),
+  ('competitor_opportunities', 'id,project_id,organization_id,item_key,engine_version,position,detected,item_display,status,action_override,note,task_id,decided_at,first_detected_at,last_detected_at'),
+  ('competitor_reports', 'project_id,organization_id,run_id,engine_version,result_display,generated_at'),
+  ('competitor_runs', 'id,project_id,organization_id,trigger,refresh,status,sites_total,sites_read,sites_reused,sites_failed,error_code,created_at,started_at,finished_at'),
+  ('competitor_settings', 'project_id,organization_id,frequency,updated_at'),
+  ('competitor_snapshots', 'id,project_id,organization_id,competitor_id,run_id,domain,crawler_version,stop_reason,usable,pages_read,snapshot_display,comparison,crawled_at,created_at'),
+  ('competitors', 'id,project_id,organization_id,domain,host,name,source,relevance,note,created_at,updated_at'),
   ('gsc_connections', 'id,project_id,organization_id,status,property_url,property_type,permission_level,connected_at,property_selected_at,last_sync_at,last_error_code,last_error_at,disconnected_at,updated_at'),
   ('gsc_daily_totals', 'project_id,organization_id,search_type,date,clicks,impressions,position,fetched_at'),
   ('gsc_dimension_daily', 'id,project_id,organization_id,search_type,dimension,date,key_hash,key2_hash,page_key_hash,key_display,key2_display,clicks,impressions,position,fetched_at'),
@@ -172,7 +179,7 @@ SELECT is(
   'app_private.is_organization_creator(uuid), audit_compare(uuid,uuid,uuid,jsonb,text,integer,text), audit_finding(uuid,uuid,uuid), '
   || 'audit_finding_facets(uuid,uuid,jsonb), audit_finding_pages(uuid,uuid,uuid,jsonb,text,integer), audit_findings(uuid,uuid,jsonb,text,text,integer), '
   || 'audit_history(uuid,jsonb,text,integer), audit_link_referrers(uuid,uuid,bigint,text,integer), audit_link_target(uuid,uuid,bigint), audit_link_targets(uuid,uuid,jsonb,text,text,integer), '
-  || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), create_organization(text,text), '
+  || 'audit_page(uuid,uuid,uuid), audit_page_inlinks(uuid,uuid,uuid,text,integer), audit_pages(uuid,uuid,jsonb,text,text,integer), audit_run_overview(uuid,uuid), competitor_change_list(uuid,uuid,text), competitor_context(uuid,date,date), competitor_overview(uuid), competitor_report(uuid), competitor_site(uuid,uuid), create_organization(text,text), '
   || 'seo_candidates(uuid,jsonb,text,text,integer), seo_changes(uuid,text,text,text,date,date,date,date,integer,text,integer), seo_event(uuid,uuid), seo_events(uuid,jsonb,text,integer), seo_keyword_ideas(uuid), seo_monitored(uuid,date,date,date,date), seo_monitoring_status(uuid), seo_page(uuid,text,text,date,date,date,date), seo_pages(uuid,text,date,date,date,date,jsonb,text,text,integer), '
   || 'seo_performance(uuid,text,date,date,date,date), seo_query(uuid,text,text,date,date,date,date), seo_recommendation(uuid,uuid), seo_recommendation_list(uuid,jsonb,text,integer), '
   || 'seo_rows(uuid,text,text,date,date,date,date,jsonb,text,text,integer), seo_saved_keywords_list(uuid,text,date,date,date,date,jsonb,text,integer), seo_search_update(uuid,uuid), seo_search_updates(uuid), seo_status(uuid)',

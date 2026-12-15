@@ -33,6 +33,7 @@ export const evidenceLinkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('seo_performance') }),
   z.object({ kind: z.literal('seo_event'), id: z.string().uuid() }),
   z.object({ kind: z.literal('seo_update'), id: z.string().uuid() }),
+  z.object({ kind: z.literal('competitors'), view: z.enum(['comparison', 'opportunities', 'changes']) }),
   z.object({ kind: z.literal('business_context') }),
   z.object({ kind: z.literal('none') }),
 ]).catch({ kind: 'none' });
@@ -118,13 +119,27 @@ export const recoveryOutputSchema = z.object({
   ...common,
 });
 
+/** Competitive strategy (M9): what the compared pages say, and advice for the own website. improvements is also the plan. */
+export const competitiveImprovementSchema = z.object({ ...recommendationShape, priority: priority.catch('medium'), horizon: z.enum(['now', 'week', 'month']).catch('week') });
+export type CompetitiveImprovement = z.infer<typeof competitiveImprovementSchema>;
+export const competitiveOutputSchema = z.object({
+  summary: text, summary_refs: refs,
+  positioning: list(z.object({ text, evidence: refs })),
+  differentiation: list(z.object({ idea: text, why: text, evidence: refs })),
+  improvements: list(competitiveImprovementSchema),
+  briefs: list(aiBriefSchema),
+  cannot_tell: z.array(z.string()).catch([]),
+  ...common,
+});
+
 export const OUTPUT_SCHEMAS = { summary: summaryOutputSchema, copilot: copilotOutputSchema, optimize: optimizeOutputSchema,
-  strategy: strategyOutputSchema, plan: planOutputSchema, event: eventOutputSchema, recovery: recoveryOutputSchema };
+  strategy: strategyOutputSchema, plan: planOutputSchema, event: eventOutputSchema, recovery: recoveryOutputSchema,
+  competitive: competitiveOutputSchema };
 export type AiKind = keyof typeof OUTPUT_SCHEMAS;
 export type AiOutput<K extends AiKind> = z.infer<(typeof OUTPUT_SCHEMAS)[K]>;
 
 export const generationSchema = z.object({
-  id: z.string().uuid(), kind: z.enum(['summary', 'copilot', 'optimize', 'strategy', 'plan', 'event', 'recovery']), output: z.record(z.string(), z.unknown()),
+  id: z.string().uuid(), kind: z.enum(['summary', 'copilot', 'optimize', 'strategy', 'plan', 'event', 'recovery', 'competitive']), output: z.record(z.string(), z.unknown()),
   sources: list(aiSourceSchema), provider: z.string(), model: z.string(), promptVersion: z.string(), evidenceAsOf: z.string().nullable(),
   createdAt: z.string(), finishedAt: z.string().nullable(), rejectedItems: z.number(), stale: z.boolean().nullable(),
 });
@@ -179,7 +194,8 @@ export const executionSchema = z.object({
 });
 export type TaskExecution = z.infer<typeof executionSchema>;
 
-export const TASK_SOURCES = ['ai_plan', 'recommendation', 'suggestion', 'manual', 'audit_finding', 'performance_event', 'algorithm_update'] as const;
+export const TASK_SOURCES = ['ai_plan', 'recommendation', 'suggestion', 'manual', 'audit_finding', 'performance_event', 'algorithm_update',
+  'competitor'] as const;
 export const taskSchema = z.object({
   id: z.string().uuid(), source: z.enum(TASK_SOURCES), source_ref: z.string().nullable(), title: z.string(),
   action: z.string(), rationale: z.string().nullable(), evidence: z.array(z.unknown()).catch([]), page_display: z.string().nullable(),

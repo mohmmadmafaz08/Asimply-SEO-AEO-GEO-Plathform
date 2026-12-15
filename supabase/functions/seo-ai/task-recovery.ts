@@ -3,7 +3,7 @@
 // executable task (M6) for its page; it still needs review and approval, and nothing is written to the website here.
 import { z } from 'zod';
 import type { ProjectContext } from './generate.ts';
-import type { ActionType } from './task-sources.ts';
+import { executable, FIELD_TEXT, HTTP_URL, type ActionType } from './task-executable.ts';
 import type { Result } from './types.ts';
 
 const itemSchema = z.object({ key: z.string(), group: z.enum(['immediate', 'short_term', 'monitoring']), title: z.string(), problem: z.string(),
@@ -14,8 +14,6 @@ const docSchema = z.object({ update: z.object({ id: z.string().uuid(), title: z.
   assessment: z.object({ outcome: z.string(), result: z.object({ recovery: z.object({ items: z.array(z.unknown()) }).nullable().optional() }).passthrough() }) });
 
 const HORIZON = { immediate: 'now', short_term: 'week', monitoring: 'month' } as const;
-const FIELD = { set_seo_title: 'SEO title', set_meta_description: 'meta description' } as const;
-const HTTP_URL = /^https?:\/\//;
 
 export async function fromRecovery(context: ProjectContext, source: { updateId: string; key: string; actionType?: ActionType }):
   Promise<Result<Record<string, unknown> | null>> {
@@ -48,10 +46,8 @@ export async function fromRecovery(context: ProjectContext, source: { updateId: 
   const url = await context.deps.store.pageUrl(context.project.id, rec.page_key);
   if (!url.ok) return url;
   if (!url.value || !HTTP_URL.test(url.value)) return { ok: true, value: null };
-  const field = FIELD[source.actionType];
+  const field = FIELD_TEXT[source.actionType];
   return { ok: true, value: { ...base, source_ref: `${source.updateId}:${rec.key}:${source.actionType}`,
     title: `Set the ${field}: ${rec.title}`.slice(0, 200), action: `Write a new ${field} for this page. ${action}`.slice(0, 2000),
-    action_type: source.actionType, target_url: url.value.slice(0, 2048), effort: 'low',
-    expected_outcome: `The page's ${field} in WordPress is the approved text, and the live page shows it.`,
-    verification_method: `After applying, Asimply re-reads the public page and compares its ${field} with the approved text. This shows the change is live; it does not show rankings or clicks.` } };
+    ...executable(source.actionType, url.value) } };
 }

@@ -5,6 +5,7 @@ import type { ProjectContext } from './generate.ts';
 import type { SeoAiRequest } from './handler.ts';
 import { failure, jsonResponse, unavailable } from './responses.ts';
 import { taskFrom } from './task-sources.ts';
+import type { GenerationKind } from './types.ts';
 import { executionView } from '../_shared/wordpress/execution.ts';
 
 type ItemRequest = Exclude<SeoAiRequest, { action: 'status' | 'latest' | 'generate' | 'ask' | 'conversations' | 'messages' }>;
@@ -13,10 +14,15 @@ type Item = Record<string, unknown>;
 const ACTION_TYPES: Record<string, string> = { seo_title: 'set_seo_title', meta_description: 'set_meta_description' };
 const notFound = (what: string) => failure(404, 'NOT_FOUND', `${what} not found.`);
 
-async function storedItem(context: ProjectContext, generationId: string, kind: 'optimize' | 'strategy', list: string, index: number) {
+/** Where the items people can save live in each stored answer. */
+const SUGGESTION_LISTS: Partial<Record<GenerationKind, string>> = { optimize: 'suggestions', competitive: 'improvements' };
+const BRIEF_LISTS: Partial<Record<GenerationKind, string>> = { strategy: 'briefs', competitive: 'briefs' };
+
+async function storedItem(context: ProjectContext, generationId: string, lists: Partial<Record<GenerationKind, string>>, index: number) {
   const generation = await context.deps.store.generation(context.project.id, generationId);
   if (!generation.ok) return { ok: false as const, response: unavailable('load the AI result') };
-  if (!generation.value || generation.value.kind !== kind || generation.value.status !== 'succeeded') {
+  const list = generation.value ? lists[generation.value.kind] : undefined;
+  if (!generation.value || !list || generation.value.status !== 'succeeded') {
     return { ok: false as const, response: notFound('AI result') };
   }
   const items = (generation.value.output?.[list] ?? []) as Item[];
@@ -28,9 +34,12 @@ async function storedItem(context: ProjectContext, generationId: string, kind: '
 }
 
 async function saveSuggestion(context: ProjectContext, body: Extract<ItemRequest, { action: 'suggestion_save' }>): Promise<Response> {
-  const found = await storedItem(context, body.generationId, 'optimize', 'suggestions', body.index);
+  const found = await storedItem(context, body.generationId, SUGGESTION_LISTS, body.index);
   if (!found.ok) return found.response;
-  const { item, generation } = found;
+  const { generation } = found;
+  const competitive = generation.kind === 'competitive';
+  // Strategy improvements have no target field: they are saved as content improvements for the team to carry out.
+  const item: Item = competitive ? { ...found.item, kind: 'content_improvement', proposed: found.item.improvement, from: 'competitive' } : found.item;
   const original = String(item.proposed);
   const proposed = body.proposed ? cleanOutput(body.proposed, 2000) : original;
   const kind = String(item.kind);
@@ -50,7 +59,7 @@ function briefText(brief: Item): string {
 }
 
 async function saveBrief(context: ProjectContext, body: Extract<ItemRequest, { action: 'brief_save' }>): Promise<Response> {
-  const found = await storedItem(context, body.generationId, 'strategy', 'briefs', body.index);
+  const found = await storedItem(context, body.generationId, BRIEF_LISTS, body.index);
   if (!found.ok) return found.response;
   const saved = await context.deps.store.insertSuggestion({ projectId: context.project.id, organizationId: context.project.organizationId,
     generationId: found.generation.id, kind: 'content_brief', actionType: null, pageKey: null, pageDisplay: null, currentValue: null,
@@ -69,6 +78,11 @@ async function createTask(context: ProjectContext, body: Extract<ItemRequest, { 
     // Idempotent: an existing task for this event is linked again without a second history entry.
     const linked = await context.deps.store.eventTaskCreated(context.project.id, body.from.eventId, created.value.id, context.subject);
     if (!linked.ok) return unavailable('link the task to the alert');
+  }
+  if (body.from.type === 'competitor') {
+    // Idempotent: the opportunity records its task; a dismissed one is never converted (taskFrom returns null).
+    const linked = await context.deps.store.competitorTaskCreated(context.project.id, body.from.key, created.value.id, context.subject);
+    if (!linked.ok) return unavailable('link the task to the competitor opportunity');
   }
   if (body.from.type === 'recovery') {
     // Idempotent: the recommendation records its task; a dismissed one is never converted (taskFrom returns null).

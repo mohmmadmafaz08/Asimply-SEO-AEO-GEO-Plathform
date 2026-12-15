@@ -2,7 +2,8 @@
 // metrics Asimply does not have (search volume, keyword difficulty), promise outcomes, invent business credentials or
 // use figures that appear nowhere in the evidence are removed; proposed website copy that does so is rejected outright.
 
-export type ClaimProblem = 'unavailable_metric' | 'guarantee' | 'unsupported_figure' | 'invented_credential' | 'markup' | 'cause_attribution';
+export type ClaimProblem = 'unavailable_metric' | 'guarantee' | 'unsupported_figure' | 'invented_credential' | 'markup' | 'cause_attribution'
+  | 'competitor_claim' | 'copied_text';
 
 const UNAVAILABLE_METRIC = [
   /\bsearch\s+volumes?\b/i, /\bmonthly\s+searches\b/i, /\bsearches\s+(per|a|each)\s+month\b/i, /\bkeyword\s+difficulty\b/i,

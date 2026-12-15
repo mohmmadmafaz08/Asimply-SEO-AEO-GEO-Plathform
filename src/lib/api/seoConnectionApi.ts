@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ApiResult } from '@/src/lib/types';
 import { getSupabaseClient } from '@/src/lib/supabase/client';
 import { apiErr, ok } from './client';
+import type { SavedSource } from './seoSchemas';
 import { MAX_TAGS, normalizeKeyword, normalizeTag, validTag } from './seoKeywords';
 import { uuidSchema } from './workspaceDataSchema';
 
@@ -112,7 +113,7 @@ export async function saveSeoSettings(projectId: string, thresholds: Record<stri
 // Saved keywords ---------------------------------------------------------------------------------------------------
 
 export async function saveKeyword(input: { projectId: string; organizationId: string; keyword: string;
-  source: 'search_console' | 'content' | 'manual'; tags?: string[] }): Promise<ApiResult<{ id: string }>> {
+  source: SavedSource; tags?: string[] }): Promise<ApiResult<{ id: string }>> {
   const keyword = normalizeKeyword(input.keyword);
   const tags = (input.tags ?? []).map(normalizeTag);
   if (!uuidSchema.safeParse(input.projectId).success || keyword.length < 1 || keyword.length > 200 || tags.length > MAX_TAGS || !tags.every(validTag)) {
@@ -127,6 +128,15 @@ export async function saveKeyword(input: { projectId: string; organizationId: st
   }
   const parsed = z.object({ id: uuidSchema }).safeParse(data);
   return parsed.success ? ok(parsed.data) : apiErr('KEYWORD_SAVE_FAILED', 'The keyword could not be saved.');
+}
+
+/** The project's saved keywords as text to id (read under RLS). */
+export async function getSavedKeywordIds(projectId: string): Promise<ApiResult<Record<string, string>>> {
+  if (!uuidSchema.safeParse(projectId).success) return badProject();
+  const { data, error } = await getSupabaseClient().from('seo_saved_keywords').select('id,keyword').eq('project_id', projectId).limit(1000);
+  const parsed = z.array(z.object({ id: uuidSchema, keyword: z.string() })).safeParse(data);
+  if (error || !parsed.success) return apiErr('KEYWORD_QUERY_FAILED', 'The saved keywords could not be loaded.');
+  return ok(Object.fromEntries(parsed.data.map((row) => [row.keyword, row.id])));
 }
 
 export async function updateKeywordTags(id: string, tags: string[]): Promise<ApiResult<null>> {

@@ -10,6 +10,7 @@ import {
   selectGscProperty, syncGsc,
   updateKeywordTags,
 } from '@/src/lib/api/seoConnectionApi';
+import type { SavedSource } from '@/src/lib/api/seoSchemas';
 import { AuditQueryError, unwrap } from '@/src/features/audit/useAudit';
 
 const notFound = (what: string) => new AuditQueryError('PROJECT_NOT_FOUND', `${what} is not available for this project.`);
@@ -140,7 +141,7 @@ export const useRefreshInsights = (projectId: string) =>
   useSeoMutation(projectId, async () => unwrap(await refreshSeoInsights(projectId), 'Could not refresh the insights.'));
 
 export function useSaveKeyword(projectId: string, organizationId: string) {
-  return useSeoMutation(projectId, async (input: { keyword: string; source: 'search_console' | 'content' | 'manual'; tags?: string[] }) =>
+  return useSeoMutation(projectId, async (input: { keyword: string; source: SavedSource; tags?: string[] }) =>
     unwrap(await saveKeyword({ projectId, organizationId, ...input }), 'Could not save the keyword.'));
 }
 export const useUpdateKeywordTags = (projectId: string) =>

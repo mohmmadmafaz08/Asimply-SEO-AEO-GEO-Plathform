@@ -16,6 +16,7 @@ import { LINK_CHECK_LIMITS } from '../_shared/crawl/links/types.ts';
 import { buildPageRecord } from '../_shared/crawl/page-builder.ts';
 import { createSupabaseSiteCrawlStore } from '../_shared/crawl/site-supabase-store.ts';
 import { runSiteCrawl, type SiteStepRunner, type SiteWorkerDeps } from '../_shared/crawl/site-worker.ts';
+import { failStaleCompetitorRuns } from '../_shared/competitors/supabase-store.ts';
 import { reconcileSeo } from './seo-functions.ts';
 
 const eventDataSchema = z.object({
@@ -127,6 +128,7 @@ export const analysisReconciler = inngest.createFunction(
       dispatchPending(store, (analysisEvent) => inngest.send(analysisEvent))
     );
     const seo = await step.run('fail-stale-gsc-syncs', () => reconcileSeo());
-    return { endedStaleRuns: ended, releasedLeases, ...dispatch, ...seo };
+    const endedStaleCompetitorRuns = await step.run('fail-stale-competitor-runs', () => failStaleCompetitorRuns());
+    return { endedStaleRuns: ended, releasedLeases, ...dispatch, ...seo, endedStaleCompetitorRuns };
   },
 );

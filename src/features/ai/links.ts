@@ -1,5 +1,6 @@
 import type { AiStatus, EvidenceLink } from '@/src/lib/api/aiSchemas';
 import { auditPath } from '@/src/features/audit/auditParams';
+import { competitorPath } from '@/src/features/competitors/competitorParams';
 import { seoPath } from '@/src/features/seo/seoParams';
 import { projectPath } from '@/src/features/workspace/sections';
 
@@ -14,6 +15,7 @@ export function evidenceHref(projectId: string, link: EvidenceLink): string | nu
     case 'seo_performance': return seoPath(projectId, 'performance');
     case 'seo_event': return seoPath(projectId, 'monitoring', undefined, { event: link.id });
     case 'seo_update': return seoPath(projectId, 'updates', undefined, { update: link.id });
+    case 'competitors': return competitorPath(projectId, link.view);
     case 'business_context': return projectPath(projectId, 'settings', 'business-context');
     case 'none': return null;
   }

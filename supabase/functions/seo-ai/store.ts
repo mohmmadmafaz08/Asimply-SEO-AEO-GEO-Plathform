@@ -11,7 +11,7 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const err = (error: { code?: string } | null): Result<never> => ({ ok: false, code: error?.code ?? null });
 
 const GENERATION_COLUMNS = 'id,kind,subject_key,status,output,sources,evidence_digest,evidence_as_of,prompt_version,provider,model,rejected_items,error_code,created_at,finished_at';
-const generationRow = z.object({ id: z.string(), kind: z.enum(['summary', 'copilot', 'optimize', 'strategy', 'plan']), subject_key: z.string(),
+const generationRow = z.object({ id: z.string(), kind: z.enum(['summary', 'copilot', 'optimize', 'strategy', 'plan', 'event', 'recovery', 'competitive']), subject_key: z.string(),
   status: z.enum(['pending', 'succeeded', 'failed']), output: z.record(z.string(), z.unknown()).nullable(), sources: z.array(z.unknown()),
   evidence_digest: z.string(), evidence_as_of: z.string().nullable(), prompt_version: z.string(), provider: z.string(), model: z.string(),
   rejected_items: z.number(), error_code: z.string().nullable(), created_at: z.string(), finished_at: z.string().nullable() });
@@ -218,6 +218,20 @@ export function createSeoAiStore(db: ReturnType<typeof getServiceSupabase>): Seo
     },
     recoveryTaskCreated: async (projectId, updateId, key, taskId, actor) => {
       const { error } = await db.rpc('seo_recovery_task_created', { p_project_id: projectId, p_update_id: updateId, p_key: key, p_task_id: taskId, p_actor: actor });
+      return error ? err(error) : ok(null);
+    },
+    competitorEvidence: async (projectId) => {
+      const { data, error } = await db.rpc('competitor_ai_evidence', { p_project_id: projectId });
+      return error ? err(error) : ok(data ?? null);
+    },
+    competitorOpportunity: async (projectId, key) => {
+      const { data, error } = await db.from('competitor_opportunities').select('item_display,status,action_override').eq('project_id', projectId)
+        .eq('item_key', key).eq('detected', true).maybeSingle();
+      if (error) return err(error);
+      return ok(data ? { item: data.item_display, status: String(data.status), actionOverride: typeof data.action_override === 'string' ? data.action_override : null } : null);
+    },
+    competitorTaskCreated: async (projectId, key, taskId, actor) => {
+      const { error } = await db.rpc('competitor_opportunity_task_created', { p_project_id: projectId, p_key: key, p_task_id: taskId, p_actor: actor });
       return error ? err(error) : ok(null);
     },
     pageUrl: async (projectId, pageKey) => {

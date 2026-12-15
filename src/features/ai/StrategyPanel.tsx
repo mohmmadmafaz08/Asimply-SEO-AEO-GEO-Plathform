@@ -56,7 +56,8 @@ function briefText(brief: AiBrief): string {
     ...brief.internal_links.map((link) => `- ${link}`), '', `Call to action: ${brief.cta}`].join('\n');
 }
 
-function BriefCard({ brief, index, generation, projectId, canEdit }: { brief: AiBrief; index: number; generation: StrategyResult; projectId: string; canEdit: boolean }) {
+export function BriefCard({ brief, index, generation, projectId, canEdit }: { brief: AiBrief; index: number; generation: Pick<AiGeneration, 'id' | 'sources'>;
+  projectId: string; canEdit: boolean }) {
   const save = useSaveBrief(projectId);
   const sources = generation.sources;
   return (

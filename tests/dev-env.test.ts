@@ -100,6 +100,7 @@ test('functions env is local-only, derives Inngest and Clerk, and drops copied S
   assert.equal(env.INNGEST_SERVE_ORIGIN, 'http://127.0.0.1:55321');
   assert.equal(env.CLERK_JWT_ISSUER, 'https://working-lamb-9122.clerk.accounts.dev');
   assert.equal(env.ANALYSIS_SITE_SCOPE, 'local');
+  assert.equal(env.COMPETITOR_ANALYSIS, 'local');
   assert.equal(env.WORDPRESS_LOCAL_TEST, undefined, 'the WordPress test switch is off unless asked for');
   const wp: Record<string, string | undefined> = functionsEnv({ WORDPRESS_LOCAL_TEST: 'local' },
     { apiUrl: 'http://127.0.0.1:55321', clerk: 'working-lamb-9122.clerk.accounts.dev' });

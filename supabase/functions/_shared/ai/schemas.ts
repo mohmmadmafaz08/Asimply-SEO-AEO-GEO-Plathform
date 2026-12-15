@@ -63,6 +63,12 @@ export const optimizeSchema = z.object({
 });
 
 export const INTENTS = ['informational', 'commercial', 'transactional', 'navigational', 'local'] as const;
+const briefSchema = z.object({
+  title: text(160), target_keyword: text(120), intent: z.enum(INTENTS), audience: text(300),
+  why_it_matters: text(600), outline: list(text(200), 10).describe('Up to 10 headings as "H2: ..." and "H3: ...".'),
+  questions: list(text(200), 6), internal_links: list(text(300), 5).describe('Up to 5 existing pages (refs or URLs) to link from or to.'),
+  cta: text(200), how_to_verify: text(500), evidence: refs,
+});
 export const strategySchema = z.object({
   keywords: list(z.object({
     phrase: text(120),
@@ -74,12 +80,7 @@ export const strategySchema = z.object({
     evidence: refs,
   }), 15),
   clusters: list(z.object({ name: text(120), keywords: list(text(120), 8), target_page: optionalText(300), rationale: text(500), evidence: refs }), 6),
-  briefs: list(z.object({
-    title: text(160), target_keyword: text(120), intent: z.enum(INTENTS), audience: text(300),
-    why_it_matters: text(600), outline: list(text(200), 10).describe('Up to 10 headings as "H2: ..." and "H3: ...".'),
-    questions: list(text(200), 6), internal_links: list(text(300), 5).describe('Up to 5 existing pages (refs or URLs) to link from or to.'),
-    cta: text(200), how_to_verify: text(500), evidence: refs,
-  }), 3),
+  briefs: list(briefSchema, 3),
 });
 
 export const planSchema = z.object({
@@ -128,8 +129,21 @@ export const recoverySchema = z.object({
   cannot_tell: list(text(300), 5).describe('Up to 5 things the available data cannot tell.'),
 });
 
+/** Competitive strategy (M9). Observations about competitors are separate from advice for the own website. */
+export const competitiveSchema = z.object({
+  summary: text(1000).describe('How the business is positioned next to the compared websites and what to do first. Only what the pages say.'),
+  summary_refs: refs,
+  positioning: list(z.object({ text: text(400), evidence: refs }), 6).describe('Up to 6 observations on how the websites present themselves, facts only.'),
+  differentiation: list(z.object({ idea: text(400).describe('A way to stand apart that the business can back up with facts it already states.'),
+    why: text(400), evidence: refs }), 4),
+  improvements: list(z.object({ ...recommendationFields, priority: z.enum(PRIORITY), horizon: z.enum(['now', 'week', 'month']) }), 6)
+    .describe('Up to 6 changes to the own website, ordered as a plan. Original wording only.'),
+  briefs: list(briefSchema, 3).describe('Up to 3 briefs for service pages or articles, in original wording.'),
+  cannot_tell: list(text(300), 5).describe('Up to 5 things a comparison of public pages cannot tell.'),
+});
+
 export const OUTPUT_SCHEMAS = { summary: summarySchema, copilot: copilotSchema, optimize: optimizeSchema, strategy: strategySchema,
-  plan: planSchema, event: eventSchema, recovery: recoverySchema } as const;
+  plan: planSchema, event: eventSchema, recovery: recoverySchema, competitive: competitiveSchema } as const;
 export type AiKind = keyof typeof OUTPUT_SCHEMAS;
 export type AiOutput<K extends AiKind> = z.output<(typeof OUTPUT_SCHEMAS)[K]>;
 

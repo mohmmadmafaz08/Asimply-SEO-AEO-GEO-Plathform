@@ -103,6 +103,7 @@ export default function App() {
                   <Route index element={<ProjectHomeRedirect />} />
                   <Route path="overview" element={<OverviewPage />} />
                   <Route path="competitors" element={<CompetitorsPage />} />
+                  <Route path="competitors/:tab" element={<CompetitorsPage />} />
                   <Route path="audit" element={<AuditPage />} />
                   <Route path="audit/:tab" element={<AuditPage />} />
                   <Route path="seo" element={<SeoPage />} />

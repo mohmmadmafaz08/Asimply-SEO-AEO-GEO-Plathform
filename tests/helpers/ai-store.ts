@@ -12,10 +12,12 @@ const TRANSITIONS = new Set(['suggested>in_progress', 'suggested>applied', 'sugg
 
 export function memoryStore(options: { role?: Role | null; authorized?: boolean; evidence?: unknown; projectLimit?: number; verified?: boolean;
   events?: Record<string, unknown>; updates?: Record<string, unknown>; recovery?: Record<string, { status: string; actionOverride: string | null }>;
-  pageUrls?: Record<string, string> } = {}) {
+  pageUrls?: Record<string, string>; comparison?: unknown;
+  competitorItems?: Record<string, { item: unknown; status: string; actionOverride: string | null }> } = {}) {
   const generations: Generation[] = [];
   const eventLinks: { eventId: string; taskId: string }[] = [];
   const recoveryLinks: { updateId: string; key: string; taskId: string }[] = [];
+  const competitorLinks: { key: string; taskId: string }[] = [];
   const tasks: Record<string, unknown>[] = [];
   const suggestions: Record<string, unknown>[] = [];
   const conversations: { id: string; userId: string; title: string }[] = [];
@@ -107,6 +109,12 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
       if (!recoveryLinks.some((link) => link.key === key && link.taskId === taskId)) recoveryLinks.push({ updateId, key, taskId });
       return ok(null);
     },
+    competitorEvidence: async () => ok(options.comparison ?? null),
+    competitorOpportunity: async (_projectId, key) => ok(options.competitorItems?.[key] ?? null),
+    competitorTaskCreated: async (_projectId, key, taskId) => {
+      if (!competitorLinks.some((link) => link.key === key && link.taskId === taskId)) competitorLinks.push({ key, taskId });
+      return ok(null);
+    },
     updateTask: async () => ok(null),
     transitionTask: async (_projectId, id, to) => {
       const task = tasks.find((row) => row.id === id);
@@ -117,5 +125,5 @@ export function memoryStore(options: { role?: Role | null; authorized?: boolean;
       return ok({ status: to, completionSource: to === 'applied' ? 'manual' : null });
     },
   };
-  return { store, generations, tasks, suggestions, messages, eventLinks, recoveryLinks };
+  return { store, generations, tasks, suggestions, messages, eventLinks, recoveryLinks, competitorLinks };
 }

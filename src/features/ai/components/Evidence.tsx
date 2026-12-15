@@ -9,6 +9,8 @@ const TYPE_LABELS: Record<string, string> = {
   inspection: 'URL Inspection', candidate: 'Phrase on the site', performance_event: 'Monitoring alert', event_contributor: 'Search Console change',
   website_change: 'Website change (Asimply)', search_update: 'Official Google update', update_impact: 'Impact assessment',
   update_contributor: 'Search Console change', investigation: 'Investigation', recovery_item: 'Recovery recommendation',
+  competitor_comparison: 'Competitor comparison', competitor_site: 'Inspected website', competitor_topic: 'Topic comparison',
+  competitor_opportunity: 'Competitor opportunity', competitor_change: 'Competitor change',
 };
 
 /** The evidence an AI item cites, each linked to the screen where it can be checked. */

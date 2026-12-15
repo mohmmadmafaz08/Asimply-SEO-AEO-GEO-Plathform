@@ -6,7 +6,7 @@ import { cleanInput } from './sanitize.ts';
 
 export type EvidenceType = 'site' | 'business' | 'audit' | 'page' | 'finding' | 'search_totals' | 'query' | 'search_page' |
   'recommendation' | 'inspection' | 'candidate' | 'performance_event' | 'event_contributor' | 'website_change' | 'search_update' | 'update_impact'
-  | 'update_contributor' | 'investigation' | 'recovery_item';
+  | 'update_contributor' | 'investigation' | 'recovery_item' | 'competitor_comparison' | 'competitor_site' | 'competitor_topic' | 'competitor_opportunity' | 'competitor_change';
 
 export type EvidenceLink =
   | { kind: 'seo_page'; key: string }
@@ -17,6 +17,7 @@ export type EvidenceLink =
   | { kind: 'audit_finding'; runId: string; id: string }
   | { kind: 'audit'; runId: string }
   | { kind: 'seo_performance' }
+  | { kind: 'competitors'; view: 'comparison' | 'opportunities' | 'changes' }
   | { kind: 'business_context' }
   | { kind: 'none' };
 
@@ -36,6 +37,8 @@ export type Evidence = {
   limitations: string[];
   asOf: string | null;
   hasSearchData: boolean;
+  /** Third-party wording (competitor pages), kept to recognise copying and claims about the named businesses. */
+  external?: { names: string[]; slogans: string[]; texts: string[] };
 };
 
 function uniqueRef(prefix: string, id: string, used: Set<string>): string {
@@ -55,7 +58,7 @@ function latest(dates: (string | null | undefined)[]): string | null {
   return dates.filter((date): date is string => Boolean(date)).sort().at(-1) ?? null;
 }
 
-function collectNumbers(value: EvidenceValue, into: Set<string>) {
+export function collectNumbers(value: EvidenceValue, into: Set<string>) {
   const texts = Array.isArray(value) ? value : [value];
   for (const item of texts) {
     if (typeof item === 'number') into.add(String(Number(item.toFixed(2))));

@@ -92,6 +92,11 @@ export default defineConfig({
       ? [{ name: 'updates', testMatch: /live\/updates-workflow\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect,
         use: { ...devices['Desktop Chrome'], ...signedIn } }]
       : []),
+    // M9 competitor workflow: only with COMPETITORS_WORKFLOW=1 (synthetic seed; docs/testing/competitors-local.md).
+    ...(process.env.COMPETITORS_WORKFLOW === '1'
+      ? [{ name: 'competitors', testMatch: /live\/competitors-workflow\.spec\.ts/, dependencies: ['clerk-setup'], expect: signedInExpect,
+        use: { ...devices['Desktop Chrome'], ...signedIn } }]
+      : []),
   ],
   webServer: {
     // Tests run against the production build (what users get), served by `vite preview`.

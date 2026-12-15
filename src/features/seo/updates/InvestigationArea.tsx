@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom';
 import { LEVELS, type UpdateDetail } from '@/src/lib/api/updatesSchemas';
 import { DetailSection } from '@/src/features/audit/components/primitives';
+import { CompetitorContext } from '@/src/features/competitors/CompetitorContext';
 import type { SeoView } from '../view';
+import { addDays } from '../dateRange';
 import { LEVEL_HELP, LEVEL_LABELS } from './format';
 
 const DIGEST = /^[0-9a-f]{64}$/;
@@ -56,6 +58,8 @@ export function InvestigationArea({ view, detail }: { view: SeoView; detail: Upd
           </DetailSection>
         );
       })}
+      {/* The same 28 days before and after that a final assessment compares. */}
+      <CompetitorContext projectId={view.projectId} start={addDays(detail.update.start_date, -28)} end={addDays(detail.update.end_date ?? detail.update.start_date, 28)} />
     </div>
   );
 }

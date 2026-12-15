@@ -16,9 +16,9 @@ export type Finding = {
 
 type Rule = (page: PageSnapshot) => Finding | null;
 
-const TITLE_MAX = 60;
-const TITLE_MIN = 10;
-const DESCRIPTION_MAX = 160;
+export const TITLE_MAX = 60;
+export const TITLE_MIN = 10;
+export const DESCRIPTION_MAX = 160;
 const DESCRIPTION_MIN = 50;
 const THIN_CONTENT_WORDS = 150;
 
