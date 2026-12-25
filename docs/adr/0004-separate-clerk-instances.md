@@ -43,3 +43,5 @@ Asimply is not deployed publicly. The app runs only on localhost.
 6. GitHub secret scanning and push protection enabled; repository visibility reviewed.
    Status 2026-11-30 (owner-reported): secret scanning **on**; push protection **not enabled**; repository
    visibility **public**. Both remain open. The local pre-commit hook and CI scan remain the active controls.
+   Status 2026-12-25 (read through the GitHub API): secret scanning **on**, push protection **on**, repository visibility
+   **public**. Only the visibility review remains open.
