@@ -1,14 +1,27 @@
 # Development status
 
-Last updated: 2026-12-15. Update after every milestone and before ending a major session. Never put credentials,
-keys, tokens or personal data here. Verify everything below against `git log` and the working tree.
+Last updated: 2026-12-25 (documentation only; the last code change is 2026-12-15). Update after every milestone and
+before ending a major session. Never put credentials, keys, tokens or personal data here. Verify everything
+below against `git log` and the working tree.
 
-## M9 Competitor Intelligence (2026-12-15): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
+## Where things stand (checked 2026-12-25)
+
+- **Built for local development:** M1 to M9. No later milestone is started. Nothing is production-ready.
+- **On GitHub:** `main` is at `91719fb`, so M1 to M9 are pushed. Older notes below that say "not pushed" or "committed
+  locally" describe the day they were written. This file records no deployment or hosted migration for M4 to M9.
+- **GitHub protection:** the repository is public. Secret scanning and push protection are both **on** (repository
+  settings read through the GitHub API on 2026-12-25). Earlier notes said push protection was off.
+- **Checked again on `91719fb`:** typecheck and build clean, unit tests 858/858, secret scan of tracked files clean.
+  The database, HTTP, Deno and browser checks were not run again; their latest results are in the M9 section.
+- **Next step:** see "Exact next actionable step" at the end.
+
+## M9 Competitor Intelligence (2026-12-15): COMPLETE FOR LOCAL DEVELOPMENT
 
 As-built record `docs/architecture/m9-competitor-intelligence.md`, ADR 0012, local validation
-`docs/testing/competitors-local.md`. Not production-ready: nothing is pushed or deployed. Migrations
+`docs/testing/competitors-local.md`. Not production-ready: nothing is deployed. Migrations
 `20261226090000_competitor_intelligence.sql` and `20261226090100_competitor_functions.sql` are applied locally only,
-after verified backup `20261215T150250Z`. **M9 commits: `6d18121` (first part) `9db7e73`.**
+after verified backup `20261215T150250Z`. **M9 commits: `6d18121` (first part), `9db7e73`,
+`91719fb`** (on `origin/main`).
 
 **Built:** competitor management (at most five, entered by a person), a bounded reader of public pages, comparison of
 positioning, topics, questions and technical checks (`compete-v2`), opportunities with evidence that become Action Plan
@@ -46,7 +59,7 @@ those specs passed. This machine has about 1 GB of free memory beside Docker.
 
 Next: the user's own check (`docs/testing/competitors-local.md`). No later milestone is started.
 
-## M8 review and corrections (2026-12-15): `impact-v2`, COMMITTED LOCALLY
+## M8 review and corrections (2026-12-15): `impact-v2`
 
 The committed M8 was reviewed against its brief. Defects and gaps were corrected; what and why is in
 `docs/architecture/m8-algorithm-updates.md` §9. Migrations `20261224090000_algorithm_update_evidence.sql` and
@@ -70,17 +83,16 @@ No table, prompt, AI gate or limit changed. No AI call, website write, deploymen
 `settings-integrations` (also recorded below) needs the real `wordpress` Edge Function: it gets HTTP 503 without
 `npm run dev:backend` and passes with it. Do not run the full E2E suite beside the backend or a seed on this machine.
 
-Push state: `git reflog show origin/main` records a push of `c81ea37` on 2026-12-14 23:15, so M4 to M8 up to that commit
-are on GitHub. The "not pushed" notes below predate it.
+Commit: `e6bc129` (on `origin/main`).
 
 Next: the user's own check (`docs/testing/algorithm-updates-local.md`). No later milestone is started.
 
-## M8 Google algorithm updates (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
+## M8 Google algorithm updates (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT
 
 Design and as-built record `docs/architecture/m8-algorithm-updates.md`, ADR 0011, local validation
-`docs/testing/algorithm-updates-local.md`. Not production-ready: nothing is pushed or deployed. Migration
+`docs/testing/algorithm-updates-local.md`. Not production-ready: nothing is deployed. Migration
 `20261223090000_algorithm_updates.sql` is applied locally only (`supabase migration up --local`); backup before it
-`20261214T152537Z` (verified). **M8 commit: `7cc2caa`** (local `main`, not pushed).
+`20261214T152537Z` (verified). **M8 commit: `7cc2caa`** (on `origin/main`).
 
 **Built:**
 - *Official update ingestion.* Google Search Status Dashboard feed (`incidents.json`) only. Records have stable IDs and
@@ -155,12 +167,12 @@ slow-Edge-runtime symptom recorded for M7. M8 changed no settings, WordPress or 
 Spend this session: zero. The only external requests were to Google's public status feed; there were no Firecrawl,
 Gemini or Search Console calls.
 
-## M7 Search Console monitoring (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT, COMMITTED LOCALLY
+## M7 Search Console monitoring (2026-12-14): COMPLETE FOR LOCAL DEVELOPMENT
 
 Design and as-built record `docs/architecture/m7-search-monitoring.md`, ADR 0010, local validation
-`docs/testing/monitoring-local.md`. Not production-ready: nothing is pushed or deployed. The three migrations
-(`20261222090000`, `20261222090100`, `20261222090200`) are applied locally only. **M7 commit: `01bd6ad`** (local
-`main`, not pushed).
+`docs/testing/monitoring-local.md`. Not production-ready: nothing is deployed. The three migrations
+(`20261222090000`, `20261222090100`, `20261222090200`) are applied locally only. **M7 commit: `01bd6ad`** (on
+`origin/main`).
 
 **Built:** hourly Inngest schedule (`seo-gsc-schedule`, `seo_monitoring_due`) on top of the M5 incremental sync;
 deterministic rules `monitor-v1` (7 vs 7 final days on the same weekdays, 28-day persistence, volume floors, 5-of-7
@@ -597,8 +609,8 @@ The development workspace is being recreated through the normal onboarding (see 
 
 ## Current milestone
 
-**Latest: M6 WordPress integration and action engine, complete for local development (2026-12-13), see the top of
-this document. No next milestone has been started.** The history below is kept as written at the time.
+**Latest: M9 Competitor Intelligence, complete for local development (2026-12-15), see the top of this document. No
+next milestone has been started.** The history below is kept as written at the time.
 
 **M5 seo-v2 (advanced SEO intelligence) built for local development (2026-12-07). Live validated and complete for local
 development on 2026-12-10 (see "M5 acceptance" at the top).**
@@ -754,6 +766,10 @@ hosted-configured dev server before this fix. Nothing in this session used real 
 
 ### Hosted backend is at M3: what applying M4 there would take (needs approval; not done)
 
+This plan was written on 2026-12-05 and covers M4 only. The repository now has 57 migrations. If the hosted project is
+still at `20261129130000`, 45 are missing there: the 24 below and 21 from M5 to M9. The repository also has nine Edge
+Functions now, not five. Check the hosted state again (read-only) before using this plan.
+
 - **Migrations, in order (24):**
   - `20261130120000_site_crawl_schema`
   - `20261130120100_site_crawl_functions`
@@ -828,7 +844,8 @@ hosted-configured dev server before this fix. Nothing in this session used real 
 3. Enabling site runs for real users: a reviewed server-side switch for hosted environments, plan limits per paid
    plan, and a decision on the default page cap (today 10).
 4. Hosted migrations, function deploys and secrets (Firecrawl key, encryption key) in the hosting secret store.
-5. GitHub repository is public with push protection disabled; history contains a revoked Clerk key.
+5. GitHub repository is public; its history contains a Clerk test key that the owner reports as revoked. Decide whether
+   the repository stays public. (Secret scanning and push protection are on, checked 2026-12-25.)
 6. The deliberate-defect validation site (architecture §14 items 1–3) crawled once on hosted infrastructure.
 7. Monitoring and error reporting (Sentry with scrubbing) before real customers.
 
@@ -1518,12 +1535,23 @@ request. That is AI-assisted review, not independent human sign-off; no human si
 | M4.6 | Server-side audit queries, comparison contract, rule manifest (awaiting review) | "M4.6: Server-side audit queries and indexing" |
 | M4.7 | Website Audit dashboard (accepted) | `da92ddc` … `8c9397b` |
 | M4.8 | Historical comparison: Part A, data layer, screen, explorer, detail (awaiting review) | `272a1ba`, `0b51a16`, `0fd3692`, `e2e8b9e`, `9e0411a` |
+| M4.9 | Local full-site workflow and real-world validation | `b2163ca` |
+| M5 | SEO Intelligence (Search Console), accepted live for local development | `49e7912` … `9456482`, `f984a55` |
+| M5 AI | AI Intelligence, partly validated live | `ae59857` |
+| — | Design system and frontend overhaul | `fc2ff5d` |
+| M5 seo-v3 | SEO for websites without search traffic | `5563942` |
+| M6 | WordPress integration and action engine | `42c2663` |
+| M7 | Search Console monitoring | `01bd6ad` |
+| M8 | Google algorithm updates, and its corrections | `7cc2caa`, `e6bc129` |
+| M9 | Competitor Intelligence | `6d18121`, `9db7e73`, `91719fb` |
 
-Nothing is pushed by agents; pushing needs explicit approval. `git log -4` shows the latest hashes.
+M4.9 to M9 are complete for local development only.
+
+Agents push only with explicit approval. `git log -4` shows the latest hashes.
 
 ## Uncommitted changes
 
-None after the M4.9 commit (verify with `git status`).
+None recorded after `91719fb` (verify with `git status`).
 
 ## Architecture decisions (details: `docs/architecture/m4-full-site-crawl.md` §14, §15.4; `docs/adr/`)
 
@@ -1541,7 +1569,8 @@ None after the M4.9 commit (verify with `git status`).
 - Parser budget 200,000 created nodes; over it, a document is refused as `too_complex` and its signals unavailable.
 - Entities are declarations, never verified facts. AEO/GEO observations are not measured AI visibility.
 - M4.5–M4.8 use zero Firecrawl credits; the purpose-built validation-site crawl happens in M4.9.
-- Default 10 pages per site run; hard ceiling 300; site runs cannot be started from the API or UI yet.
+- Default 10 pages per site run; hard ceiling 300; site runs can be started only on a local stack with both switches set
+  (`docs/testing/live-site-workflow.md`).
 
 ## Follow-up review of `e712dbe` (findings, reproduction, fix, tests)
 
@@ -1853,7 +1882,8 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 - Clerk secret key exposed in `944cd29`: owner reports revoked; current key differs (fingerprints above).
 - Hosted Supabase project is development-only. Authenticated E2E uses only the isolated local stack; the tooling
   no longer reads or writes the hosted project for E2E.
-- GitHub repository is public and push protection is disabled. **Unresolved.**
+- GitHub repository is public: whether it stays public is **undecided**. Secret scanning and push protection are on
+  (checked 2026-12-25).
 - History secret scan keeps reporting the findings above; the scanner stays enabled; history is not rewritten.
 - Production Clerk, production auth isolation and deployment: deferred to launch preparation (ADR 0004).
 - Agents must not push, apply hosted migrations, deploy functions, configure production, spend Firecrawl
@@ -1889,7 +1919,7 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
 2. **DataForSEO** (the brief's part): an account and a spend cap. Not used by seo-v2.
 3. **Production release gates** listed above: each needs explicit approval (deployment, hosted migrations,
    production auth).
-4. **Optional:** bring the hosted development project to M4 and M5. Local development does not need it.
+4. **Optional:** bring the hosted development project up to date (M4 to M9). Local development does not need it.
 5. **M6 release gates:** a first connection to a real (HTTPS) WordPress site, each with explicit approval; hosted
    migrations `20261221090000/090100` and the `wordpress` and `inngest` deploys; a production encryption key.
 6. **M5 AI release gates** (`m5-ai-intelligence.md` §10):
@@ -1906,17 +1936,28 @@ re-verified with the unit suite, typecheck, build and the Inngest Deno check.
    - a paid AI tier, if the alert explanation is offered beyond the owner's demonstration project.
 
    Each needs explicit approval.
+8. **M8 release gates:** hosted migrations `20261223090000`, `20261224090000` and `20261225090000`, and the `search-console`,
+   `seo-ai` and `inngest` deploys (the schedule reads Google's public status feed every three hours).
+9. **M9 release gates** (ADR 0012): publish the crawler information page that the user agent names, approve the release,
+   check the CPU limit on the hosted runtime, hosted migrations `20261226090000/090100`, and the `competitors`, `seo-ai`
+   and `inngest` deploys.
+
+   Each needs explicit approval.
 
 ## Exact next actionable step
 
-**M7 (2026-12-14):** committed locally, not pushed. M8 is not started. The live validations listed in the M7
-section wait for a property with traffic and for the release gates. Earlier items below still stand.
+M9 is the latest milestone, and no later one is chosen or started. As recorded here, these are open, in this order:
 
-After 2026-12-11 18:02 UTC (when the rolling AI limit frees attempts), finish the live AI checks within the limit:
-1. strategy;
-2. copilot (one question);
-3. regenerate the summary and the plan with `ai-v2`, and confirm the text is complete;
-4. if attempts remain, re-run the homepage optimizer and read `validation.withheld`.
+1. **The user's own check of M9 and M8** on the local stack, with `docs/testing/competitors-local.md` and
+   `docs/testing/algorithm-updates-local.md`. Record the result here.
+2. **The remaining live AI checks**, on the demonstration project. The limit window that stopped them ended on
+   2026-12-11, and the prompts are now `ai-v5`:
+   - strategy, and one Copilot question (neither has ever succeeded live);
+   - regenerate the summary and the action plan, and confirm that the text is complete;
+   - run the homepage optimizer again and read `validation.withheld`.
 
-These are explicit user actions in the UI, or approved runs. Each counts against the 10-per-day limit. M6 stays a
-proposal until its plan is approved.
+   They are explicit user actions in the UI, or approved runs, and count against the limit of 10 per project in 24 hours.
+3. **The user's choice of what comes next:** a new milestone, or the production release gates. Before any launch, the
+   public marketing copy needs a review, because it describes features that are not built.
+
+The live validation of alerts and update results waits for a property with search traffic.
